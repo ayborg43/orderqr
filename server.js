@@ -1082,11 +1082,26 @@ function securityHeaders(req, res, url) {
   if (url.pathname.startsWith("/r/") || url.pathname.startsWith("/api/") || url.pathname === "/superadmin" || url.pathname === "/qr") res.setHeader("X-Robots-Tag", "noindex, nofollow");
 }
 
+// One JSON line per request on stdout (collected by Docker/Dokploy). The query string is never logged: it carries
+// table keys and invoice tokens. Streams (SSE) are logged when they close, with their full duration. On by default in
+// production, off elsewhere so local runs and tests stay quiet; LOG_REQUESTS=1 / 0 overrides.
+const LOG_REQUESTS = process.env.LOG_REQUESTS ? /^(1|true|yes)$/i.test(process.env.LOG_REQUESTS) : IS_PROD;
+function logRequest(req, res, url, id, started) {
+  if (!LOG_REQUESTS || url.pathname === "/health" || url.pathname === "/api/health") return;
+  res.on("close", () => {
+    const slug = url.pathname.match(/^\/(?:api\/)?r\/([^/]+)/)?.[1];
+    console.log(JSON.stringify({ t: new Date().toISOString(), level: res.statusCode >= 500 ? "error" : "info", msg: "request", id, method: req.method, path: url.pathname, status: res.statusCode, ms: Date.now() - started, ip: clientIp(req), ...(slug && { slug }) }));
+  });
+}
 await loadStore();
 let shuttingDown = false;
 export async function appHandler(req, res) {
+  const started = Date.now();
   let url;
   try { url = new URL(req.url, `http://${req.headers.host || "localhost"}`); } catch { res.writeHead(400); return res.end("Bad request"); }
+  const reqId = crypto.randomBytes(6).toString("hex");
+  res.setHeader("X-Request-Id", reqId);
+  logRequest(req, res, url, reqId, started);
   res.acceptsGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""));
   securityHeaders(req, res, url);
   try {
@@ -1127,7 +1142,7 @@ export async function appHandler(req, res) {
     return await serveStatic(req, res, url);
   } catch (e) {
     if (e instanceof StorageError) return json(res, 503, { error: "We couldn’t save that just now. Please try again in a moment.", code: "STORAGE" });
-    if (!e?.status) console.error(e);
+    if (!e?.status) console.error(JSON.stringify({ t: new Date().toISOString(), level: "error", msg: "unhandled request error", id: reqId, method: req.method, path: url.pathname, error: e?.stack || String(e) }));
     if (!res.headersSent) json(res, e?.status || 500, { error: e?.status ? e.message : "Something went wrong. Please try again." });
   }
 }
@@ -1141,10 +1156,13 @@ if (!process.env.VERCEL) {
   // when Node closes one first, the next request on it fails with a 502. Stay open longer than any proxy idle timeout.
   server.keepAliveTimeout = parseInt(process.env.KEEP_ALIVE_MS, 10) || 65_000;
   server.headersTimeout = server.keepAliveTimeout + 1_000;
+  // A client has this long to send a whole request (slow-loris guard). Long-lived event streams are unaffected: the
+  // limit only covers receiving the request, not the response.
+  server.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT_MS, 10) || 30_000;
   server.listen(PORT, () => console.log(`Chopdesk running at http://localhost:${PORT}`));
   // Graceful stop (docker stop / redeploy): refuse new work, close live streams, flush pending writes, release the DB.
   // Node as a container's main process ignores SIGTERM unless it handles it, which means a 10s wait and a hard kill.
-  const shutdown = async (sig) => {
+  const shutdown = async (sig, code = 0) => {
     if (shuttingDown) return;
     shuttingDown = true; console.log(`${sig} received: shutting down`);
     const hard = setTimeout(() => process.exit(1), 8000); hard.unref();
@@ -1156,8 +1174,16 @@ if (!process.env.VERCEL) {
       if (lockClient) { await lockClient.query("SELECT pg_advisory_unlock($1)", [DB_LOCK_KEY]).catch(() => {}); lockClient.release(); }
       await pool?.end();
     } catch (e) { console.error("shutdown flush failed:", e.message); }
-    process.exit(0);
+    process.exit(code);
   };
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
+  // A bug that escapes every handler leaves the process in an unknown state. Log it, save pending writes, and exit
+  // non-zero so Docker's restart policy brings up a clean process (the first line of the shutdown path flushes data).
+  for (const evt of ["uncaughtException", "unhandledRejection"]) {
+    process.on(evt, (err) => {
+      console.error(JSON.stringify({ t: new Date().toISOString(), level: "fatal", msg: evt, error: err?.stack || String(err) }));
+      shutdown(evt, 1);
+    });
+  }
 }
