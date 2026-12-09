@@ -980,3 +980,48 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
   .a-brand{font-size:18px}
 }
 @media print{.a-tabs,.bar-burger,.bar-drawer,.bar-scrim{display:none!important}}
+
+/* ==========================================================================
+   Guest flow (design review phase 2): compact header, one-row filters,
+   basket quantities, order confirmation and the order status bar
+   ========================================================================== */
+/* Header: table plaque, restaurant name and Call staff on one row, so the menu starts higher */
+.g-head{padding:12px 16px 30px}
+.g-top{align-items:center}
+.g-table{flex-wrap:nowrap;gap:12px;margin-top:0;min-width:0}
+.g-table .g-brand{min-width:0;font-size:18px;line-height:1.2}
+.g-brand small{margin-top:3px}
+@media (min-width:700px){.g-head{padding:16px 24px 36px}}
+
+/* Dietary filters: one row that scrolls sideways, like the category tabs */
+.g-tools .chips{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
+.g-tools .chips::-webkit-scrollbar{display:none}
+.g-tools .chips .chip{flex:none}
+@media (min-width:700px){.g-tools .chips{margin:0 -24px;padding:2px 24px}}
+
+/* Basket lines: quantity stepper and Remove under each dish */
+.line-qty{display:flex;align-items:center;gap:6px;margin-top:8px}
+.stepper.sm{border-radius:12px}
+.stepper.sm button{width:38px;height:38px}
+.stepper.sm output{min-width:28px;font-size:15px}
+.stepper button:disabled{color:#b4c2b2;background:transparent;cursor:not-allowed}
+.ledger .line-qty .btn.rm{min-height:38px;padding:0 8px}
+
+/* Order confirmation */
+.done{text-align:center}
+.done__tick{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 14px;border-radius:50%;background:var(--basil);color:#fff;box-shadow:0 0 0 8px var(--basil-tint);animation:tick-in .6s var(--ease) both}
+.done__tick .ic{width:32px;height:32px;stroke-width:2.6}
+.done__meta{margin-top:6px;color:var(--muted);font-weight:650}
+.done .track{margin-top:22px}
+.done .cancelled{justify-content:center}
+.done .ledger{margin-top:18px;text-align:left}
+.done__pay{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--yolk-tint);color:var(--yolk-deep);font-size:14.5px;font-weight:600;line-height:1.45;text-align:left}
+@keyframes tick-in{from{opacity:0;transform:scale(.4)}}
+
+/* Order status bar (basket empty, order on its way) */
+.statusbar__go{flex:1;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.statusbar__go>span:last-child{min-width:0}
+.statusbar .muted{display:block}
+.statusbar.is-ready .cartbar__bag{background:var(--basil)}
+/* Narrow phones: Call staff becomes a bell button so the restaurant name has room */
+@media (max-width:389px){.g-top .call-txt{display:none}.g-top #callStaff{width:44px;padding:0}}
