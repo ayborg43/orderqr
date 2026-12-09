@@ -114,6 +114,15 @@ starts empty — there is no demo restaurant and there are no default logins.
 - **Staff order lists are paged.** The kitchen loads only unfinished orders; admin loads
   unfinished orders plus the last 24 hours and has a "Load older orders" button.
 
+## Legal pages
+
+`/privacy` (Privacy Policy) and `/terms` (Terms of Service) are public, indexable, and linked from the home
+footer, sign-up, log-in, the restaurant page and the guest ordering page. Sign-up says that creating a restaurant
+means agreeing to them. The operator name, contact email and "last updated" date live in one place,
+[public/legal.js](public/legal.js): **set `email` before launch**. Bump `updated` whenever either page changes.
+They describe the app as built (what is stored, the cookies it sets, how long data is kept), so update them if
+you add analytics, payments, email or SMS. Have a lawyer review them before real restaurants rely on them.
+
 ## Deploy on Dokploy (recommended)
 
 The app ships a [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml). Data lives in **Postgres** (a small JSONB row per restaurant for settings, menu, tables and staff, plus **one row per order**, so a new order is a single tiny write however much history exists): the compose file runs a `db` service on the `orderqr-db-data` volume, the app connects via `DATABASE_URL`, and `GET /health` backs the container healthcheck. On first boot an empty database imports the legacy `data/store.json` once (from the kept `orderqr-data` volume); after that Postgres is the source of truth. Without `DATABASE_URL` (local dev, tests, Vercel) the app falls back to the JSON file store. An older database that kept orders inside the restaurant row is upgraded automatically on boot.

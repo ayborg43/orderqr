@@ -2,6 +2,8 @@ User-agent: *
 Allow: /$
 Allow: /signup
 Allow: /login
+Allow: /privacy
+Allow: /terms
 Disallow: /r/
 Disallow: /api/
 Disallow: /superadmin

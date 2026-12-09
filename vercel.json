@@ -3,6 +3,8 @@
   "rewrites": [
     { "source": "/signup", "destination": "/signup.html" },
     { "source": "/login", "destination": "/login.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
     { "source": "/superadmin", "destination": "/superadmin.html" },
     { "source": "/r/:slug", "destination": "/restaurant.html" },
     { "source": "/r/:slug/guest", "destination": "/guest.html" },

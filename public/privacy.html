@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<meta name="description" content="How Chopdesk collects, uses and protects personal data for restaurants, their staff and their guests.">
+<title>Privacy Policy · Chopdesk</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="home">
+<header class="n-nav">
+  <div class="n-nav__in">
+    <a class="n-logo" href="/">
+      <span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span>
+      <span>Chopdesk<small>QR ordering for restaurants</small></span>
+    </a>
+    <div class="n-nav__cta"><a class="n-btn n-btn--dark" href="/signup">Get started</a></div>
+  </div>
+</header>
+
+<main class="n-in n-in--narrow legal" id="main">
+  <p class="n-kicker">Legal</p>
+  <h1>Privacy Policy</h1>
+  <p class="legal__meta">Last updated <span data-legal="updated">9 December 2026</span> · See also the <a href="/terms">Terms of Service</a></p>
+
+  <p class="legal__lead">Chopdesk lets restaurants take table orders from a QR code. This policy explains what personal data is involved, who is responsible for it, and the choices you have. It is written for three groups of people: <b>restaurants</b> that sign up, their <b>staff</b>, and <b>guests</b> who order from a table.</p>
+
+  <nav class="legal__toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#who">Who is responsible</a></li>
+      <li><a href="#collect">What we collect</a></li>
+      <li><a href="#use">How we use it</a></li>
+      <li><a href="#share">Who sees it</a></li>
+      <li><a href="#cookies">Cookies and device storage</a></li>
+      <li><a href="#keep">How long we keep it</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#rights">Your rights</a></li>
+      <li><a href="#children">Children</a></li>
+      <li><a href="#changes">Changes</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ol>
+  </nav>
+
+  <section id="who">
+    <h2>1. Who is responsible</h2>
+    <p>Two parties handle personal data on Chopdesk, and the split matters:</p>
+    <ul>
+      <li><b>The restaurant is in charge of its guests' order data.</b> When you order from a table, the restaurant decides to take your order and uses Chopdesk to do it. For that data the restaurant is the <em>data controller</em> and <span data-legal="operator">Chopdesk</span> acts as its <em>data processor</em>, handling it only to run the service for that restaurant.</li>
+      <li><b>Chopdesk is in charge of account and security data.</b> For restaurant sign-ups, staff logins and the protections that keep the platform safe, <span data-legal="operator">Chopdesk</span> is the data controller.</li>
+    </ul>
+    <p>We process personal data in line with the Nigeria Data Protection Act 2023 and, where it applies to you, other data protection law.</p>
+  </section>
+
+  <section id="collect">
+    <h2>2. What we collect</h2>
+
+    <h3>Guests (people ordering from a table)</h3>
+    <p>There is no guest account, sign-up, name, phone number or email address. What is stored is the order itself:</p>
+    <ul>
+      <li>the dishes, options and quantities you chose, and the total;</li>
+      <li>any <b>note</b> you type on a dish (up to 200 characters). Please keep notes to cooking requests. If you mention an allergy or a dietary or health need, that note is stored with the order and shown to the kitchen, because it is needed to prepare your food safely;</li>
+      <li>the restaurant, table, order number, status (Received, Preparing, Ready, Served, Cancelled) and times;</li>
+      <li>whether staff have confirmed that you paid at the counter;</li>
+      <li>a request for a waiter, if you press &quot;Call staff&quot;.</li>
+    </ul>
+    <p>Your basket is also kept on your own phone, in the browser, so it survives a page refresh (see <a href="#cookies">section 5</a>).</p>
+
+    <h3>Restaurants and their staff</h3>
+    <ul>
+      <li>restaurant name and web address;</li>
+      <li>manager and kitchen usernames. Passwords are never stored as typed: they are stored only as salted hashes (scrypt);</li>
+      <li>menu, prices, tables, settings and surcharges you enter;</li>
+      <li>which staff account confirmed a payment or changed an order's status.</li>
+    </ul>
+    <p>We do not ask for a restaurant owner's email address, phone number or bank or card details at sign-up. Chopdesk takes no card payments: payment is collected in person by the restaurant.</p>
+
+    <h3>Technical data for everyone</h3>
+    <ul>
+      <li><b>IP address.</b> Used while you are connected to enforce limits that stop abuse (for example, too many orders, sign-ups or wrong passwords in a short time). These counters are held in the server's memory and are cleared when the app restarts. We do not write IP addresses into the order or restaurant records.</li>
+      <li>The server's ordinary operating logs from our hosting provider and reverse proxy, which can include IP address, time, page requested and browser type, used to keep the service running and investigate faults or attacks.</li>
+    </ul>
+    <p>We do <b>not</b> use advertising trackers, analytics or social-media pixels, and we load no third-party scripts or fonts. Fonts are served from Chopdesk itself.</p>
+  </section>
+
+  <section id="use">
+    <h2>3. How we use it</h2>
+    <table class="legal__table">
+      <thead><tr><th scope="col">Purpose</th><th scope="col">Data</th><th scope="col">Basis</th></tr></thead>
+      <tbody>
+        <tr><td>Take, prepare and track orders; show invoices and receipts after payment is confirmed</td><td>Order data</td><td>Needed to provide the service the restaurant and guest asked for</td></tr>
+        <tr><td>Create and run a restaurant account; let staff sign in</td><td>Restaurant and staff data</td><td>Contract with the restaurant</td></tr>
+        <tr><td>Prevent abuse, guessing of passwords and fraud; keep the platform secure</td><td>IP address, login attempts, sessions</td><td>Our legitimate interest in a secure service</td></tr>
+        <tr><td>Meet legal duties and respond to lawful requests</td><td>As required</td><td>Legal obligation</td></tr>
+      </tbody>
+    </table>
+    <p>We do not sell personal data, and we do not use it for advertising or to build profiles of guests.</p>
+  </section>
+
+  <section id="share">
+    <h2>4. Who sees it</h2>
+    <ul>
+      <li><b>The restaurant you order from</b>, including its manager and kitchen staff, sees your orders and notes for that restaurant only. A restaurant cannot see another restaurant's data.</li>
+      <li><b>Other guests do not see yours.</b> A table's QR code carries a private key. Guests only see the orders of the table's current visit, so a later diner at the same table does not see an earlier diner's orders or bill. Invoices and receipts open only from the order's own private link.</li>
+      <li><b>Platform administrators at Chopdesk</b> can see restaurants, orders and totals in order to run and support the platform, reset a staff password at a restaurant's request, or remove a restaurant.</li>
+      <li><b>Service providers</b> that host the app and its database (servers, database and network hosting) process data on our instructions. They may not use it for their own purposes.</li>
+      <li><b>Authorities</b>, where the law requires it or to protect people from harm.</li>
+    </ul>
+    <p>Your data may be stored on servers outside Nigeria, depending on where our hosting is located. Where it is, we rely on providers that protect it to a standard that meets the law.</p>
+  </section>
+
+  <section id="cookies">
+    <h2>5. Cookies and device storage</h2>
+    <p>We use only what is needed to make the service work. None of it tracks you across other sites, so there is no cookie banner to accept.</p>
+    <table class="legal__table">
+      <thead><tr><th scope="col">Name</th><th scope="col">Used for</th><th scope="col">Lasts</th></tr></thead>
+      <tbody>
+        <tr><td><code>qr_staff_&lt;restaurant&gt;</code> cookie</td><td>Keeps a manager or kitchen member signed in to one restaurant. HttpOnly.</td><td>Until it expires or you sign out</td></tr>
+        <tr><td><code>qr_dev_&lt;restaurant&gt;</code> cookie</td><td>Marks a browser you have signed in from before, so that someone guessing your username cannot lock you out of your own device. Signed so it cannot be forged.</td><td>90 days</td></tr>
+        <tr><td>Platform sign-in cookie</td><td>Keeps a Chopdesk administrator signed in.</td><td>Until it expires or sign-out</td></tr>
+        <tr><td><code>localStorage</code>: basket</td><td>Remembers a guest's basket on their own phone.</td><td>Until the order is placed or you clear site data</td></tr>
+        <tr><td><code>localStorage</code>: <code>staff-restaurant</code></td><td>Pre-fills the restaurant address on the staff log-in page.</td><td>Until you clear site data</td></tr>
+      </tbody>
+    </table>
+    <p>You can clear cookies and site data in your browser at any time. Staff will need to sign in again, and a guest's saved basket will be emptied.</p>
+  </section>
+
+  <section id="keep">
+    <h2>6. How long we keep it</h2>
+    <ul>
+      <li><b>Restaurant data, menus and orders</b> are kept while the restaurant's account is open, so the restaurant can see its order history. When a restaurant is deleted, its settings, menu, tables, staff accounts and orders are removed from the live database.</li>
+      <li><b>Backups</b> of the database may keep deleted data for a limited time until they are overwritten in the normal backup cycle.</li>
+      <li><b>Abuse-prevention counters</b> are short-lived and held in memory, as described in section 2.</li>
+      <li>We may keep specific records longer where the law requires it or to deal with a dispute.</li>
+    </ul>
+    <p>Restaurants decide how they use order history for their own business, such as accounting, and are responsible for how long they keep what they have exported or printed.</p>
+  </section>
+
+  <section id="security">
+    <h2>7. Security</h2>
+    <p>We use measures that are proportionate to the data involved: passwords stored as salted hashes, signed and revocable staff sessions, limits and lockouts against password guessing, protection against cross-site requests, per-table secret QR keys, strict browser security headers and encrypted connections (HTTPS) in production. No online service can be made perfectly secure. If a breach affects your personal data in a way that puts your rights at risk, we will notify the people and the regulator affected as the law requires.</p>
+  </section>
+
+  <section id="rights">
+    <h2>8. Your rights</h2>
+    <p>Under the Nigeria Data Protection Act 2023 you can ask to:</p>
+    <ul>
+      <li>know whether we hold your personal data, and get a copy;</li>
+      <li>correct data that is wrong or incomplete;</li>
+      <li>have data deleted or restricted where we have no good reason to keep it;</li>
+      <li>object to processing based on legitimate interest;</li>
+      <li>receive your data in a portable format; and</li>
+      <li>complain to the Nigeria Data Protection Commission if you think your data has been mishandled.</li>
+    </ul>
+    <p><b>Guests:</b> because there is no guest account, we cannot tell which orders are yours from your identity. For anything about an order you placed, speak to the restaurant first (it is the controller), quoting the order number and date. We will help the restaurant act on your request.<br>
+    <b>Restaurants and staff:</b> write to us using the details below and we will answer within a reasonable time, normally within 30 days.</p>
+  </section>
+
+  <section id="children">
+    <h2>9. Children</h2>
+    <p>Chopdesk is a business tool for restaurants and is not directed at children. A child may be at a table where an adult orders. We do not knowingly collect data from children, and no account is created for guests of any age.</p>
+  </section>
+
+  <section id="changes">
+    <h2>10. Changes to this policy</h2>
+    <p>We will update this page when our practices change and change the date at the top. For material changes affecting restaurants, we will give reasonable notice, for example a message on the admin dashboard.</p>
+  </section>
+
+  <section id="contact">
+    <h2>11. Contact</h2>
+    <p>Questions, requests or complaints about privacy: contact <span data-legal="operator">Chopdesk</span> at <span data-legal="email">the contact details published by the platform operator</span>.</p>
+  </section>
+</main>
+
+<footer class="n-foot n-foot--slim">
+  <div class="n-in">
+    <div class="n-foot__base"><span>© <span data-legal="operator">Chopdesk</span>. QR ordering for restaurants.</span><span><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></span></div>
+  </div>
+</footer>
+<script src="/legal.js"></script>
+</body>
+</html>

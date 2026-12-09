@@ -362,6 +362,21 @@ test("favicon, robots and link-preview basics exist", async () => {
   assert.match((await raw(3230, "/")).body.toString(), /property="og:title"/);
 });
 
+test("privacy policy and terms are public, indexable and linked from sign-up and the home page", async () => {
+  for (const [route, title] of [["/privacy", /Privacy Policy/], ["/terms", /Terms of Service/]]) {
+    const r = await raw(3230, route);
+    assert.equal(r.status, 200); assert.match(r.headers["content-type"], /text\/html/);
+    assert.match(r.body.toString(), title);
+    assert.equal(r.headers["x-robots-tag"], undefined, route + " can be indexed");
+  }
+  assert.equal((await raw(3230, "/legal.js")).status, 200);
+  assert.match((await raw(3230, "/robots.txt")).body.toString(), /Allow: \/privacy/);
+  for (const page of ["/", "/signup", "/login"]) {
+    const html = (await raw(3230, page)).body.toString();
+    assert.match(html, /href="\/terms"/, page + " links to the terms"); assert.match(html, /href="\/privacy"/, page + " links to the privacy policy");
+  }
+});
+
 test("large JSON replies are gzipped, small ones are not", async () => {
   const menu = await raw(3230, `/api/r/${REST}/menu`, { headers: { "Accept-Encoding": "gzip" } });
   assert.equal(menu.headers["content-encoding"], "gzip");
