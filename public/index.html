@@ -13,7 +13,7 @@
 <title>Chopdesk — QR Code Ordering for Restaurants</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -121,16 +121,38 @@
 <!-- ===================== FEATURES ===================== -->
 <section class="n-sec n-sec--white" id="features">
   <div class="n-in">
-    <p class="n-kicker">Features</p>
-    <h2>The future of dining, at your fingertips</h2>
-    <p class="n-sub">Everything a guest, a kitchen, and a manager need, in the browser they already have.</p>
-    <div class="n-feats">
-      <article class="n-feat"><span class="n-feat__ic c-green" data-ic="phone"></span><h3>Works in the browser</h3><p>Customers place and reorder without ever standing in line. Perfect for groups and families, everyone can order their own meals, hassle-free.</p></article>
-      <article class="n-feat"><span class="n-feat__ic c-pink" data-ic="menu"></span><h3>Smart menus</h3><p>Menus grouped by category with descriptions and live availability. Sold-out items stay visible, but can’t be ordered.</p></article>
-      <article class="n-feat"><span class="n-feat__ic c-teal" data-ic="search"></span><h3>Quick filters</h3><p>Let customers search by Vegan, Vegetarian, Gluten-Free, or Spicy in a snap, plus full-text search across the whole menu.</p></article>
-      <article class="n-feat"><span class="n-feat__ic c-yellow" data-ic="sliders"></span><h3>Your own space</h3><p>Every restaurant gets its own address, menu, tables, staff logins and orders. Set up in minutes, then print a QR card per table.</p></article>
-      <article class="n-feat"><span class="n-feat__ic c-green" data-ic="card"></span><h3>Surcharges made simple</h3><p>Automatically apply fees for card payments, public holidays, and more, itemised on every bill, effortlessly.</p></article>
-      <article class="n-feat"><span class="n-feat__ic c-pink" data-ic="checkCircle"></span><h3>Invoice &amp; receipt on the spot</h3><p>Customers order at the table and follow their order live. Once a waiter collects payment and staff confirm it, the guest can open their invoice and receipt right from the order.</p></article>
+    <p class="n-kicker">The kitchen screen</p>
+    <h2>Tickets your cooks can read from the grill</h2>
+    <p class="n-sub">Every order lands as a paper-style ticket, split by station, with the table number big and the guest’s notes impossible to miss. Here is the real ticket design, filled with sample orders.</p>
+    <div class="n-kds">
+      <div class="n-kds__board" role="img" aria-label="Example kitchen display: a new ticket for table 4 and a late ticket for table 9">
+        <article class="ticket Received">
+          <div class="ticket__head"><span class="ticket__table">Table 4</span><span class="ticket__id">#1043</span><span class="ticket__age"><span data-ic="clock"></span>2 min</span></div>
+          <div class="ticket__status"><span class="badge Received">Received</span><span>19:42 · ₦22,000</span></div>
+          <div class="ticket__items">
+            <div class="t-item"><span class="t-item__qty">2×</span><span class="t-item__name">Smash Burger<span class="tag">Grill</span></span><span class="t-item__mods">Cooking: Medium · Extras: Cheese</span><span class="t-item__note"><span data-ic="note"></span><span>No onion on one, please</span></span></div>
+            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Hand-Cut Fries<span class="tag">Kitchen</span></span></div>
+          </div>
+          <div class="ticket__foot"><span class="btn lg yolk"><span data-ic="check"></span>Start preparing</span></div>
+        </article>
+        <article class="ticket Preparing">
+          <div class="ticket__head"><span class="ticket__table">Table 9</span><span class="ticket__id">#1039</span><span class="ticket__age late"><span data-ic="clock"></span>14 min</span></div>
+          <div class="ticket__status"><span class="badge Preparing">Preparing</span><span>19:30 · ₦17,500</span></div>
+          <div class="ticket__items">
+            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Grilled Salmon<span class="tag">Grill</span></span></div>
+            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Fresh Lemonade<span class="tag">Drinks</span></span><span class="t-item__mods">Size: Large</span></div>
+          </div>
+          <div class="ticket__foot"><span class="btn lg"><span data-ic="check"></span>Mark ready</span></div>
+        </article>
+      </div>
+      <ul class="n-kds__list">
+        <li><span data-ic="clock"></span><div><h3>Late tickets flag themselves</h3><p>Each ticket counts the minutes since the guest ordered and turns red after 12, so nothing sits forgotten.</p></div></li>
+        <li><span data-ic="note"></span><div><h3>Notes you can’t miss</h3><p>Options and requests such as “no onion” sit right under the dish, the notes in yellow.</p></div></li>
+        <li><span data-ic="menu"></span><div><h3>One screen per station</h3><p>Grill, Kitchen, Drinks and Dessert each filter to their own dishes, so one order can feed all four.</p></div></li>
+        <li><span data-ic="text"></span><div><h3>Large text for a wall screen</h3><p>One tap makes table numbers and dish names about 40% bigger, for a screen read from across the kitchen.</p></div></li>
+        <li><span data-ic="image"></span><div><h3>Photos on the menu</h3><p>Add a photo to any dish from the admin page, and guests see it as they browse.</p></div></li>
+        <li><span data-ic="receipt"></span><div><h3>Bills that add up</h3><p>A service charge or holiday surcharge is itemised on every bill, and guests get a receipt once a waiter confirms payment.</p></div></li>
+      </ul>
     </div>
   </div>
 </section>
@@ -255,7 +277,7 @@
   </div>
 </footer>
 
-<script src="/ui.js?v=10"></script>
+<script src="/ui.js?v=11"></script>
 <script>
 const { $, $$, icon, esc } = UI;
 // Fill icon placeholders with the shared icon set.

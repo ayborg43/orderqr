@@ -30,6 +30,7 @@ services:
       # Preferred over the plaintext password; make both with `node scripts/superadmin-setup.mjs`.
       SUPERADMIN_PASSWORD_HASH: ${SUPERADMIN_PASSWORD_HASH:-}
       SUPERADMIN_TOTP_SECRET: ${SUPERADMIN_TOTP_SECRET:-}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       # Outgoing email for password-reset links. Blank = the feature is off.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}

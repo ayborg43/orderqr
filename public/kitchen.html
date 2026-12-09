@@ -7,7 +7,7 @@
 <title>Kitchen</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body class="kds">
 <header class="k-head">
@@ -18,6 +18,7 @@
   <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
   <div class="bar-drawer" id="navDrawer">
     <div class="bar-acct">
+      <button class="btn small" type="button" id="bigType" aria-pressed="false" title="Bigger table numbers and dish names, for a screen on the wall">Large text</button>
       <span class="staff-user" id="staffUser"></span>
       <button class="btn small" type="button" id="signOut" hidden>Sign out</button>
       <a class="btn small" href="/" id="homeLink">Home</a>
@@ -29,13 +30,19 @@
   <div style="margin-top:18px" id="assist"></div>
   <div class="kds-board" id="board" aria-live="polite"></div>
 </main>
-<script src="/ui.js?v=10"></script>
+<script src="/ui.js?v=11"></script>
 <script>
 const { $, $$, esc, fmt, icon, send, api, ensureStaff, wireSignOut } = UI;
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'];
 let station = '', orders = [], seen = null;
 UI.initNav();
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid;
+// Large text for a wall-mounted screen, remembered on this device.
+const BIG_KEY = 'kds-large';
+function setBig(on) { document.body.classList.toggle('kds--large', on); $('#bigType').setAttribute('aria-pressed', on); try { localStorage.setItem(BIG_KEY, on ? '1' : ''); } catch {} }
+setBig((() => { try { return localStorage.getItem(BIG_KEY) === '1'; } catch { return false; } })());
+$('#bigType').innerHTML = icon('text') + 'Large text';
+$('#bigType').onclick = () => setBig(!document.body.classList.contains('kds--large'));
 UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Kitchen — ' + r.name; });
 
 function minsAgo(iso) { return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000)); }

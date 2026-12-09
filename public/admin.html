@@ -7,7 +7,7 @@
 <title>Admin</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body class="has-tabs">
 <header class="a-head">
@@ -29,6 +29,7 @@
 <main class="wrap">
   <h1 class="sr">Admin dashboard</h1>
   <div id="assist"></div>
+  <div class="a-summary" id="summary" aria-label="Today at a glance"></div>
 
   <section class="a-sec" id="orders">
     <div class="a-sec__head"><div><h2>Live orders</h2><p class="muted" id="ordersNote"></p></div></div>
@@ -76,6 +77,16 @@
         <label class="field"><span>Price (₦)</span><input type="text" id="dPrice" inputmode="decimal" required></label>
         <label class="field"><span>Category</span><input type="text" id="dCat" list="catList" maxlength="30" required placeholder="e.g. Mains"><datalist id="catList"></datalist></label>
         <label class="field span2"><span>Kitchen station</span><select id="dStation"></select></label>
+        <div class="field span2 photo-field"><span class="photo-field__label">Photo <em>(optional)</em></span>
+          <div class="photo-pick">
+            <div class="photo-pick__preview" id="dPhotoPrev"></div>
+            <div class="photo-pick__acts">
+              <label class="btn small secondary photo-pick__choose"><input type="file" id="dPhoto" accept="image/*" class="sr"><span id="dPhotoBtn">Choose photo</span></label>
+              <button class="btn small plain" type="button" id="dPhotoRm" hidden>Remove</button>
+              <small class="muted">A landscape photo looks best. It is resized before upload.</small>
+            </div>
+          </div>
+        </div>
         <fieldset class="field span2 diet"><legend>Dietary labels</legend><div class="row" id="dDiet"></div></fieldset>
       </div>
       <p class="inline-err" id="dishErr" role="alert" hidden></p>
@@ -87,7 +98,7 @@
     </div>
   </form>
 </dialog>
-<script src="/ui.js?v=10"></script>
+<script src="/ui.js?v=11"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
 const FILTERS = [['', 'All'], ['Received', 'Received'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served'], ['Cancelled', 'Cancelled'], ['PaymentFailed', 'Payment failed']];
@@ -174,7 +185,7 @@ function renderMenu(m) {
   menuItems = m.items;
   const cats = [...new Set(m.items.map(i => i.category))];
   $('#menuAdmin').innerHTML = cats.map(cat => `<div class="panel avail-group"><h3><i class="${glaze(cat)}"></i>${esc(cat)}</h3>
-    ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}"><div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>
+    ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}<div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>
       <button class="btn small plain edit" type="button" data-edit="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button>
       <span class="state">${i.available ? 'Available' : 'Sold out'}</span>
       <label class="switch"><span class="sr">${esc(i.name)} available</span><input type="checkbox" role="switch" ${i.available ? 'checked' : ''} onchange="toggleAvail('${esc(i.id)}',this.checked)"><i></i></label></div>`).join('')}</div>`).join('');
@@ -209,7 +220,28 @@ async function load() {
   mergeOrders();
   renderOrders(); renderMenu(m); renderTables(t.tables || []); renderSettings(m.settings, m.restaurant);
   const reqs = a.requests || [];
+  renderSummary(reqs);
   $('#assist').innerHTML = reqs.length ? `<div class="a-assist" role="alert">${icon('bell')}<strong>Guests need staff:</strong>${reqs.map(r => `<span class="row" style="gap:8px"><b>${esc(r.tableLabel)}</b><button class="btn small danger" type="button" onclick="doneAssist('${esc(r.id)}')">Done</button></span>`).join('')}</div>` : '';
+}
+/* --- Today at a glance: built from the orders already loaded (open orders and the last 24 hours) --- */
+function renderSummary(reqs) {
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const today = (iso) => iso && new Date(iso) >= midnight;
+  const live = recentOrders.filter(o => o.status !== 'Cancelled');
+  const cooking = live.filter(o => o.status === 'Received' || o.status === 'Preparing').length;
+  const ready = live.filter(o => o.status === 'Ready').length;
+  const unpaid = live.filter(o => o.payment?.state !== 'paid');
+  const owed = unpaid.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const paidToday = live.filter(o => o.payment?.state === 'paid' && today(o.payment.confirmedAt));
+  const takings = paidToday.reduce((n, o) => n + (Number(o.total) || 0), 0);
+  const ordersToday = live.filter(o => today(o.createdAt)).length;
+  const tile = (cls, label, value, sub, href) => `<a class="a-tile ${cls}" href="${href}"><span class="a-tile__label">${label}</span><b class="a-tile__value">${value}</b><span class="a-tile__sub">${sub}</span></a>`;
+  $('#summary').innerHTML = [
+    tile(cooking ? 'is-busy' : '', 'In the kitchen', cooking, ready ? `${ready} ready to serve` : 'None waiting to serve', '#orders'),
+    tile(unpaid.length ? 'is-owed' : '', 'To collect', fmt(owed), unpaid.length ? `${unpaid.length} order${unpaid.length === 1 ? '' : 's'} not yet paid` : 'Everything collected', '#orders'),
+    tile('', 'Collected today', fmt(takings), `${ordersToday} order${ordersToday === 1 ? '' : 's'} today`, '#orders'),
+    tile(reqs.length ? 'is-alert' : '', 'Staff calls', reqs.length, reqs.length ? esc(reqs.map(r => r.tableLabel).join(', ')) : 'No one waiting', reqs.length ? '#assist' : '#orders'),
+  ].join('');
 }
 window.doneAssist = async (id) => { await send(UI.R('/assist/') + id + '/done', 'POST'); load(); };
 window.toggleAvail = async (id, available) => { await send(UI.R('/menu/') + id + '/availability', 'PATCH', { available }); load(); };
@@ -223,6 +255,42 @@ async function saveSettings() {
 
 /* --- Dish editor --- */
 let editingId = null;
+// Photo chosen in the open dialog: a shrunk JPEG waiting to upload, or a request to remove the current one.
+let photo = { blob: null, remove: false };
+const photoUrl = (it) => UI.R('/photos/' + encodeURIComponent(it.id)) + '?v=' + encodeURIComponent(it.photo);
+function showPhoto(src) {
+  $('#dPhotoPrev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : icon('image');
+  $('#dPhotoRm').hidden = !src; $('#dPhotoBtn').textContent = src ? 'Change photo' : 'Choose photo';
+}
+// Read through a data: URL (the page's security policy allows those, not blob:), then redraw at most 960px wide.
+async function shrinkPhoto(file) {
+  const src = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
+  const k = Math.min(1, 960 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('encode');
+  return { blob, preview: c.toDataURL('image/jpeg', 0.7) };
+}
+$('#dPhoto').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('#dishErr').hidden = true;
+  try { const r = await shrinkPhoto(f); photo = { blob: r.blob, remove: false }; showPhoto(r.preview); }
+  catch { $('#dishErr').innerHTML = icon('alert') + '<span>That file can’t be read as a photo. Try a JPEG or PNG.</span>'; $('#dishErr').hidden = false; }
+};
+$('#dPhotoRm').onclick = () => { photo = { blob: null, remove: true }; showPhoto(null); };
+async function savePhoto(id) {
+  if (photo.blob) {
+    const r = await fetch(UI.R('/menu/') + encodeURIComponent(id) + '/photo', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo.blob, credentials: 'same-origin' }).catch(() => null);
+    if (!r || !r.ok) { const d = r ? await r.json().catch(() => ({})) : {}; return d.error || 'The dish was saved, but the photo did not upload. Try again.'; }
+  } else if (photo.remove) {
+    const { ok } = await send(UI.R('/menu/') + encodeURIComponent(id) + '/photo', 'DELETE');
+    if (!ok) return 'The dish was saved, but the photo could not be removed. Try again.';
+  }
+  photo = { blob: null, remove: false };
+  return null;
+}
 $('#dStation').innerHTML = STATIONS.map(s => `<option>${s}</option>`).join('');
 $('#dDiet').innerHTML = DIET.map(([v, l]) => `<label class="toggle chk"><input type="checkbox" value="${v}"> ${l}</label>`).join('');
 $$('[data-close]').forEach(b => { b.innerHTML = icon('x'); b.onclick = () => b.closest('dialog').close(); });
@@ -236,6 +304,7 @@ function openDish(id) {
   $$('#dDiet input').forEach(c => { c.checked = !!it && it.dietary.includes(c.value); });
   $('#catList').innerHTML = [...new Set(menuItems.map(m => m.category))].map(c => `<option value="${esc(c)}">`).join('');
   $('#dishDelete').hidden = !it; $('#dishErr').hidden = true;
+  photo = { blob: null, remove: false }; showPhoto(it?.photo ? photoUrl(it) : null);
   $('#dishDlg').showModal(); $('#dName').focus();
 }
 $('#addDish').onclick = () => openDish(null);
@@ -245,8 +314,11 @@ $('#dishForm').onsubmit = async (e) => {
   const body = { name: $('#dName').value, desc: $('#dDesc').value, price: parseFloat($('#dPrice').value.replace(/,/g, '')), category: $('#dCat').value, station: $('#dStation').value, dietary: $$('#dDiet input:checked').map(c => c.value) };
   const btn = $('#dishSave'); btn.disabled = true;
   const { ok, data } = editingId ? await send(UI.R('/menu/') + editingId, 'PATCH', body) : await send(UI.R('/menu'), 'POST', body);
+  if (!ok) { btn.disabled = false; $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not save the dish.') + '</span>'; $('#dishErr').hidden = false; return; }
+  editingId = data.item.id; // a retry after a failed photo upload edits this dish instead of adding it twice
+  const photoErr = await savePhoto(editingId);
   btn.disabled = false;
-  if (!ok) { $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not save the dish.') + '</span>'; $('#dishErr').hidden = false; return; }
+  if (photoErr) { $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(photoErr) + '</span>'; $('#dishErr').hidden = false; load(); return; }
   $('#dishDlg').close(); load();
 };
 $('#dishDelete').onclick = async () => {

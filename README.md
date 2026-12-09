@@ -45,6 +45,15 @@ starts empty — there is no demo restaurant and there are no default logins.
   starting rather than quietly weakening sign-in. (`SUPERADMIN_PASSWORD` still works but logs a
   warning in production.) Rotating the hash or secret signs the super admin out everywhere. On a
   Dokploy box without Node installed, run the script with `docker compose exec app node scripts/superadmin-setup.mjs`.
+  **Forgotten super admin password.** Set `SUPERADMIN_EMAIL` (plus `SMTP_URL` and `PUBLIC_BASE_URL`, as for
+  staff reset) and `/superadmin` shows "Forgot your password?". It emails that address a link that works for
+  1 hour and once only; with a second factor set up, the reset page also asks for a code from the
+  authenticator app, so a hijacked inbox alone cannot take over (without a second factor the inbox is the
+  only protection, and the server warns about that in production). The new password (12+ characters) is
+  stored as a hash in the database (`platform` table) or `DATA_DIR/platform.json`, ends every super admin
+  session and sends a "password changed" notice. It applies only while the environment's credential is
+  unchanged: setting a new `SUPERADMIN_PASSWORD_HASH` and redeploying always overrides it, which is also
+  the way back in if you lose the authenticator or the inbox.
 - **Password recovery.** A manager can add an email at sign-up or under "Your account" in admin, and
   change their password or the kitchen login there (the current password is required to change the
   email or password). "Forgot your password?" on the log-in page then emails a link that works for

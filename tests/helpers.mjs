@@ -9,8 +9,8 @@ import path from "node:path";
 export const REST = "test-restaurant";
 export const DEMO = REST; // legacy alias used across the suites
 
-export async function startServer(port, { env = {}, store } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "orderqr-test-"));
+export async function startServer(port, { env = {}, store, dir: existingDir } = {}) {
+  const dir = existingDir || mkdtempSync(path.join(tmpdir(), "orderqr-test-"));
   if (store) writeFileSync(path.join(dir, "store.json"), JSON.stringify(store));
   const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ...env }, stdio: "ignore" });
   const base = `http://localhost:${port}`;

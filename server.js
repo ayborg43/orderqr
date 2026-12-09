@@ -1,5 +1,5 @@
 import http from "node:http";
-import { readFile, writeFile, mkdir, rename, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, stat, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -176,6 +176,50 @@ const hasDirty = () => (pool ? dirty.rests.size + dirty.orders.size + dirty.dele
 const markAllDirty = () => { for (const rest of Object.values(store.restaurants)) { markRest(rest); for (const o of rest.orders || []) markOrder(rest, o); } };
 const persist = (rest, order) => { if (rest) markRest(rest); if (order) markOrder(rest, order); return saveStore(); };
 
+/* Dish photos. Kept out of the restaurant document (which is rewritten on every change): one row per dish in
+   the photos table with Postgres, otherwise one file per dish under DATA_DIR/photos/<slug>/. The admin page
+   shrinks a photo to at most 960px before uploading, so each is roughly 50–200 KB. A dish's `photo` field holds
+   a short version token; the photo URL carries it, so browsers can cache a photo for good. */
+const PHOTO_MAX = 700_000;
+const PHOTO_DIR = path.join(DATA_DIR, "photos");
+function photoType(b) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+  if (b.length > 8 && b[0] === 0x89 && b.toString("latin1", 1, 4) === "PNG") return "image/png";
+  return null;
+}
+const photoFile = (slug, id) => path.join(PHOTO_DIR, slug, id);
+async function putPhoto(slug, id, mime, buf) {
+  if (pool) await pool.query("INSERT INTO photos (slug, id, mime, data, updated_at) VALUES ($1, $2, $3, $4, now()) ON CONFLICT (slug, id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()", [slug, id, mime, buf]);
+  else { await mkdir(path.join(PHOTO_DIR, slug), { recursive: true }); await writeFile(photoFile(slug, id) + ".tmp", buf); await rename(photoFile(slug, id) + ".tmp", photoFile(slug, id)); }
+}
+async function getPhoto(slug, id) {
+  if (pool) { const { rows } = await pool.query("SELECT mime, data FROM photos WHERE slug = $1 AND id = $2", [slug, id]); return rows[0] ? { mime: rows[0].mime, buf: rows[0].data } : null; }
+  try { const buf = await readFile(photoFile(slug, id)); return { mime: photoType(buf) || "application/octet-stream", buf }; } catch { return null; }
+}
+// id omitted: every photo of the restaurant. Best effort: a leftover photo is never shown, as no dish points at it.
+async function dropPhotos(slug, id) {
+  try {
+    if (pool) await (id ? pool.query("DELETE FROM photos WHERE slug = $1 AND id = $2", [slug, id]) : pool.query("DELETE FROM photos WHERE slug = $1", [slug]));
+    else await rm(id ? photoFile(slug, id) : path.join(PHOTO_DIR, slug), { recursive: true, force: true });
+  } catch (e) { console.error(JSON.stringify({ t: new Date().toISOString(), level: "error", msg: "could not remove photo", slug, id, error: e.message })); }
+}
+// Stopping halfway through a body would reset the connection, and the browser would never see the 413. So a body
+// declared too large is refused before it is read (Node discards the rest), and an undeclared one is read to the
+// end and dropped, unless it runs far past the limit.
+async function bodyRaw(req, max) {
+  const tooLarge = () => Object.assign(new Error("Request too large"), { status: 413 });
+  if (Number(req.headers["content-length"]) > max) throw tooLarge();
+  const parts = []; let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > max * 4) { req.destroy(); throw tooLarge(); }
+    if (n <= max) parts.push(c);
+  }
+  if (n > max) throw tooLarge();
+  return Buffer.concat(parts);
+}
+
 async function initDb() {
   const { default: pg } = await import("pg");
   pool = new pg.Pool({ connectionString: DATABASE_URL, max: 6 });
@@ -187,6 +231,11 @@ async function initDb() {
     slug TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, data JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (slug, id))`);
   await pool.query("CREATE INDEX IF NOT EXISTS orders_slug_seq ON orders (slug, seq)");
+  await pool.query(`CREATE TABLE IF NOT EXISTS platform (
+    key TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS photos (
+    slug TEXT NOT NULL, id TEXT NOT NULL, mime TEXT NOT NULL, data BYTEA NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (slug, id))`);
   // Single writer: hold this lock for the life of the process.
   lockClient = await pool.connect();
   lockClient.on("error", (e) => { console.error("Lost the database lock connection:", e.message); process.exit(1); });
@@ -300,6 +349,7 @@ async function loadStore() {
     fileDirty = true;
   }
   if (!store) store = { restaurants: {} };
+  superOverride = await loadSuperOverride();
   if (importedFromFile) markAllDirty();
   // Production cleanup: the pre-launch demo tenant is deleted, never recreated.
   if (store.restaurants[LEGACY_DEMO_SLUG]) {
@@ -703,9 +753,32 @@ if (IS_PROD && superConfigured()) {
   if (!SUPERADMIN.hash) console.warn("Super admin: SUPERADMIN_PASSWORD is plaintext in the environment. Use SUPERADMIN_PASSWORD_HASH (node scripts/superadmin-setup.mjs).");
   if (!SUPERADMIN.totp) console.warn("Super admin: no second factor. Set SUPERADMIN_TOTP_SECRET (node scripts/superadmin-setup.mjs).");
 }
+/* A password chosen through the email reset ("Forgot password" on /superadmin) cannot live in the environment, so its hash is
+   stored beside the data (the `platform` table, or DATA_DIR/platform.json without Postgres). It only counts while the
+   environment's own credential is the one it was made against: put a new SUPERADMIN_PASSWORD_HASH in the environment and
+   that wins again. The environment is always the way back in if the email or the stored value is ever in doubt. */
+const PLATFORM_FILE = path.join(DATA_DIR, "platform.json");
+let superOverride = null; // { hash, base, at } or null
+const envCredId = () => crypto.createHash("sha256").update(`${SUPERADMIN.hash || SUPERADMIN.password}`).digest("base64url").slice(0, 22);
+const superCred = () => (superOverride && SUPERADMIN.username && safeEq(superOverride.base, envCredId()) ? { hash: superOverride.hash, password: "" } : { hash: SUPERADMIN.hash, password: SUPERADMIN.password });
+async function loadSuperOverride() {
+  let o = null;
+  if (pool) o = (await pool.query("SELECT data FROM platform WHERE key = 'superadmin'")).rows[0]?.data || null;
+  else if (existsSync(PLATFORM_FILE)) {
+    try { o = JSON.parse(await readFile(PLATFORM_FILE, "utf8")); } catch (e) { console.error(`platform.json unreadable (${e.message}); using the environment's super admin password`); }
+  }
+  return o && typeof o.hash === "string" && /^scrypt\$[^$]+\$[^$]+$/.test(o.hash) && typeof o.base === "string" ? o : null;
+}
+async function saveSuperOverride(o) {
+  try {
+    if (pool) await pool.query("INSERT INTO platform (key, data, updated_at) VALUES ('superadmin', $1, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [JSON.stringify(o)]);
+    else { await mkdir(DATA_DIR, { recursive: true }); await writeFile(`${PLATFORM_FILE}.tmp`, JSON.stringify(o), { mode: 0o600 }); await rename(`${PLATFORM_FILE}.tmp`, PLATFORM_FILE); }
+  } catch (e) { console.error("platform write failed:", e.message); throw new StorageError(e.message); }
+  superOverride = o;
+}
 const SA_COOKIE = "qr_superadmin";
-// Bound to the current super admin password: rotating it in the environment ends every session.
-const superFingerprint = () => crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${SUPERADMIN.hash || SUPERADMIN.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22);
+// Bound to the current super admin password: rotating it in the environment, or resetting it by email, ends every session.
+const superFingerprint = () => { const c = superCred(); return crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${c.hash || c.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22); };
 function superFromReq(req) {
   if (!superConfigured()) return null;
   const raw = String(req.headers.cookie || "").split(";").map((c) => c.trim()).find((c) => c.startsWith(SA_COOKIE + "="));
@@ -741,7 +814,8 @@ async function handleSuperadmin(req, res, url) {
     const b = await bodyJson(req);
     if (loginThrottled(ip, "__platform__") || (accountLocked("__platform__", SUPERADMIN.username) && !knownDevice(req, "__platform__", SUPERADMIN.username))) return tooMany(res, LOCKED_MSG, Math.ceil(LOGIN_LOCK_MS / 1000));
     const userOk = safeEq(String(b.username || ""), SUPERADMIN.username);
-    const passOk = SUPERADMIN.hash ? await checkPassword(String(b.password || ""), SUPERADMIN.hash) : safeEq(String(b.password || ""), SUPERADMIN.password);
+    const cred = superCred();
+    const passOk = cred.hash ? await checkPassword(String(b.password || ""), cred.hash) : safeEq(String(b.password || ""), cred.password);
     const failed = (msg) => { noteLoginFail(ip, "__platform__"); noteAccountFail("__platform__", SUPERADMIN.username); return json(res, 401, { error: msg }); };
     if (!(userOk && passOk)) return failed("Wrong username or password");
     if (SUPERADMIN.totp) {
@@ -754,6 +828,38 @@ async function handleSuperadmin(req, res, url) {
     const payload = b64url(JSON.stringify({ u: SUPERADMIN.username, r: "superadmin", f: superFingerprint(), exp: Date.now() + SESSION_MS }));
     res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": [superCookie(req, `${payload}.${signPayload(payload)}`, SESSION_MS / 1000), deviceCookie(req, "__platform__", SUPERADMIN.username)] });
     return res.end(JSON.stringify({ user: SUPERADMIN.username, role: "superadmin" }));
+  }
+  // --- password reset by email (see "Super admin password reset" below); open to anyone, so it is rate limited and never says whether anything was sent ---
+  if (req.method === "GET" && p === "/api/superadmin/auth/info") return json(res, 200, { passwordReset: superResetOn(req) });
+  if (req.method === "POST" && p === "/api/superadmin/auth/forgot") {
+    const ip = clientIp(req), b = await bodyJson(req);
+    if (rateHit(`fgt:sa:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
+    // Only a request naming the real username counts against the hourly budget, so strangers cannot use it up.
+    if (superResetOn(req) && safeEq(oneLine(b.username), SUPERADMIN.username) && !rateHit("fgt:sa", 3, 3600e3)) {
+      mailLater(SUPER_EMAIL, "Reset your Chopdesk super admin password",
+        `Hello,\n\nSomeone asked to reset the super admin password for Chopdesk.\nTo choose a new one, open this link within 1 hour${SUPERADMIN.totp ? " (you will need a code from your authenticator app)" : ""}:\n\n${resetBase(req)}/superadmin/reset#t=${makeSuperResetToken()}\n\nIf you did not ask for this, ignore this email: the password has not changed.\n`);
+    }
+    return json(res, 200, { ok: true, enabled: superResetOn(req) });
+  }
+  if (req.method === "POST" && p === "/api/superadmin/auth/reset") {
+    const ip = clientIp(req);
+    if (rateHit(`rst:sa:ip:${ip}`, 10, 3600e3)) return tooMany(res, "Too many attempts. Try again later.", 3600);
+    const b = await bodyJson(req), bad = () => json(res, 400, { error: "This reset link is invalid or has expired. Ask for a new one.", code: "BAD_TOKEN" });
+    if (!superResetOn(req) || !superResetValid(b.token)) return bad();
+    const pw = typeof b.password === "string" ? b.password : "";
+    if (pw.length < 12 || pw.length > 200) return json(res, 400, { error: "Password must be at least 12 characters.", field: "password" });
+    // The password stays the first factor and the code the second: a link alone, from a hijacked inbox, is not enough to take over.
+    if (SUPERADMIN.totp) {
+      const code = String(b.code || "").replace(/\s/g, "");
+      if (!code) return json(res, 400, { error: "Enter the 6-digit code from your authenticator app.", code: "TOTP_REQUIRED" });
+      if (!/^\d{6}$/.test(code) || !totpCheck(SUPERADMIN.totp, code)) return json(res, 400, { error: "That code is wrong or has expired. Try the next one.", code: "BAD_CODE" });
+    }
+    const hash = await hashPassword(pw);
+    if (!superResetValid(b.token)) return bad(); // the link was used while this one was hashing
+    await saveSuperOverride({ hash, base: envCredId(), at: new Date().toISOString() });
+    clearAccountFails("__platform__", SUPERADMIN.username); loginFails.delete(failKey(ip, "__platform__"));
+    mailLater(SUPER_EMAIL, "Your Chopdesk super admin password was changed", "Hello,\n\nThe super admin password for Chopdesk was just changed using a reset link, and every super admin session was signed out.\nIf that was not you, set a new SUPERADMIN_PASSWORD_HASH in the server environment (node scripts/superadmin-setup.mjs) and redeploy: that overrides it.\n");
+    return json(res, 200, { ok: true, totp: !!SUPERADMIN.totp });
   }
   if (req.method === "POST" && p === "/api/superadmin/auth/logout") {
     res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": superCookie(req, "", 0) });
@@ -785,7 +891,7 @@ async function handleSuperadmin(req, res, url) {
   if (req.method === "DELETE" && sub === "/") {
     const b = await bodyJson(req);
     if (b.confirm !== rest.slug) return json(res, 400, { error: `Type the restaurant address (${rest.slug}) to confirm deletion.` });
-    delete store.restaurants[rest.slug]; archived.delete(rest.slug); endAll(clients.get(rest.slug)); clients.delete(rest.slug); markDeleted(rest.slug);
+    delete store.restaurants[rest.slug]; archived.delete(rest.slug); endAll(clients.get(rest.slug)); clients.delete(rest.slug); markDeleted(rest.slug); dropPhotos(rest.slug);
     for (const k of [...tableClients.keys()]) if (k.startsWith(rest.slug + "|")) { endAll(tableClients.get(k)); tableClients.delete(k); }
     await saveStore();
     return json(res, 200, { ok: true, deleted: rest.slug });
@@ -871,6 +977,26 @@ function accountForReset(rest, token) {
     const acct = rest.staff.find((a) => a.username === t.u);
     return acct && acct.email && acct.email === t.e && safeEq(t.f || "", fingerprint(rest, acct)) ? acct : null;
   } catch { return null; }
+}
+/* --- Super admin password reset: SUPERADMIN_EMAIL + SMTP_URL turn on "Forgot password" on /superadmin ---
+   Same rules as staff links (1 hour, one use, built from PUBLIC_BASE_URL), plus: when an authenticator code is set up the
+   reset needs it too. The new password is stored (see saveSuperOverride); it ends every super admin session. */
+const SUPER_EMAIL = process.env.SUPERADMIN_EMAIL ? cleanEmail(process.env.SUPERADMIN_EMAIL) : null;
+if (process.env.SUPERADMIN_EMAIL && !SUPER_EMAIL) console.error("SUPERADMIN_EMAIL is not a valid address: super admin password reset by email is off.");
+if (IS_PROD && SUPER_EMAIL && !SUPERADMIN.totp) console.warn("Super admin: password reset by email is on without a second factor, so whoever controls that inbox controls the platform. Set SUPERADMIN_TOTP_SECRET (node scripts/superadmin-setup.mjs).");
+const superResetOn = (req) => !!SUPER_EMAIL && MAIL_ON && !!resetBase(req) && superConfigured();
+const superResetSig = (payload) => crypto.createHmac("sha256", SESSION_SECRET).update("sa-pw-reset|" + payload).digest("base64url");
+function makeSuperResetToken() {
+  const payload = b64url(JSON.stringify({ u: SUPERADMIN.username, e: SUPER_EMAIL, f: superFingerprint(), exp: Date.now() + RESET_MS }));
+  return `${payload}.${superResetSig(payload)}`;
+}
+function superResetValid(token) {
+  const [payload, sig] = String(token || "").split(".");
+  if (!payload || !sig || !safeEq(sig, superResetSig(payload))) return false;
+  try {
+    const t = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return t.u === SUPERADMIN.username && t.e === SUPER_EMAIL && t.exp > Date.now() && safeEq(t.f || "", superFingerprint());
+  } catch { return false; }
 }
 const passwordProblem = (pw) => (typeof pw !== "string" || pw.length < 8 || pw.length > 200 ? "Password must be at least 8 characters." : null);
 
@@ -1011,6 +1137,16 @@ async function handleRestaurantApi(req, res, url, rest, p) {
 
   // --- guest-facing reads ---
   if (req.method === "GET" && p === "/menu") return json(res, 200, { restaurant: rest.name, slug, items: rest.menu, settings: rest.settings });
+  // Dish photos are public like the menu. The URL carries the photo's version, so a match is cached for good.
+  const photoGet = p.match(/^\/photos\/([\w-]+)$/);
+  if (photoGet && (req.method === "GET" || req.method === "HEAD")) {
+    const item = rest.menu.find((m) => m.id === photoGet[1]);
+    const ph = item?.photo ? await getPhoto(slug, item.id) : null;
+    if (!ph) { res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" }); return res.end("No photo"); }
+    const current = url.searchParams.get("v") === item.photo;
+    res.writeHead(200, { "Content-Type": ph.mime, "Content-Length": ph.buf.length, "Cache-Control": current ? "public, max-age=31536000, immutable" : "no-cache" });
+    return res.end(req.method === "HEAD" ? undefined : ph.buf);
+  }
   // A guest proves they scanned the table by presenting its key; only id and label come back.
   if (req.method === "GET" && p === "/table") {
     const t = tableFor(rest, url.searchParams.get("table"), url.searchParams.get("k"));
@@ -1159,12 +1295,30 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     rest.menu.push(item); await persist(rest); broadcast(slug, "menu", item);
     return json(res, 201, { item });
   }
+  const menuPhoto = p.match(/^\/menu\/([\w-]+)\/photo$/);
+  if (menuPhoto && (req.method === "PUT" || req.method === "DELETE")) {
+    if (!staffOnly(["manager"])) return;
+    const item = rest.menu.find((m) => m.id === menuPhoto[1]);
+    if (!item) return json(res, 404, { error: "Item not found" });
+    if (req.method === "DELETE") {
+      if (item.photo) { delete item.photo; await persist(rest); await dropPhotos(slug, item.id); broadcast(slug, "menu", item); }
+      return json(res, 200, { item });
+    }
+    let buf;
+    try { buf = await bodyRaw(req, PHOTO_MAX); } catch (e) { if (e.status === 413) return json(res, 413, { error: "That photo is too large. Use one under 700 KB." }); throw e; }
+    const mime = photoType(buf);
+    if (!mime) return json(res, 400, { error: "Upload a JPEG, PNG or WebP photo." });
+    await putPhoto(slug, item.id, mime, buf);
+    item.photo = crypto.randomBytes(6).toString("base64url");
+    await persist(rest); broadcast(slug, "menu", item);
+    return json(res, 200, { item });
+  }
   const menuItem = p.match(/^\/menu\/([\w-]+)$/);
   if (menuItem && (req.method === "PATCH" || req.method === "DELETE")) {
     if (!staffOnly(["manager"])) return;
     const item = rest.menu.find((m) => m.id === menuItem[1]);
     if (!item) return json(res, 404, { error: "Item not found" });
-    if (req.method === "DELETE") { rest.menu = rest.menu.filter((m) => m !== item); await persist(rest); broadcast(slug, "menu", { id: item.id, deleted: true }); return json(res, 200, { ok: true }); }
+    if (req.method === "DELETE") { rest.menu = rest.menu.filter((m) => m !== item); await persist(rest); if (item.photo) await dropPhotos(slug, item.id); broadcast(slug, "menu", { id: item.id, deleted: true }); return json(res, 200, { ok: true }); }
     const c = cleanDish(await bodyJson(req), true); if (c.error) return json(res, 400, c);
     Object.assign(item, c.value); await persist(rest); broadcast(slug, "menu", item);
     return json(res, 200, { item });
@@ -1281,6 +1435,8 @@ async function serveStatic(req, res, url) {
     file = `${rm[2] || "restaurant"}.html`;
   } else if (p === "/favicon.ico") {
     file = "favicon.svg";
+  } else if (p === "/superadmin/reset") {
+    file = "superadmin-reset.html";
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
     // Only /signup, /login, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
@@ -1314,7 +1470,7 @@ function securityHeaders(req, res, url) {
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   if (req.headers["x-forwarded-proto"] === "https") res.setHeader("Strict-Transport-Security", "max-age=15552000");
   // Restaurant pages (their links carry table keys), staff screens and the API are not for search engines.
-  if (url.pathname.startsWith("/r/") || url.pathname.startsWith("/api/") || url.pathname === "/superadmin" || url.pathname === "/qr") res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (url.pathname.startsWith("/r/") || url.pathname.startsWith("/api/") || url.pathname === "/superadmin" || url.pathname === "/superadmin/reset" || url.pathname === "/qr") res.setHeader("X-Robots-Tag", "noindex, nofollow");
 }
 
 // One JSON line per request on stdout (collected by Docker/Dokploy). The query string is never logged: it carries

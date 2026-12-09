@@ -7,7 +7,7 @@
 <title>Order</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body>
 <div id="alert" aria-live="polite"></div>
@@ -107,7 +107,7 @@
   </div>
 </dialog>
 
-<script src="/ui.js?v=10"></script>
+<script src="/ui.js?v=11"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, slug, dietTag, STEPS, toast, send } = UI;
 const qs = new URLSearchParams(location.search);
@@ -153,6 +153,7 @@ async function loadMenu() {
   }
 }
 
+const photoUrl = (i) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?v=' + encodeURIComponent(i.photo);
 function dishRow(i) {
   const out = !i.available;
   return `<article class="dish ${out ? 'out' : ''}" data-id="${esc(i.id)}">
@@ -161,7 +162,7 @@ function dishRow(i) {
       <p class="dish__desc">${esc(i.desc)}</p>
       <div class="dish__meta"><span class="price">${fmt(i.price)}</span>${out ? '<span class="badge soldout plain">Sold out</span>' : ''}${i.dietary.map(dietTag).join('')}</div>
     </div>
-    <div class="dish__thumb ${glaze(i.category)}"><span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0])}</span>
+    <div class="dish__thumb ${i.photo ? 'has-photo' : glaze(i.category)}">${i.photo ? `<img src="${esc(photoUrl(i))}" alt="" loading="lazy" decoding="async">` : `<span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0])}</span>`}
       ${out ? '' : `<button class="dish__add" type="button" aria-label="Customise and add ${esc(i.name)}">${icon('plus')}</button>`}</div>
   </article>`;
 }
@@ -206,7 +207,7 @@ window.openItem = (id) => {
   const i = menu.find(x => x.id === id); if (!i) return;
   let qty = 1;
   $('#itemBody').innerHTML = `
-    <div class="sheet__strip ${glaze(i.category)}"></div>
+    ${i.photo ? `<div class="sheet__strip sheet__strip--photo"><img src="${esc(photoUrl(i))}" alt="${esc(i.name)}"></div>` : `<div class="sheet__strip ${glaze(i.category)}"></div>`}
     <button type="button" class="sheet__close" aria-label="Close" data-close>${icon('x')}</button>
     <div class="sheet__body">
       <h3 class="sheet__title">${esc(i.name)}</h3>

@@ -227,3 +227,113 @@ test("scripts/superadmin-setup.mjs makes a hash and a secret the server accepts"
     } finally { s.stop(); }
   })();
 });
+
+/* ---- super admin: password reset by email ---- */
+
+const OLD_PW = "a-long-platform-pass", NEW_PW = "a-brand-new-platform-pass";
+const saEnv = (outbox, extra = {}) => ({ SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox, SUPERADMIN_USER: "owner", SUPERADMIN_EMAIL: "ops@chopdesk.example", SUPERADMIN_PASSWORD_HASH: hashSync(OLD_PW), ...extra });
+const saLink = (mail) => tokenIn(mail);
+
+test("super admin reset: off without SUPERADMIN_EMAIL, silent for a wrong username, rate limited for the right one", async () => {
+  const off = await startServer(3293, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outboxOf(), SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD_HASH: hashSync(OLD_PW) } });
+  try {
+    const api = client(off.base);
+    assert.equal((await api("GET", "/api/superadmin/auth/info")).body.passwordReset, false);
+    const r = await api("POST", "/api/superadmin/auth/forgot", { body: { username: "owner" } });
+    assert.equal(r.status, 200); assert.equal(r.body.enabled, false);
+  } finally { off.stop(); }
+  const outbox = outboxOf();
+  const s = await startServer(3294, { env: saEnv(outbox) });
+  try {
+    const api = client(s.base), forgot = (username) => api("POST", "/api/superadmin/auth/forgot", { body: { username } });
+    assert.equal((await api("GET", "/api/superadmin/auth/info")).body.passwordReset, true);
+    assert.equal((await forgot("someone-else")).status, 200);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(readdirSync(outbox).length, 0, "a wrong username sends nothing");
+    for (let i = 0; i < 3; i++) assert.equal((await forgot("owner")).status, 200);
+    await waitFor(() => readdirSync(outbox).length >= 3);
+    assert.equal((await forgot("owner")).status, 200); // still the same reply
+    await new Promise((r) => setTimeout(r, 300));
+    const sent = mails(outbox);
+    assert.equal(sent.length, 3, "three links an hour, no more");
+    assert.equal(sent[0].to, "ops@chopdesk.example");
+    assert.match(sent[0].text, /\/superadmin\/reset#t=/);
+    assert.equal(await (await fetch(`${s.base}/superadmin/reset`)).status, 200);
+    assert.match(await (await fetch(`${s.base}/superadmin/reset`)).text(), /Choose a new password/);
+  } finally { s.stop(); }
+});
+
+test("super admin reset with an authenticator: link plus code, single use, ends sessions, survives a restart, environment still wins", async () => {
+  const key = crypto.randomBytes(20), outbox = outboxOf();
+  const env = saEnv(outbox, { SUPERADMIN_TOTP_SECRET: b32(key) });
+  const s = await startServer(3295, { env });
+  try {
+    const api = client(s.base), login = (password, code) => api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password, code } });
+    await api("POST", "/api/superadmin/auth/forgot", { body: { username: "owner" } });
+    const token = saLink(await waitFor(() => mails(outbox)[0]));
+    assert.ok(token);
+    const signedIn = await login(OLD_PW, totp(key, stepNow() - 1));
+    assert.equal(signedIn.status, 200);
+    const oldCookie = cookieOf(signedIn.cookie);
+    const reset = (body) => api("POST", "/api/superadmin/auth/reset", { body: { token, ...body } });
+    assert.equal((await api("POST", "/api/superadmin/auth/reset", { body: { token: "x.y", password: NEW_PW } })).body.code, "BAD_TOKEN");
+    assert.equal((await reset({ password: "too-short" })).status, 400);
+    assert.equal((await reset({ password: NEW_PW })).body.code, "TOTP_REQUIRED", "the link alone is not enough");
+    assert.equal((await reset({ password: NEW_PW, code: "000000" })).body.code, "BAD_CODE");
+    assert.equal((await reset({ password: NEW_PW, code: totp(key, stepNow()) })).status, 200);
+    assert.equal((await reset({ password: "another-long-password", code: totp(key, stepNow() + 1) })).body.code, "BAD_TOKEN", "a link works once");
+    assert.equal((await api("GET", "/api/superadmin/auth/me", { cookie: oldCookie })).status, 401, "the old session ended");
+    assert.equal((await login(OLD_PW, totp(key, stepNow() + 1))).status, 401, "the old password is dead");
+    const fresh = await login(NEW_PW, totp(key, stepNow() + 1));
+    assert.equal(fresh.status, 200);
+    assert.equal((await api("GET", "/api/superadmin/overview", { cookie: cookieOf(fresh.cookie) })).status, 200);
+    const notice = await waitFor(() => mails(outbox).find((m) => /was changed/.test(m.subject)));
+    assert.equal(notice.to, "ops@chopdesk.example");
+    const stored = readFileSync(path.join(s.dir, "platform.json"), "utf8");
+    assert.ok(!stored.includes(NEW_PW), "only a hash is stored");
+  } finally { s.stop(); }
+  // Restart on the same data: the new password is still the one.
+  const again = await startServer(3296, { env, dir: s.dir });
+  try {
+    const api = client(again.base);
+    const body = (password) => ({ username: "owner", password, code: totp(key, stepNow()) }); // a new process: no code has been used yet
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: body(OLD_PW) })).status, 401);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: body(NEW_PW) })).status, 200);
+  } finally { again.stop(); }
+  // Putting a new hash in the environment is the way back in: it beats the stored one.
+  const rotated = await startServer(3297, { env: { ...env, SUPERADMIN_PASSWORD_HASH: hashSync("operator-rotated-pass") }, dir: s.dir });
+  try {
+    const api = client(rotated.base);
+    const body = (password) => ({ username: "owner", password, code: totp(key, stepNow()) });
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: body(NEW_PW) })).status, 401);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: body("operator-rotated-pass") })).status, 200);
+  } finally { rotated.stop(); }
+});
+
+test("super admin reset without a second factor needs only the link", async () => {
+  const outbox = outboxOf();
+  const s = await startServer(3298, { env: saEnv(outbox) });
+  try {
+    const api = client(s.base);
+    await api("POST", "/api/superadmin/auth/forgot", { body: { username: "owner" } });
+    const token = saLink(await waitFor(() => mails(outbox)[0]));
+    assert.equal((await api("POST", "/api/superadmin/auth/reset", { body: { token, password: NEW_PW } })).status, 200);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: OLD_PW } })).status, 401);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: NEW_PW } })).status, 200);
+  } finally { s.stop(); }
+});
+
+test("a staff reset link does not work as a super admin link, or the other way round", async () => {
+  const outbox = outboxOf();
+  const s = await startServer(3299, { env: saEnv(outbox) });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "admin123" } });
+    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
+    const staffToken = tokenIn(await waitFor(() => mails(outbox)[0]));
+    assert.equal((await api("POST", "/api/superadmin/auth/reset", { body: { token: staffToken, password: NEW_PW } })).body.code, "BAD_TOKEN");
+    await api("POST", "/api/superadmin/auth/forgot", { body: { username: "owner" } });
+    const saToken = tokenIn(await waitFor(() => mails(outbox)[1]));
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token: saToken, password: "fresh-password-1" } })).body.code, "BAD_TOKEN");
+  } finally { s.stop(); }
+});

@@ -7,7 +7,7 @@
 <title>Super admin · Chopdesk</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=10">
+<link rel="stylesheet" href="/app.css?v=11">
 </head>
 <body>
 <header class="a-head"><div class="a-head__in">
@@ -32,6 +32,8 @@
     <label class="field"><span>Username</span><input type="text" id="u" autocomplete="username" required></label>
     <label class="field"><span>Password</span><input type="password" id="pw" autocomplete="current-password" required></label>
     <label class="field" id="codeRow" hidden><span>6-digit code from your authenticator app</span><input type="text" id="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code"></label>
+    <p class="muted" style="margin:0" id="forgotRow" hidden><a href="#forgot" id="forgot">Forgot your password?</a></p>
+    <p class="auth-card__msg" id="ok" role="status" hidden></p>
     <p class="auth-card__err" id="err" role="alert"></p>
     <button class="btn block lg" type="submit">Sign in</button>
   </form>
@@ -51,7 +53,7 @@
   </section>
 </main>
 
-<script src="/ui.js?v=10"></script>
+<script src="/ui.js?v=11"></script>
 <script>
 const { $, esc, fmt, icon, api, send } = UI;
 const SA = (p) => '/api/superadmin' + p;
@@ -71,6 +73,16 @@ $('#loginForm').onsubmit = async (e) => {
   // Password accepted but a second factor is set up: show the code field and ask for it.
   if (data.code === 'TOTP_REQUIRED') { $('#codeRow').hidden = false; $('#code').focus(); }
   $('#err').textContent = data.error || 'Sign-in failed.';
+};
+// "Forgot your password?" only shows when the server can email a reset link (SUPERADMIN_EMAIL and SMTP_URL are set).
+api(SA('/auth/info')).then(({ ok, data }) => { if (ok && data.passwordReset) $('#forgotRow').hidden = false; });
+$('#forgot').onclick = async (e) => {
+  e.preventDefault(); $('#err').textContent = ''; $('#ok').hidden = true;
+  const username = $('#u').value.trim();
+  if (!username) { $('#err').textContent = 'Enter your username first.'; return $('#u').focus(); }
+  const { ok, data } = await send(SA('/auth/forgot'), 'POST', { username });
+  if (!ok) { $('#err').textContent = data.error || 'Could not send the link. Try again later.'; return; }
+  $('#ok').textContent = 'If that username is right, a reset link is on its way to the email set for this account. It works for 1 hour.'; $('#ok').hidden = false;
 };
 $('#signOut').onclick = async () => { await send(SA('/auth/logout'), 'POST'); location.reload(); };
 $('#refresh').onclick = () => loadOverview();
