@@ -384,11 +384,6 @@ body.kds .chip.on .count{background:rgba(14,35,25,.18)}
 .tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
 @media (min-width:700px){.tcards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}}
 @media (max-width:699px){
-  .a-head{position:static}
-  .a-head__in{min-height:0;padding-top:12px;padding-bottom:6px;gap:8px 12px}
-  .a-brand small{display:none}
-  .a-home{order:2}
-  .a-nav{order:3;flex-basis:100%;margin:0 -8px}
   .tcard{padding:14px 10px}
 }
 .tcard{background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-1);padding:18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;break-inside:avoid}
@@ -896,3 +891,81 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .n-foot__legal{display:flex;flex-wrap:wrap;gap:4px 18px}
 .n-foot__legal a{display:inline-flex;align-items:center;min-height:32px}
 @media(max-width:760px){.legal{padding-top:30px}.n-foot__legal a{min-height:44px}}
+
+/* ==========================================================================
+   Staff app shell (admin, kitchen, super admin)
+   Desktop: the header is one inline row, exactly as before (.bar-drawer and
+   .bar-acct are display:contents, so their children sit in the header row).
+   Phones/tablets (<=900px): compact sticky app bar, hamburger -> slide-in
+   drawer with the account actions, and (admin only) a bottom tab bar.
+   ========================================================================== */
+.bar-burger,.bar-scrim,.a-tabs,.bar-drawer__label,.a-nav .bar-ic{display:none}
+.bar-drawer,.bar-acct{display:contents}
+.a-brand{min-width:0}
+
+@media (max-width:900px){
+  :root{--bar-h:60px}
+  html{scroll-behavior:smooth}
+  html.nav-open,html.nav-open body{overflow:hidden}
+  /* scroll-padding and scroll-margin add up, so set the offset once: section lands just under the bar */
+  html:has(.a-head){scroll-padding-top:calc(var(--bar-h) + env(safe-area-inset-top) + 12px)}
+  .a-sec{scroll-margin-top:0}
+  .a-sec__head>.row{width:100%}
+
+  /* Compact sticky app bar */
+  .a-head,.k-head{position:sticky;top:0;z-index:45}
+  .a-head{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  .a-head__in{flex-wrap:nowrap;gap:12px;min-height:var(--bar-h);padding:6px 16px}
+  .a-brand{flex:1;margin:0;font-size:19px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .a-brand>span,.a-brand>small{display:block;overflow:hidden;text-overflow:ellipsis}
+  .a-brand small{margin-top:2px}
+  .a-head .spacer{display:none}
+  .k-head{flex-wrap:nowrap;gap:12px;min-height:calc(var(--bar-h) + env(safe-area-inset-top));padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+  .k-head h1{font-size:23px;line-height:1.05}
+  .k-head .spacer{flex:1}
+
+  /* Hamburger */
+  .bar-burger{display:grid;place-items:center;flex:none;width:46px;height:46px;margin-left:auto;padding:0;border-radius:14px;border:1.5px solid rgba(255,255,255,.55);background:transparent;color:#fff;--focus:var(--yolk)}
+  .bar-burger:hover,.bar-burger[aria-expanded=true]{background:rgba(255,255,255,.16)}
+  .bar-burger__bars{position:relative;width:18px;height:2px;border-radius:2px;background:currentColor;box-shadow:0 -6px 0 currentColor,0 6px 0 currentColor;transition:box-shadow .2s,transform .2s}
+  .bar-burger__bars::after{content:"";position:absolute;inset:0;border-radius:2px;background:currentColor;transform:rotate(90deg) scaleX(0);transition:transform .2s}
+  .bar-burger[aria-expanded=true] .bar-burger__bars{box-shadow:none;transform:rotate(45deg)}
+  .bar-burger[aria-expanded=true] .bar-burger__bars::after{transform:rotate(90deg) scaleX(1)}
+
+  /* Drawer, sitting under the bar so the hamburger stays visible as the close button */
+  .bar-scrim{display:block;position:fixed;inset:calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;background:rgba(7,26,18,.6);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+  .bar-drawer{display:flex;flex-direction:column;gap:4px;position:fixed;top:calc(var(--bar-h) + env(safe-area-inset-top));right:0;bottom:0;width:min(330px,88vw);padding:14px 14px calc(18px + env(safe-area-inset-bottom));background:var(--brand-deep);color:#fff;--focus:var(--yolk);overflow-y:auto;overscroll-behavior:contain;box-shadow:-18px 0 40px -18px rgba(0,0,0,.55);transform:translateX(104%);visibility:hidden;transition:transform .3s var(--ease),visibility .3s}
+  body.kds .bar-drawer{background:#0b2417;border-left:1px solid var(--line)}
+  .nav-open .bar-drawer{transform:none;visibility:visible}
+  .nav-open .bar-scrim{opacity:1;visibility:visible}
+  .bar-drawer__label{display:block;padding:4px 14px 6px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+  .bar-drawer .a-nav{display:flex;flex-direction:column;gap:2px;margin:0;overflow:visible;flex:none}
+  .bar-drawer .a-nav a{display:flex;align-items:center;gap:14px;min-height:52px;padding:0 14px;border-radius:14px;font-size:17px;color:#fff;white-space:normal}
+  .bar-drawer .a-nav a:hover{background:rgba(255,255,255,.1)}
+  .bar-drawer .a-nav a[aria-current=true]{background:rgba(255,255,255,.14);box-shadow:inset 4px 0 0 var(--yolk)}
+  .a-nav .bar-ic{display:inline-grid;color:var(--yolk)}
+  .bar-acct{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+  .a-nav ~ .bar-acct{margin-top:auto;padding-top:16px;border-top:1px solid rgba(255,255,255,.16)}
+  .bar-acct .staff-user{display:block;padding:0 4px 6px;font-size:16px;opacity:1;white-space:normal;overflow-wrap:anywhere;color:#fff}
+  .bar-acct .staff-user:empty{display:none}
+  .bar-acct .staff-user::before{content:"Signed in as";display:block;margin-bottom:2px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+  .bar-acct .btn{width:100%;min-height:50px;margin:0;padding:0 16px;justify-content:flex-start;font-size:16px;background:rgba(255,255,255,.08);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35)}
+  .bar-acct .btn:hover{background:rgba(255,255,255,.16);color:#fff}
+  .bar-acct .a-home{order:1}
+  .bar-acct #signOut{order:2}
+
+  /* Admin: bottom tab bar */
+  .a-tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:rgba(255,255,255,.97);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);box-shadow:0 -10px 26px -18px rgba(14,35,25,.4)}
+  .a-tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;padding:7px 2px 6px;color:var(--muted);font-size:11.5px;font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent}
+  .a-tabs a .ic{width:24px;height:24px}
+  .a-tabs a[aria-current=true]{color:var(--brand)}
+  .a-tabs a[aria-current=true]::before{content:"";position:absolute;top:0;left:24%;right:24%;height:3px;border-radius:0 0 3px 3px;background:var(--brand)}
+  .tab-badge{position:absolute;top:5px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--paprika);color:#fff;font-size:11px;font-weight:800;line-height:1;display:grid;place-items:center}
+  body.has-tabs .wrap{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  body.has-tabs #alert{top:calc(var(--bar-h) + 8px + env(safe-area-inset-top))}
+}
+@media (max-width:420px){
+  .a-head__in,.k-head{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  .a-brand{font-size:18px}
+}
+@media print{.a-tabs,.bar-burger,.bar-drawer,.bar-scrim{display:none!important}}

@@ -2,32 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#061a12">
 <title>Kitchen</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=shell6">
 </head>
 <body class="kds">
 <header class="k-head">
   <h1>Kitchen<small class="k-rest" id="restName"></small></h1>
   <span class="k-live" id="connWrap"><i></i><span id="conn">connecting…</span></span>
   <span class="spacer"></span>
-  <span class="staff-user" id="staffUser"></span>
-  <button class="btn small" type="button" id="signOut" hidden>Sign out</button>
-  <a class="btn small" href="/" id="homeLink">Home</a>
+  <button class="bar-burger" type="button" id="navBtn" aria-expanded="false" aria-controls="navDrawer" aria-label="Open menu"><span class="bar-burger__bars" aria-hidden="true"></span></button>
+  <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
+  <div class="bar-drawer" id="navDrawer">
+    <div class="bar-acct">
+      <span class="staff-user" id="staffUser"></span>
+      <button class="btn small" type="button" id="signOut" hidden>Sign out</button>
+      <a class="btn small" href="/" id="homeLink">Home</a>
+    </div>
+  </div>
 </header>
 <main class="wrap">
   <div class="chips" id="stations" role="group" aria-label="Stations"></div>
   <div style="margin-top:18px" id="assist"></div>
   <div class="kds-board" id="board" aria-live="polite"></div>
 </main>
-<script src="/ui.js"></script>
+<script src="/ui.js?v=shell6"></script>
 <script>
 const { $, $$, esc, fmt, icon, send, api, ensureStaff, wireSignOut } = UI;
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'];
 let station = '', orders = [], seen = null;
+UI.initNav();
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid;
 UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Kitchen — ' + r.name; });
 

@@ -112,5 +112,45 @@
     });
   }
 
-  window.UI = { rid, R, info, icon, esc, fmt, $, $$, glaze, slug, dietTag, STEPS, toast, api, send, authMe, ensureStaff, wireSignOut };
+  /* --- Staff app shell: hamburger drawer (phones/tablets) + scroll-spy for section links ---
+     Markup contract: #navBtn (aria-controls=navDrawer), #navDrawer, optional #navScrim,
+     links/tabs marked [data-spy] with an in-page #hash href, icons marked [data-ic]. */
+  function initNav() {
+    const root = document.documentElement, btn = $('#navBtn'), drawer = $('#navDrawer');
+    $$('[data-ic]').forEach((el) => { el.innerHTML = icon(el.dataset.ic); });
+    if (btn && drawer) {
+      const mq = matchMedia('(max-width: 900px)');
+      const setOpen = (open, refocus) => {
+        root.classList.toggle('nav-open', open);
+        btn.setAttribute('aria-expanded', String(open));
+        btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        if (!open && refocus) btn.focus();
+      };
+      btn.addEventListener('click', () => setOpen(btn.getAttribute('aria-expanded') !== 'true'));
+      $('#navScrim')?.addEventListener('click', () => setOpen(false, true));
+      drawer.addEventListener('click', (e) => { if (e.target.closest('a, button')) setOpen(false); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && root.classList.contains('nav-open')) setOpen(false, true); });
+      mq.addEventListener('change', () => setOpen(false));
+    }
+    const links = $$('[data-spy]');
+    const targets = [...new Set(links.map((a) => a.getAttribute('href')))].map((h) => [h, $(h)]).filter(([, el]) => el);
+    if (targets.length) {
+      let raf = 0;
+      const update = () => {
+        raf = 0;
+        const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+        let cur = atEnd ? targets[targets.length - 1][0] : targets[0][0];
+        if (!atEnd) for (const [h, el] of targets) if (el.getBoundingClientRect().top <= 120) cur = h;
+        links.forEach((a) => { if (a.getAttribute('href') === cur) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+      };
+      const schedule = () => { raf = raf || requestAnimationFrame(update); };
+      addEventListener('scroll', schedule, { passive: true });
+      addEventListener('resize', schedule);
+      // Content arrives after load (orders, menu, tables), which moves every section: re-measure when the page height changes.
+      if (window.ResizeObserver) new ResizeObserver(schedule).observe(document.body);
+      update();
+    }
+  }
+
+  window.UI = { rid, R, info, icon, esc, fmt, $, $$, glaze, slug, dietTag, STEPS, toast, api, send, authMe, ensureStaff, wireSignOut, initNav };
 })();

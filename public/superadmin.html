@@ -2,19 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
 <title>Super admin · Chopdesk</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=shell6">
 </head>
 <body>
 <header class="a-head"><div class="a-head__in">
   <div class="a-brand"><span>Chopdesk</span><small>Super admin — whole platform</small></div>
-  <span class="spacer"></span><span class="staff-user" id="who"></span>
-  <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
-  <a class="btn small ghost" href="/">Home</a>
+  <span class="spacer"></span>
+  <button class="bar-burger" type="button" id="navBtn" aria-expanded="false" aria-controls="navDrawer" aria-label="Open menu"><span class="bar-burger__bars" aria-hidden="true"></span></button>
+  <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
+  <div class="bar-drawer" id="navDrawer">
+    <div class="bar-acct">
+      <span class="staff-user" id="who"></span>
+      <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
+      <a class="btn small ghost a-home" href="/">Home</a>
+    </div>
+  </div>
 </div></header>
 
 <main class="wrap" id="loginWrap">
@@ -43,10 +50,11 @@
   </section>
 </main>
 
-<script src="/ui.js"></script>
+<script src="/ui.js?v=shell6"></script>
 <script>
 const { $, esc, fmt, icon, api, send } = UI;
 const SA = (p) => '/api/superadmin' + p;
+UI.initNav();
 let current = null;
 
 async function boot() {

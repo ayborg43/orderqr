@@ -2,21 +2,28 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
 <title>Admin</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=shell6">
 </head>
-<body>
+<body class="has-tabs">
 <header class="a-head">
   <div class="a-head__in">
     <div class="a-brand"><span id="restName"></span><small>Front of house</small></div>
-    <nav class="a-nav" aria-label="Sections"><a href="#orders">Orders</a><a href="#menu">Menu</a><a href="#tables">Tables &amp; QR</a><a href="#settings">Service charge</a></nav>
-    <span class="staff-user" id="staffUser"></span>
-    <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
-    <a class="btn small ghost a-home" href="/" id="homeLink">Home</a>
+    <button class="bar-burger" type="button" id="navBtn" aria-expanded="false" aria-controls="navDrawer" aria-label="Open menu"><span class="bar-burger__bars" aria-hidden="true"></span></button>
+    <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
+    <div class="bar-drawer" id="navDrawer">
+      <span class="bar-drawer__label">Go to</span>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a></nav>
+      <div class="bar-acct">
+        <span class="staff-user" id="staffUser"></span>
+        <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
+        <a class="btn small ghost a-home" href="/" id="homeLink">Home</a>
+      </div>
+    </div>
   </div>
 </header>
 <main class="wrap">
@@ -46,6 +53,12 @@
     <div class="panel pad" id="settingsBox"></div>
   </section>
 </main>
+<nav class="a-tabs" aria-label="Admin sections">
+  <a href="#orders" data-spy><span data-ic="receipt"></span>Orders<span class="tab-badge" id="tabOrders" hidden></span></a>
+  <a href="#menu" data-spy><span data-ic="menu"></span>Menu</a>
+  <a href="#tables" data-spy><span data-ic="qr"></span>Tables</a>
+  <a href="#settings" data-spy><span data-ic="sliders"></span>Charges</a>
+</nav>
 <dialog class="sheet" id="dishDlg" aria-labelledby="dishTitle">
   <div class="sheet__strip glaze glaze-mains"></div>
   <button type="button" class="sheet__close" aria-label="Close" data-close id="dishX"></button>
@@ -69,7 +82,7 @@
     </div>
   </form>
 </dialog>
-<script src="/ui.js"></script>
+<script src="/ui.js?v=shell6"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
 const FILTERS = [['', 'All'], ['Received', 'Received'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served'], ['Cancelled', 'Cancelled'], ['PaymentFailed', 'Payment failed']];
@@ -77,6 +90,7 @@ let status = '', allOrders = [], settingsDirty = false, tablesKey = '', recentOr
 const LIMIT = 25, LABEL = { PaymentFailed: 'Payment failed' };
 let menuItems = [];
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'], DIET = [['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten-free', 'Gluten-free'], ['spicy', 'Spicy']];
+UI.initNav();
 UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; });
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid; $('#printBtn').innerHTML = icon('printer') + 'Print table cards'; $('#addDish').innerHTML = icon('plus') + 'Add dish'; $('#addTable').innerHTML = icon('plus') + 'Add table';
 $('#printBtn').onclick = () => window.print();
@@ -123,6 +137,7 @@ function renderOrders() {
   $('#statusFilter').innerHTML = FILTERS.filter(([s]) => !s || count(s) || s === status).map(([s, l]) => `<button class="chip" type="button" data-s="${s}" aria-pressed="${s === status}">${l}<span class="count">${count(s)}</span></button>`).join('');
   const full = allOrders.filter(o => !status || o.status === status);
   const list = full;
+  const open = count('Received') + count('Preparing'); $('#tabOrders').hidden = !open; $('#tabOrders').textContent = open > 99 ? '99+' : open;
   $('#ordersNote').textContent = allOrders.length ? `${count('Received') + count('Preparing')} in progress · ${count('Ready')} ready to serve · ${serverTotal || allOrders.length} in total · showing open orders and the last 24 hours` : 'Orders appear here as guests order.';
   $('#ordersBox').innerHTML = list.length ? `<table class="dt"><thead><tr><th>Order</th><th>Table</th><th>Items</th><th class="num">Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
     ${list.map(o => `<tr><td data-label="Order"><span class="id">${esc(o.id)}</span><br><span class="muted">${new Date(o.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
