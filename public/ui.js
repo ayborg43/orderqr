@@ -28,7 +28,8 @@
   };
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = (n) => '₦' + Number(n).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Whole naira amounts show without kobo (₦8,500); anything with kobo keeps both digits (₦8,500.50).
+  const fmt = (n) => { const v = Number(n); const d = Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2; return '₦' + v.toLocaleString('en-NG', { minimumFractionDigits: d, maximumFractionDigits: 2 }); };
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const glaze = (cat) => 'glaze glaze-' + (({ Mains: 'mains', Starters: 'starters', Sides: 'sides', Drinks: 'drinks', Desserts: 'desserts' })[cat] || 'default');

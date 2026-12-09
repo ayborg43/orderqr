@@ -13,7 +13,7 @@
 <title>Chopdesk — QR Code Ordering for Restaurants</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=8">
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -73,13 +73,13 @@
           <b>Your restaurant</b><span class="n-phone__table">Table 5</span>
         </div>
         <p class="n-phone__hi">Scan, browse the menu, customise and order.</p>
-        <div class="n-phone__dish"><span class="n-dot d-grill"></span><span><b>Smash Burger</b><small>Medium · extra cheese</small></span><b>₦18.00</b></div>
-        <div class="n-phone__dish"><span class="n-dot d-drinks"></span><span><b>Fresh Lemonade</b><small>Large</small></span><b>₦6.50</b></div>
-        <div class="n-phone__dish"><span class="n-dot d-dessert"></span><span><b>Chocolate Fondant</b><small>Vanilla bean ice cream</small></span><b>₦9.50</b></div>
+        <div class="n-phone__dish"><span class="n-dot d-grill"></span><span><b>Smash Burger</b><small>Medium · extra cheese</small></span><b>₦9,500</b></div>
+        <div class="n-phone__dish"><span class="n-dot d-drinks"></span><span><b>Fresh Lemonade</b><small>Large</small></span><b>₦3,500</b></div>
+        <div class="n-phone__dish"><span class="n-dot d-dessert"></span><span><b>Chocolate Fondant</b><small>Vanilla bean ice cream</small></span><b>₦5,000</b></div>
         <div class="n-phone__track" id="phoneTrack">
           <span class="on">Scan</span><span>Placed</span><span>Preparing</span><span>Ready</span>
         </div>
-        <a class="n-phone__pay" href="/signup">Place order · ₦34.00</a>
+        <a class="n-phone__pay" href="/signup">Place order · ₦18,000</a>
       </div>
       <div class="n-qr-card">
         <div class="plaque sm"><span class="plaque__label">Table</span><span class="plaque__num" id="scanNum">5</span></div>
@@ -174,12 +174,12 @@
 <!-- ===================== TESTIMONIALS + STATS ===================== -->
 <section class="n-sec n-sec--white">
   <div class="n-in">
-    <p class="n-kicker">What operators say</p>
-    <h2>Sample operator feedback</h2>
-    <div class="n-quotes" tabindex="0" role="region" aria-label="Operator feedback">
-      <figure class="n-quote"><blockquote>“Tickets hit the pass the second a guest orders, so dockets don’t get lost and nobody shouts across the kitchen.”</blockquote><figcaption><b>Kitchen lead</b><span>Grill station</span></figcaption></figure>
-      <figure class="n-quote"><blockquote>“Guests reorder dessert without flagging anyone down.”</blockquote><figcaption><b>Floor manager</b><span>Front of house</span></figcaption></figure>
-      <figure class="n-quote"><blockquote>“Marking a dish sold-out takes one tap, and it’s gone from every phone at every table. That alone saves us nightly.”</blockquote><figcaption><b>Venue manager</b><span>Restaurant owner</span></figcaption></figure>
+    <p class="n-kicker">On a busy shift</p>
+    <h2>What changes for each team</h2>
+    <div class="n-quotes" tabindex="0" role="region" aria-label="What changes for each team">
+      <figure class="n-quote"><blockquote>Tickets reach the pass the moment a guest orders, split by station, so dockets don’t go missing and nobody shouts across the kitchen.</blockquote><figcaption><b>For the kitchen</b><span>Live tickets by station</span></figcaption></figure>
+      <figure class="n-quote"><blockquote>Guests order a second round or dessert from the same QR code, without flagging anyone down.</blockquote><figcaption><b>For front of house</b><span>Reorders from the table</span></figcaption></figure>
+      <figure class="n-quote"><blockquote>Marking a dish sold out takes one tap, and it disappears from every phone at every table straight away.</blockquote><figcaption><b>For the manager</b><span>One-tap availability</span></figcaption></figure>
     </div>
     <div class="n-stats">
       <div class="n-stat"><b>Own</b><span>menu, tables, staff logins and QR codes for every restaurant</span></div>
@@ -255,7 +255,7 @@
   </div>
 </footer>
 
-<script src="/ui.js"></script>
+<script src="/ui.js?v=8"></script>
 <script>
 const { $, $$, icon, esc } = UI;
 // Fill icon placeholders with the shared icon set.

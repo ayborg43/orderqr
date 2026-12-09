@@ -7,7 +7,7 @@
 <title>Create your restaurant · Chopdesk</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=8">
 </head>
 <body class="home">
 <header class="n-nav">
@@ -82,7 +82,7 @@
     <button class="btn lg block" type="submit" id="go">Create restaurant</button>
   </form>
 </main>
-<script src="/ui.js"></script>
+<script src="/ui.js?v=8"></script>
 <script>
 const { $, $$, icon, send, api, esc } = UI;
 $$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });

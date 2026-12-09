@@ -7,7 +7,7 @@
 <title>Order</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=8">
 </head>
 <body>
 <div id="alert" aria-live="polite"></div>
@@ -82,7 +82,7 @@
   <div class="sheet__foot"><button class="btn secondary block lg" type="button" id="billClose">Close</button></div>
 </dialog>
 
-<script src="/ui.js"></script>
+<script src="/ui.js?v=8"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, slug, dietTag, STEPS, toast, send } = UI;
 const qs = new URLSearchParams(location.search);
@@ -107,10 +107,9 @@ async function load() {
   const { ok: tableOk, data: t } = await UI.api(UI.R('/table') + TQ);
   const table = tableOk ? t.table : null;
   if (!table) {
-    setPlaque('Table ?'); $('#tablePlaque').style.background = 'var(--paprika)';
-    $('#tableLabel').textContent = 'We couldn’t find this table';
-    $('#menu').innerHTML = `<div class="table-error"><div class="plaque"><span class="plaque__label">Invalid</span><span class="plaque__num">?</span></div><h2>This QR code doesn’t match a table</h2><p class="muted">Please ask a member of staff for help, or re-scan the code printed on your table.</p></div>`;
-    toast('This QR code does not match a table. Please ask staff for help or re-scan the code on your table.', 'err');
+    // Say it once, in the card: no plaque in the header and no toast on top of it.
+    $('.g-table').hidden = true;
+    $('#menu').innerHTML = `<div class="table-error" role="alert"><div class="plaque"><span class="plaque__label">Table</span><span class="plaque__num">?</span></div><h2>This QR code doesn’t match a table</h2><p class="muted">Please ask a member of staff for help, or re-scan the code printed on your table.</p></div>`;
     $('#callStaff').hidden = true; return;
   }
   tableLabel = table.label; setPlaque(table.label);
@@ -200,7 +199,7 @@ window.openItem = (id) => {
     </div>`;
   const dlg = $('#itemDlg');
   const unit = () => $$('#itemBody input:checked').reduce((s, e) => s + Number(e.dataset.delta || 0), i.price);
-  const upd = () => { $('#qVal').textContent = qty; $('#addBtn').innerHTML = `Add to basket<span style="opacity:.6">·</span>${fmt(unit() * qty)}`; };
+  const upd = () => { $('#qVal').textContent = qty; $('#addBtn').innerHTML = `Add<span class="add-long"> to basket</span><span style="opacity:.6">·</span>${fmt(unit() * qty)}`; };
   $('#qMinus').onclick = () => { qty = Math.max(1, qty - 1); upd(); };
   $('#qPlus').onclick = () => { qty = Math.min(20, qty + 1); upd(); };
   $('#itemBody').onchange = (e) => { e.target.closest('fieldset')?.classList.remove('invalid'); upd(); };
@@ -226,8 +225,14 @@ function renderCart() {
   const n = cart.reduce((s, c) => s + c.qty, 0);
   $('#cartbar').hidden = !n;
   $('#cartCount').textContent = n;
-  $('#cartSummary').textContent = n ? `${n} item${n > 1 ? 's' : ''} in basket` : '';
-  $('#cartTotal').textContent = n ? 'Total shown at checkout' : '';
+  // Subtotal from the menu as loaded; any service charge is added and shown at checkout.
+  const sub = cart.reduce((s, c) => {
+    const it = menu.find(x => x.id === c.menuItemId); if (!it) return s;
+    const extra = (it.modifierGroups || []).flatMap(g => g.options).filter(o => c.modifiers.includes(o.id)).reduce((a, o) => a + (o.delta || 0), 0);
+    return s + (it.price + extra) * c.qty;
+  }, 0);
+  $('#cartSummary').textContent = n ? fmt(sub) : '';
+  $('#cartTotal').textContent = n ? `${n} item${n > 1 ? 's' : ''}` : '';
   document.body.style.paddingBottom = n ? '0' : '';
 }
 

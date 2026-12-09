@@ -23,8 +23,8 @@ test("an order is priced, surcharged, marked awaiting-collection and idempotent"
   const first = await post("/orders", payload);
   assert.equal(first.status, 201);
   assert.equal(first.body.order.tableId, "5");
-  assert.equal(first.body.order.subtotal, 23); // (16.5+1.5) + 5
-  assert.equal(first.body.order.total, 23, "no service charge unless the restaurant sets one");
+  assert.equal(first.body.order.subtotal, 12000); // (8500+1000) + 2500
+  assert.equal(first.body.order.total, 12000, "no service charge unless the restaurant sets one");
   assert.deepEqual(first.body.order.surcharges, []);
   assert.equal(first.body.order.payment.state, "awaiting-collection");
   assert.equal(first.body.order.status, "Received");
@@ -38,12 +38,12 @@ test("a service charge is itemised only when the manager turns it on", async () 
   assert.equal((await patch("/settings", { cardSurchargePct: 10 })).status, 200);
   try {
     const r = await post("/orders/preview", { items: [{ menuItemId: "fries", qty: 2 }] });
-    assert.equal(r.body.subtotal, 13);
+    assert.equal(r.body.subtotal, 6000);
     assert.equal(r.body.surcharges[0].name, "Service charge (10%)");
-    assert.equal(r.body.total, 14.3);
+    assert.equal(r.body.total, 6600);
   } finally { await patch("/settings", { cardSurchargePct: 0 }); }
   const off = await post("/orders/preview", { items: [{ menuItemId: "fries", qty: 2 }] });
-  assert.equal(off.body.total, 13);
+  assert.equal(off.body.total, 6000);
 });
 
 test("card details are ignored: orders never take payment online", async () => {
@@ -66,7 +66,7 @@ test("malformed baskets are rejected with 400, not a server error", async () => 
 test("a duplicated modifier id is only charged once", async () => {
   const r = await post("/orders/preview", { items: [{ menuItemId: "smash-burger", qty: 1, modifiers: ["medium", "cheese", "cheese", "cheese"] }] });
   assert.equal(r.status, 200);
-  assert.equal(r.body.subtotal, 18); // 16.5 + one extra cheese (1.5)
+  assert.equal(r.body.subtotal, 9500); // 8500 + one extra cheese (1000)
 });
 
 test("sold-out item is rejected at submit and status can advance", async () => {
