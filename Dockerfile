@@ -16,6 +16,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server.js ./
 COPY public ./public
 COPY api ./api
+COPY scripts ./scripts
 
 # Persistent store lives on a volume mounted at /app/data (see compose file).
 RUN mkdir -p /app/data && chown -R node:node /app

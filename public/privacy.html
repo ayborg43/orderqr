@@ -73,15 +73,16 @@
     <ul>
       <li>restaurant name and web address;</li>
       <li>manager and kitchen usernames. Passwords are never stored as typed: they are stored only as salted hashes (scrypt);</li>
+      <li><b>an email address, only if you choose to give one</b> (at sign-up or in the admin page). It is used only to send you a link to reset a forgotten password and to tell you when your password or email is changed. It is not used for marketing. The email is sent through an email-delivery service we use for this, which therefore receives your address and the message;</li>
       <li>menu, prices, tables, settings and surcharges you enter;</li>
       <li>which staff account confirmed a payment or changed an order's status.</li>
     </ul>
-    <p>We do not ask for a restaurant owner's email address, phone number or bank or card details at sign-up. Chopdesk takes no card payments: payment is collected in person by the restaurant.</p>
+    <p>We do not ask for a phone number or bank or card details at sign-up, and the email address is optional. Chopdesk takes no card payments: payment is collected in person by the restaurant.</p>
 
     <h3>Technical data for everyone</h3>
     <ul>
       <li><b>IP address.</b> Used while you are connected to enforce limits that stop abuse (for example, too many orders, sign-ups or wrong passwords in a short time). These counters are held in the server's memory and are cleared when the app restarts. We do not write IP addresses into the order or restaurant records.</li>
-      <li>The server's ordinary operating logs from our hosting provider and reverse proxy, which can include IP address, time, page requested and browser type, used to keep the service running and investigate faults or attacks.</li>
+      <li>The server's ordinary operating logs, kept by our hosting provider, the reverse proxy and the app itself. They can include IP address, time, the page requested (without anything after a <code>?</code> in the address), the result and how long it took, and browser type, and are used to keep the service running and investigate faults or attacks.</li>
     </ul>
     <p>We do <b>not</b> use advertising trackers, analytics or social-media pixels, and we load no third-party scripts or fonts. Fonts are served from Chopdesk itself.</p>
   </section>
@@ -132,6 +133,7 @@
     <h2>6. How long we keep it</h2>
     <ul>
       <li><b>Restaurant data, menus and orders</b> are kept while the restaurant's account is open, so the restaurant can see its order history. When a restaurant is deleted, its settings, menu, tables, staff accounts and orders are removed from the live database.</li>
+      <li><b>Older orders</b> that are finished and paid (or cancelled) are moved to long-term storage in the database after a couple of weeks, to keep the service fast. They are kept on the same terms as the rest of the restaurant's order history and can still be opened by the restaurant.</li>
       <li><b>Backups</b> of the database may keep deleted data for a limited time until they are overwritten in the normal backup cycle.</li>
       <li><b>Abuse-prevention counters</b> are short-lived and held in memory, as described in section 2.</li>
       <li>We may keep specific records longer where the law requires it or to deal with a dispute.</li>

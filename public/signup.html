@@ -62,6 +62,13 @@
       </div>
 
       <div class="fld">
+        <label for="email">Your email <em>(optional)</em></label>
+        <input type="email" id="email" name="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="h-email e-email">
+        <p class="hint" id="h-email">Used only to email you a link if you forget your password. We don’t send marketing.</p>
+        <p class="field-err" id="e-email" aria-live="polite"></p>
+      </div>
+
+      <div class="fld">
         <label for="tables">Number of tables</label>
         <input type="text" id="tables" name="tables" value="10" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-describedby="h-tables e-tables">
         <p class="hint" id="h-tables">Between 1 and 60. You can add more later.</p>
@@ -96,10 +103,11 @@ const RULES = {
   slug: (v) => !v ? 'Choose a web address.' : (v.length < 3 || v.length > 40 || !SLUG_OK.test(v)) ? 'Use 3–40 letters, numbers and single hyphens.' : slugState.bad && slugState.slug === v ? slugState.bad : '',
   username: (v) => /\s/.test(v) ? 'Username can’t contain spaces.' : /^kitchen(-screen)?$/i.test(v) ? 'That username is kept for the kitchen screen.' : !/^[A-Za-z0-9._-]{3,32}$/.test(v) ? 'Use 3–32 letters, numbers, dots, dashes or underscores.' : '',
   password: (v) => v.length < 8 ? 'Password must be at least 8 characters.' : '',
+  email: (v) => !v.trim() ? '' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Enter a valid email address, or leave it blank.',
   tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 60 ? 'Enter a whole number from 1 to 60.' : ''; },
   kitchenPassword: (v) => !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
 };
-const FIELDS = ['name', 'slug', 'username', 'password', 'tables', 'kitchenPassword'];
+const FIELDS = ['name', 'slug', 'username', 'password', 'email', 'tables', 'kitchenPassword'];
 const touched = new Set();
 const slugState = { slug: '', bad: '' };
 
@@ -183,7 +191,7 @@ $('#form').onsubmit = async (e) => {
   try {
     const { ok, data } = await send('/api/restaurants', 'POST', {
       name: $('#name').value.trim(), slug: $('#slug').value, username: $('#username').value,
-      password: $('#password').value, kitchenPassword: $('#kitchenPassword').value,
+      password: $('#password').value, kitchenPassword: $('#kitchenPassword').value, email: $('#email').value.trim(),
       tables: Number($('#tables').value), sampleMenu: $('#sample').checked,
     });
     if (ok) { location.href = data.adminUrl; return; }

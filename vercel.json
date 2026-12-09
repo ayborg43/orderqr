@@ -10,6 +10,7 @@
     { "source": "/r/:slug/guest", "destination": "/guest.html" },
     { "source": "/r/:slug/kitchen", "destination": "/kitchen.html" },
     { "source": "/r/:slug/admin", "destination": "/admin.html" },
+    { "source": "/r/:slug/reset", "destination": "/reset.html" },
     { "source": "/qr", "destination": "/api/qr" }
   ]
 }

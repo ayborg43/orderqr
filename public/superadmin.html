@@ -31,13 +31,14 @@
     <p class="auth-card__msg">Platform operator only. Restaurant staff use the <a href="/login">staff login</a>.</p>
     <label class="field"><span>Username</span><input type="text" id="u" autocomplete="username" required></label>
     <label class="field"><span>Password</span><input type="password" id="pw" autocomplete="current-password" required></label>
+    <label class="field" id="codeRow" hidden><span>6-digit code from your authenticator app</span><input type="text" id="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code"></label>
     <p class="auth-card__err" id="err" role="alert"></p>
     <button class="btn block lg" type="submit">Sign in</button>
   </form>
 </main>
 
 <main class="wrap" id="dash" hidden>
-  <section class="a-sec"><div class="a-sec__head"><div><h2>Platform overview</h2><p class="muted" id="totals"></p></div>
+  <section class="a-sec"><div class="a-sec__head"><div><h2>Platform overview</h2><p class="muted" id="totals"></p><p class="muted" id="sys"></p></div>
     <button class="btn secondary" type="button" id="refresh">Refresh</button></div>
     <div class="panel" id="rests"></div>
   </section>
@@ -65,8 +66,11 @@ async function boot() {
 }
 $('#loginForm').onsubmit = async (e) => {
   e.preventDefault();
-  const { ok, data } = await send(SA('/auth/login'), 'POST', { username: $('#u').value.trim(), password: $('#pw').value });
-  if (ok) boot(); else $('#err').textContent = data.error || 'Sign-in failed.';
+  const { ok, data } = await send(SA('/auth/login'), 'POST', { username: $('#u').value.trim(), password: $('#pw').value, code: $('#code').value });
+  if (ok) return boot();
+  // Password accepted but a second factor is set up: show the code field and ask for it.
+  if (data.code === 'TOTP_REQUIRED') { $('#codeRow').hidden = false; $('#code').focus(); }
+  $('#err').textContent = data.error || 'Sign-in failed.';
 };
 $('#signOut').onclick = async () => { await send(SA('/auth/logout'), 'POST'); location.reload(); };
 $('#refresh').onclick = () => loadOverview();
@@ -76,6 +80,8 @@ async function loadOverview() {
   if (!ok) return boot();
   const t = data.totals;
   $('#totals').textContent = `${t.restaurants} restaurants · ${t.orders} orders · ${fmt(t.collected)} collected · ${t.awaitingCollection} awaiting collection · ${t.openAssists} open assistance requests`;
+  const y = data.system;
+  $('#sys').textContent = y ? `Server: ${y.rssMb} MB memory · ${y.ordersInMemory} orders in memory, ${y.ordersArchived} archived (${y.archiveAfterDays ? 'after ' + y.archiveAfterDays + ' days' : 'archiving off'}) · ${y.streams} live screens` : '';
   $('#rests').innerHTML = data.restaurants.length ? `<table class="dt"><thead><tr><th>Restaurant</th><th>Address</th><th class="num">Tables</th><th class="num">Dishes</th><th class="num">Orders</th><th class="num">Collected</th><th class="num">Awaiting</th><th></th></tr></thead><tbody>
     ${data.restaurants.map(r => `<tr><td data-label="Restaurant"><strong>${esc(r.name)}</strong><br><span class="muted">${new Date(r.createdAt).toLocaleDateString()}</span></td>
       <td data-label="Address">/r/${esc(r.slug)}</td><td class="num" data-label="Tables">${r.tables}</td><td class="num" data-label="Dishes">${r.menuItems}</td>

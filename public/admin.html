@@ -17,7 +17,7 @@
     <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
     <div class="bar-drawer" id="navDrawer">
       <span class="bar-drawer__label">Go to</span>
-      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a></nav>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a></nav>
       <div class="bar-acct">
         <span class="staff-user" id="staffUser"></span>
         <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
@@ -51,6 +51,11 @@
   <section class="a-sec" id="settings">
     <div class="a-sec__head"><div><h2>Service charge</h2><p class="muted">Optional. It starts at 0%, and when set it is added to every order and itemised on the bill. The holiday surcharge applies only while holiday mode is on.</p></div></div>
     <div class="panel pad" id="settingsBox"></div>
+  </section>
+
+  <section class="a-sec" id="account">
+    <div class="a-sec__head"><div><h2>Your account</h2><p class="muted">Add an email so you can reset a forgotten password yourself. Changing your email or password needs your current password.</p></div></div>
+    <div class="panel pad" id="accountBox"></div>
   </section>
 </main>
 <nav class="a-tabs" aria-label="Admin sections">
@@ -262,8 +267,49 @@ $('#tablesBox').addEventListener('click', async e => {
   if (!confirm('Remove this table? Its printed QR code will stop working.')) return;
   const { ok } = await send(UI.R('/tables/') + b.dataset.del, 'DELETE'); if (ok) load();
 });
+
+/* --- Your account: email for password reset, change password, kitchen login --- */
+const acctMsg = (id, ok, text) => { $('#' + id).innerHTML = ok ? `<span class="saved">${icon('check')}${esc(text)}</span>` : `<span class="muted" style="color:var(--paprika-deep)">${esc(text)}</span>`; };
+async function loadAccount() {
+  const { ok, data } = await api(UI.R('/account')); if (!ok) return;
+  $('#accountBox').innerHTML = `
+    <form id="emailForm" class="setrow" novalidate>
+      <label class="field name"><span>Email for password reset</span><input type="email" id="acEmail" maxlength="120" autocomplete="email" value="${esc(data.email)}" placeholder="you@example.com"></label>
+      <label class="field name"><span>Current password</span><input type="password" id="acPw1" autocomplete="current-password"></label>
+      <div class="row"><button class="btn" type="submit">Save email</button><span id="emailMsg" role="status"></span></div>
+      ${data.mail ? '' : '<p class="muted">Email isn’t switched on for this platform yet, so reset links can’t be sent. Your address is kept for when it is.</p>'}
+    </form>
+    <hr style="border:0;border-top:1px solid var(--line,#e6e1d6);margin:22px 0">
+    <form id="pwForm" class="setrow" novalidate>
+      <label class="field name"><span>Current password</span><input type="password" id="acPw2" autocomplete="current-password"></label>
+      <label class="field name"><span>New password (8+ characters)</span><input type="password" id="acNew" maxlength="200" autocomplete="new-password"></label>
+      <div class="row"><button class="btn" type="submit">Change password</button><span id="pwMsg" role="status"></span></div>
+    </form>
+    <hr style="border:0;border-top:1px solid var(--line,#e6e1d6);margin:22px 0">
+    <form id="kitchenForm" class="setrow" novalidate>
+      <label class="field name"><span>${data.kitchen ? 'New password for the kitchen login' : 'Create a kitchen login'} <em>(username: kitchen)</em></span><input type="password" id="acKitchen" maxlength="200" autocomplete="new-password"></label>
+      <div class="row"><button class="btn" type="submit">${data.kitchen ? 'Set kitchen password' : 'Create kitchen login'}</button><span id="kitchenMsg" role="status"></span></div>
+    </form>`;
+  $('#emailForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { ok, data: d } = await send(UI.R('/account'), 'PATCH', { email: $('#acEmail').value, currentPassword: $('#acPw1').value });
+    acctMsg('emailMsg', ok, ok ? (d.email ? 'Saved' : 'Email removed') : (d.error || 'Could not save.')); if (ok) $('#acPw1').value = '';
+  };
+  $('#pwForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { ok, data: d } = await send(UI.R('/account'), 'PATCH', { currentPassword: $('#acPw2').value, newPassword: $('#acNew').value });
+    acctMsg('pwMsg', ok, ok ? 'Password changed. Other devices are signed out.' : (d.error || 'Could not change it.')); if (ok) { $('#acPw2').value = ''; $('#acNew').value = ''; }
+  };
+  $('#kitchenForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { ok, data: d } = await send(UI.R('/kitchen-password'), 'PUT', { password: $('#acKitchen').value });
+    if (ok) await loadAccount(); // refreshes the labels (the login now exists)
+    acctMsg('kitchenMsg', ok, ok ? 'Kitchen password set. Kitchen screens must sign in again.' : (d.error || 'Could not set it.'));
+  };
+}
 ensureStaff({ roles: ['manager'] }).then((me) => {
   if (!me) return; // sign-in overlay is showing
+  loadAccount();
   $('#staffUser').textContent = me.user + ' · ' + me.role;
   wireSignOut();
   // Live events trigger a (debounced) refresh. The timer is only a safety net: slow while the live connection is up,

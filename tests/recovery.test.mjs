@@ -1,0 +1,229 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
+
+const SECRET = "recovery-test-secret-recovery-test";
+const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopdesk-outbox-"));
+const mails = (dir) => readdirSync(dir).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
+const tokenIn = (mail) => decodeURIComponent((mail.text.match(/#t=([\w.%-]+)/) || [])[1] || "");
+const hashSync = (pw) => `scrypt$salt$${crypto.scryptSync(pw, "salt", 32).toString("base64url")}`;
+
+/* ---- account recovery ---- */
+
+test("email reset: request, single-use link, old sessions end, notices are sent", async () => {
+  const outbox = outboxOf();
+  const s = await startServer(3261, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    assert.equal((await api("GET", `${base}/`)).body.passwordReset, true);
+
+    // Email is set by the manager, who must prove the current password.
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "nope" } })).status, 403);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "not-an-email", currentPassword: "admin123" } })).status, 400);
+    assert.equal((await api("PATCH", `${base}/account`, { body: { email: "boss@example.com", currentPassword: "admin123" } })).status, 401, "signed in only");
+    const set = await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "Boss@Example.com", currentPassword: "admin123" } });
+    assert.equal(set.status, 200); assert.equal(set.body.email, "boss@example.com");
+    assert.equal((await api("GET", `${base}/account`, { cookie: s.cookie })).body.email, "boss@example.com");
+
+    // Unknown names and accounts without email get the same reply and no mail.
+    const same = await Promise.all(["ghost", "kitchen", ""].map((id) => api("POST", `${base}/auth/forgot`, { body: { identifier: id } })));
+    for (const r of same) { assert.equal(r.status, 200); assert.equal(r.body.ok, true); }
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(readdirSync(outbox).length, 0);
+
+    // By username or by email.
+    assert.equal((await api("POST", `${base}/auth/forgot`, { body: { identifier: "ADMIN" } })).status, 200);
+    const [first] = await waitFor(() => { const m = mails(outbox); return m.length ? m : null; }) || [];
+    assert.ok(first, "a reset mail was written");
+    assert.equal(first.to, "boss@example.com");
+    assert.match(first.text, new RegExp(`/r/${DEMO}/reset#t=`), "token is in the fragment, never the query string");
+    const token = tokenIn(first);
+
+    // A bad or tampered token, a short password: nothing changes.
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token: token.slice(0, -2) + "xx", password: "fresh-password-1" } })).status, 400);
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token: "", password: "fresh-password-1" } })).status, 400);
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token, password: "short" } })).status, 400);
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "admin123" } })).status, 200, "old password still works");
+
+    const reset = await api("POST", `${base}/auth/reset`, { body: { token, password: "fresh-password-1" } });
+    assert.equal(reset.status, 200);
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "admin123" } })).status, 401);
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "fresh-password-1" } })).status, 200);
+    assert.equal((await api("GET", `${base}/auth/me`, { cookie: s.cookie })).status, 401, "the session from before the reset is dead");
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token, password: "another-password-2" } })).status, 400, "the link works once");
+    const notice = await waitFor(() => mails(outbox).find((m) => /was changed/.test(m.subject)));
+    assert.ok(notice, "the owner is told their password changed");
+  } finally { s.stop(); }
+});
+
+test("a reset link made for one restaurant or one account does not work for another, and email changes kill it", async () => {
+  const outbox = outboxOf();
+  const s = await startServer(3262, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "admin123" } });
+    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
+    const token = tokenIn((await waitFor(() => mails(outbox)[0])));
+    // Another restaurant on the same server refuses it.
+    const other = await api("POST", "/api/restaurants", { body: { name: "Other Place", slug: "other-place", username: "owner1", password: "owner-pass-1", tables: 2 } });
+    assert.equal(other.status, 201);
+    assert.equal((await api("POST", "/api/r/other-place/auth/reset", { body: { token, password: "fresh-password-1" } })).status, 400);
+    // Changing the email on the account kills links already sent.
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "new@example.com", currentPassword: "admin123" } })).status, 200);
+    assert.equal((await api("POST", `${base}/auth/reset`, { body: { token, password: "fresh-password-1" } })).status, 400);
+    // The old address is told.
+    assert.ok(await waitFor(() => mails(outbox).find((m) => m.to === "boss@example.com" && /email/i.test(m.subject) && /changed/.test(m.subject))));
+  } finally { s.stop(); }
+});
+
+test("changing the password in admin needs the current one, re-issues the session and ends the others", async () => {
+  const s = await startServer(3263, { env: { SESSION_SECRET: SECRET } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { newPassword: "brand-new-pass-1", currentPassword: "wrong" } })).status, 403);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { newPassword: "short", currentPassword: "admin123" } })).status, 400);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { newPassword: "admin123", currentPassword: "admin123" } })).status, 400);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: {} })).status, 400);
+    const other = (await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "admin123" } })).cookie;
+    const r = await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { newPassword: "brand-new-pass-1", currentPassword: "admin123" } });
+    assert.equal(r.status, 200);
+    assert.match(r.cookie, /qr_staff_test-restaurant=/, "a fresh session comes back");
+    assert.equal((await api("GET", `${base}/auth/me`, { cookie: cookieOf(r.cookie) })).status, 200, "this device stays signed in");
+    assert.equal((await api("GET", `${base}/auth/me`, { cookie: cookieOf(other) })).status, 401, "other devices are signed out");
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "brand-new-pass-1" } })).status, 200);
+    // The reset link would not have been sent: no email on file, and the reply does not say so.
+    assert.equal((await api("POST", `${base}/auth/forgot`, { body: { identifier: "admin" } })).status, 200);
+  } finally { s.stop(); }
+});
+
+test("a manager can set the kitchen password, and kitchen staff cannot", async () => {
+  const s = await startServer(3264, { env: { SESSION_SECRET: SECRET } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    const kitchen = (await api("POST", `${base}/auth/login`, { body: { username: "kitchen", password: "kitchen123" } })).cookie;
+    assert.equal((await api("PUT", `${base}/kitchen-password`, { cookie: cookieOf(kitchen), body: { password: "kitchen-new-1" } })).status, 403);
+    assert.equal((await api("PUT", `${base}/kitchen-password`, { cookie: s.cookie, body: { password: "short" } })).status, 400);
+    assert.equal((await api("PUT", `${base}/kitchen-password`, { cookie: s.cookie, body: { password: "admin123" } })).status, 400, "not the manager's own password");
+    assert.equal((await api("PUT", `${base}/kitchen-password`, { cookie: s.cookie, body: { password: "kitchen-new-1" } })).status, 200);
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "kitchen", password: "kitchen123" } })).status, 401);
+    assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "kitchen", password: "kitchen-new-1" } })).status, 200);
+    assert.equal((await api("GET", `${base}/auth/me`, { cookie: cookieOf(kitchen) })).status, 401, "the old kitchen session ended");
+  } finally { s.stop(); }
+});
+
+test("without mail configured the feature reports itself off and sends nothing", async () => {
+  const s = await startServer(3265, { env: { SESSION_SECRET: SECRET } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    assert.equal((await api("GET", `${base}/`)).body.passwordReset, false);
+    const r = await api("POST", `${base}/auth/forgot`, { body: { identifier: "admin" } });
+    assert.equal(r.status, 200); assert.equal(r.body.enabled, false);
+  } finally { s.stop(); }
+});
+
+test("signup takes an optional, validated email", async () => {
+  const outbox = outboxOf();
+  const s = await startServer(3266, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox } });
+  try {
+    const api = client(s.base);
+    const body = (o) => ({ name: "Mail Cafe", slug: "mail-cafe", username: "mailer", password: "mailer-pass-1", tables: 2, ...o });
+    const bad = await api("POST", "/api/restaurants", { body: body({ email: "nope" }) });
+    assert.equal(bad.status, 400); assert.equal(bad.body.field, "email");
+    assert.equal((await api("POST", "/api/restaurants", { body: body({ email: "owner@cafe.example" }) })).status, 201);
+    await api("POST", "/api/r/mail-cafe/auth/forgot", { body: { identifier: "owner@cafe.example" } });
+    assert.equal((await waitFor(() => mails(outbox)[0])).to, "owner@cafe.example");
+    assert.equal((await api("POST", "/api/restaurants", { body: body({ slug: "no-mail-cafe", username: "nomailer", email: "" }) })).status, 201, "blank is fine");
+  } finally { s.stop(); }
+});
+
+test("reset requests are rate limited per address", async () => {
+  const s = await startServer(3267, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outboxOf() } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    const codes = [];
+    for (let i = 0; i < 8; i++) codes.push((await api("POST", `${base}/auth/forgot`, { body: { identifier: "u" + i } })).status);
+    assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 429, 429]);
+  } finally { s.stop(); }
+});
+
+test("the reset page is served for every restaurant", async () => {
+  const s = await startServer(3268, { env: { SESSION_SECRET: SECRET } });
+  try {
+    const r = await fetch(`${s.base}/r/${DEMO}/reset`);
+    assert.equal(r.status, 200); assert.match(await r.text(), /Choose a new password/);
+    assert.equal((await fetch(`${s.base}/r/nowhere/reset`)).status, 404);
+  } finally { s.stop(); }
+});
+
+/* ---- super admin: hashed password and authenticator code ---- */
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const b32 = (buf) => { let bits = "", out = ""; for (const b of buf) bits += b.toString(2).padStart(8, "0"); for (let i = 0; i < bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5).padEnd(5, "0"), 2)]; return out; };
+const totp = (key, step) => { const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(step)); const h = crypto.createHmac("sha1", key).update(m).digest(), o = h[19] & 15; return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0"); };
+const stepNow = () => Math.floor(Date.now() / 30e3);
+
+test("super admin signs in with a password hash and an authenticator code", async () => {
+  const key = crypto.randomBytes(20);
+  const s = await startServer(3271, { env: { SESSION_SECRET: SECRET, SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD_HASH: hashSync("a-long-platform-pass"), SUPERADMIN_TOTP_SECRET: b32(key) } });
+  try {
+    const api = client(s.base), login = (body) => api("POST", "/api/superadmin/auth/login", { body });
+    const base = { username: "owner", password: "a-long-platform-pass" };
+    assert.equal((await login({ ...base, password: "wrong" })).status, 401);
+    const ask = await login(base);
+    assert.equal(ask.status, 401); assert.equal(ask.body.code, "TOTP_REQUIRED", "right password, so the code is asked for");
+    assert.equal((await login({ username: "owner", password: "wrong" })).body.code, undefined, "a wrong password never reveals the code step");
+    assert.equal((await login({ ...base, code: "000000" })).status, 401);
+    assert.equal((await login({ ...base, code: "abcdef" })).status, 401);
+    const code = totp(key, stepNow());
+    const ok = await login({ ...base, code });
+    assert.equal(ok.status, 200);
+    assert.equal((await api("GET", "/api/superadmin/auth/me", { cookie: cookieOf(ok.cookie) })).body.role, "superadmin");
+    assert.equal((await login({ ...base, code })).status, 401, "a code works once");
+    const ov = await api("GET", "/api/superadmin/overview", { cookie: cookieOf(ok.cookie) });
+    assert.equal(ov.status, 200);
+    assert.equal(typeof ov.body.system.rssMb, "number", "the overview carries memory figures");
+  } finally { s.stop(); }
+});
+
+test("super admin with only a hash (no second factor) and with the old plaintext variable both still work", async () => {
+  const a = await startServer(3272, { env: { SESSION_SECRET: SECRET, SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD_HASH: hashSync("a-long-platform-pass") } });
+  try {
+    const api = client(a.base);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "nope" } })).status, 401);
+    assert.equal((await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "a-long-platform-pass" } })).status, 200);
+  } finally { a.stop(); }
+  const b = await startServer(3273, { env: { SESSION_SECRET: SECRET, SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "plain-platform-pass" } });
+  try { assert.equal((await client(b.base)("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "plain-platform-pass" } })).status, 200); }
+  finally { b.stop(); }
+});
+
+test("a malformed second-factor secret or password hash stops the server instead of weakening sign-in", async () => {
+  for (const [env, port] of [[{ SUPERADMIN_TOTP_SECRET: "not base32!" }, 3274], [{ SUPERADMIN_PASSWORD_HASH: "plaintext" }, 3275]]) {
+    const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: mkdtempSync(path.join(tmpdir(), "chopdesk-bad-")), SUPERADMIN_USER: "owner", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = ""; proc.stderr.on("data", (d) => { out += d; }); proc.stdout.on("data", (d) => { out += d; });
+    const code = await new Promise((r) => { proc.on("exit", r); setTimeout(() => { proc.kill(); r("still running"); }, 8000); });
+    assert.equal(code, 1, out); assert.match(out, /Refusing to start/);
+  }
+});
+
+test("scripts/superadmin-setup.mjs makes a hash and a secret the server accepts", () => {
+  const run = spawnSync("node", ["scripts/superadmin-setup.mjs"], { input: "a-long-platform-pass\n", encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const hash = run.stdout.match(/^SUPERADMIN_PASSWORD_HASH=(\S+)$/m)?.[1], secret = run.stdout.match(/^SUPERADMIN_TOTP_SECRET=([A-Z2-7]+)$/m)?.[1];
+  assert.match(hash, /^scrypt\.[\w-]+\.[\w-]+$/, "no dollar sign in it, so Docker Compose cannot mangle it"); assert.equal(secret.length, 32);
+  assert.equal(spawnSync("node", ["scripts/superadmin-setup.mjs"], { input: "short\n", encoding: "utf8" }).status, 1, "short passwords are refused");
+  return (async () => {
+    const s = await startServer(3276, { env: { SESSION_SECRET: SECRET, SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD_HASH: hash, SUPERADMIN_TOTP_SECRET: secret } });
+    try {
+      const key = Buffer.from(secret.split("").reduce((b, c) => b + B32.indexOf(c).toString(2).padStart(5, "0"), "").match(/.{8}/g).map((x) => parseInt(x, 2)));
+      const r = await client(s.base)("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "a-long-platform-pass", code: totp(key, stepNow()) } });
+      assert.equal(r.status, 200);
+    } finally { s.stop(); }
+  })();
+});

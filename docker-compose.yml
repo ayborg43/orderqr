@@ -27,6 +27,15 @@ services:
       # Platform super admin (/superadmin). Leave blank to disable it entirely.
       SUPERADMIN_USER: ${SUPERADMIN_USER:-}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      # Preferred over the plaintext password; make both with `node scripts/superadmin-setup.mjs`.
+      SUPERADMIN_PASSWORD_HASH: ${SUPERADMIN_PASSWORD_HASH:-}
+      SUPERADMIN_TOTP_SECRET: ${SUPERADMIN_TOTP_SECRET:-}
+      # Outgoing email for password-reset links. Blank = the feature is off.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      # Finished, paid orders leave memory (they stay in Postgres) after this many days; 0 = never.
+      ARCHIVE_AFTER_DAYS: ${ARCHIVE_AFTER_DAYS:-14}
+      MEMORY_WARN_MB: ${MEMORY_WARN_MB:-700}
       # Public URL guests reach, e.g. https://order.example.com (no trailing /).
       # Table QR codes encode this, so set it before printing any codes.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}

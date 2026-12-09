@@ -35,9 +35,11 @@
     <label class="field"><span>Restaurant address</span>
       <span class="slugrow"><span class="slugrow__pre" id="origin">chopdesk.propertypadi.com/r/</span><input type="text" id="slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="lagos-grill-house"></span>
     </label>
-    <label class="field"><span>Username</span><input type="text" id="username" maxlength="32" autocomplete="username" autocapitalize="none" required></label>
-    <label class="field"><span>Password</span><input type="password" id="password" autocomplete="current-password" required></label>
+    <label class="field"><span id="userLabel">Username</span><input type="text" id="username" maxlength="120" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field" id="pwRow"><span>Password</span><input type="password" id="password" autocomplete="current-password" required></label>
+    <p class="muted" style="margin:0"><a href="#forgot" id="modeLink">Forgot your password?</a></p>
     <p class="inline-err" id="err" role="alert" hidden></p>
+    <p class="saved" id="ok" role="status" hidden></p>
     <button class="btn lg block" type="submit" id="go">Log in</button>
     <p class="legal__agree"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
   </form>
@@ -51,10 +53,36 @@ $('#origin').textContent = location.host + '/r/';
 const prefill = new URLSearchParams(location.search).get('r') || (() => { try { return localStorage.getItem('staff-restaurant') || ''; } catch { return ''; } })();
 if (prefill) { $('#slug').value = prefill.toLowerCase(); $('#username').focus(); } else $('#slug').focus();
 
+// "Forgot your password?" swaps the password field for a request to email a reset link.
+let forgot = false;
+function setMode(on) {
+  forgot = on;
+  $('#pwRow').hidden = on; $('#password').required = !on;
+  $('#userLabel').textContent = on ? 'Username or email' : 'Username';
+  $('#go').textContent = on ? 'Email me a reset link' : 'Log in';
+  $('#modeLink').textContent = on ? 'Back to log in' : 'Forgot your password?';
+  $('#modeLink').setAttribute('href', on ? '#' : '#forgot');
+  $('#err').hidden = true; $('#ok').hidden = true;
+}
+$('#modeLink').onclick = (e) => { e.preventDefault(); setMode(!forgot); };
+if (location.hash === '#forgot') setMode(true);
+async function requestReset(slug) {
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sending…';
+  const done = () => { btn.disabled = false; btn.textContent = 'Email me a reset link'; };
+  const info = await UI.api('/api/r/' + encodeURIComponent(slug) + '/');
+  if (!info.ok) { done(); return fail('No restaurant at that address. Check it and try again.', 'slug'); }
+  if (!info.data.passwordReset) { done(); return fail('Email reset isn’t set up on this platform yet. Ask your restaurant’s manager to set a new password for you, or contact the platform operator.'); }
+  const { ok, data } = await send('/api/r/' + encodeURIComponent(slug) + '/auth/forgot', 'POST', { identifier: $('#username').value.trim() });
+  done();
+  if (!ok) return fail(data.error || 'Could not send the email. Try again later.');
+  $('#ok').innerHTML = icon('check') + 'If that account has an email address on file, a reset link is on its way. It works for 1 hour. Check your spam folder. Kitchen logins have no email: ask your manager to set a new kitchen password.';
+  $('#ok').hidden = false;
+}
 $('#form').onsubmit = async (e) => {
-  e.preventDefault(); $('#err').hidden = true;
+  e.preventDefault(); $('#err').hidden = true; $('#ok').hidden = true;
   const slug = $('#slug').value.trim().toLowerCase();
   if (!slug) { fail('Enter your restaurant address.', 'slug'); return; }
+  if (forgot) return requestReset(slug);
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Logging in…';
   const { ok, data, status } = await send(`/api/r/${encodeURIComponent(slug)}/auth/login`, 'POST', {
     username: $('#username').value.trim(), password: $('#password').value,

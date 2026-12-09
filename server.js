@@ -113,6 +113,59 @@ class StorageError extends Error {}
 let dirtySeq = 0, fileDirty = false;
 const dirty = { rests: new Map(), orders: new Map(), deleted: new Map() };
 const orderSeq = (o) => parseInt(String(o.id).replace(/\D/g, ""), 10) || 0;
+/* Archiving. With Postgres, every order is its own row, so memory only needs the orders still in play. A finished
+   order (served or cancelled) that is paid or cancelled and untouched for ARCHIVE_AFTER_DAYS (default 14) is dropped
+   from memory but stays in the database: staff can still page back to it, open it, and guests can still open its
+   receipt. Archived orders are read-only. Unpaid orders are never archived, so nothing awaiting collection
+   disappears. Per-restaurant counts and collected totals of archived orders are kept so the super admin totals do
+   not change. ARCHIVE_AFTER_DAYS=0 turns this off; the JSON file store never archives (it has nothing to read back from). */
+const ARCHIVE_DAYS = process.env.ARCHIVE_AFTER_DAYS === "0" ? 0 : Math.max(1, parseFloat(process.env.ARCHIVE_AFTER_DAYS) || 14);
+const ARCHIVE_ON = !!DATABASE_URL && ARCHIVE_DAYS > 0;
+const ARCHIVE_MS = ARCHIVE_DAYS * 86400e3;
+const archived = new Map(); // slug -> { orders, collected, lastAt } for orders that live only in the database
+const archivedOf = (slug) => archived.get(slug) || { orders: 0, collected: 0, lastAt: null };
+const lastActivity = (o) => Math.max(Date.parse(o.createdAt) || 0, Date.parse(o.history?.at?.(-1)?.at) || 0, Date.parse(o.payment?.confirmedAt) || 0);
+const archivable = (o) => (o.status === "Served" || o.status === "Cancelled") && (o.status === "Cancelled" || o.payment?.state === "paid") && Date.now() - lastActivity(o) > ARCHIVE_MS;
+// Same rule in SQL for boot, so archived orders are never loaded: $1 is the age in seconds.
+const ARCHIVED_SQL = `(data->>'status' IN ('Served','Cancelled') AND (data->>'status' = 'Cancelled' OR data->'payment'->>'state' = 'paid') AND updated_at < now() - make_interval(secs => $1))`;
+function archiveSweep() {
+  if (!ARCHIVE_ON || !store) return 0;
+  let moved = 0;
+  for (const rest of Object.values(store.restaurants)) {
+    const keep = [];
+    for (const o of rest.orders) {
+      if (archivable(o) && !dirty.orders.has(`${rest.slug}|${o.id}`)) { // never drop an order whose last write has not landed
+        const a = archived.get(rest.slug) || { orders: 0, collected: 0, lastAt: null };
+        a.orders++; if (o.payment?.state === "paid") a.collected += Number(o.total) || 0;
+        if (!a.lastAt || o.createdAt > a.lastAt) a.lastAt = o.createdAt;
+        archived.set(rest.slug, a); moved++;
+      } else keep.push(o);
+    }
+    if (keep.length !== rest.orders.length) rest.orders = keep;
+  }
+  if (moved) console.log(JSON.stringify({ t: new Date().toISOString(), level: "info", msg: "archived orders out of memory", moved }));
+  return moved;
+}
+async function archivedOrder(rest, id) {
+  if (!pool || !archivedOf(rest.slug).orders) return null;
+  const { rows } = await pool.query("SELECT data FROM orders WHERE slug = $1 AND id = $2", [rest.slug, id]);
+  return rows[0]?.data || null;
+}
+// Memory and load figures for the super admin screen and the periodic log line.
+function systemStats() {
+  const m = process.memoryUsage();
+  let ordersInMemory = 0, ordersArchived = 0, streams = 0;
+  for (const rest of Object.values(store.restaurants)) { ordersInMemory += rest.orders.length; ordersArchived += archivedOf(rest.slug).orders; }
+  for (const set of clients.values()) streams += set.size;
+  for (const set of tableClients.values()) streams += set.size;
+  return { rssMb: Math.round(m.rss / 1048576), heapMb: Math.round(m.heapUsed / 1048576), restaurants: Object.keys(store.restaurants).length, ordersInMemory, ordersArchived, streams, uptimeSec: Math.round(process.uptime()), archiveAfterDays: ARCHIVE_ON ? ARCHIVE_DAYS : 0 };
+}
+// A write to an order that is not in memory: archived orders are read-only (409), anything else does not exist (404).
+async function orderGone(res, rest, id) {
+  return (await archivedOrder(rest, id))
+    ? json(res, 409, { error: "This order is archived and can no longer be changed.", code: "ARCHIVED" })
+    : json(res, 404, { error: "Order not found" });
+}
 const markRest = (rest) => { fileDirty = true; dirty.rests.set(rest.slug, ++dirtySeq); };
 const markOrder = (rest, o) => { fileDirty = true; dirty.orders.set(`${rest.slug}|${o.id}`, { slug: rest.slug, o, v: ++dirtySeq }); };
 const markDeleted = (slug) => {
@@ -168,8 +221,17 @@ async function loadFromDb() {
     rest.orders = []; rest._legacyOrders = legacy;
     restaurants[rest.slug] = rest;
   }
-  const { rows: orderRows } = await pool.query("SELECT slug, data FROM orders ORDER BY slug, seq");
+  // Archived orders (old, finished, paid or cancelled) stay in the database and are not loaded; their counts are.
+  const { rows: orderRows } = ARCHIVE_ON
+    ? await pool.query(`SELECT slug, data FROM orders WHERE NOT ${ARCHIVED_SQL} ORDER BY slug, seq`, [ARCHIVE_MS / 1000])
+    : await pool.query("SELECT slug, data FROM orders ORDER BY slug, seq");
   for (const r of orderRows) restaurants[r.slug]?.orders.push(r.data);
+  if (ARCHIVE_ON) {
+    const { rows: agg } = await pool.query(
+      `SELECT slug, count(*)::int AS n, COALESCE(sum(CASE WHEN data->'payment'->>'state' = 'paid' THEN (data->>'total')::numeric ELSE 0 END), 0)::float8 AS collected, max(data->>'createdAt') AS last
+         FROM orders WHERE ${ARCHIVED_SQL} GROUP BY slug`, [ARCHIVE_MS / 1000]);
+    for (const a of agg) if (restaurants[a.slug]) archived.set(a.slug, { orders: a.n, collected: a.collected, lastAt: a.last });
+  }
   for (const rest of Object.values(restaurants)) {
     const have = new Set(rest.orders.map((o) => o.id));
     for (const o of rest._legacyOrders) if (!have.has(o.id)) { rest.orders.push(o); markOrder(rest, o); }
@@ -261,6 +323,8 @@ async function loadStore() {
   await saveStore();
   // Writes that failed (database hiccup) are retried in the background until they land.
   setInterval(() => { if (hasDirty()) saveStore().catch(() => {}); }, 5000).unref();
+  // Old finished orders leave memory every half hour (see "Archiving" above).
+  if (ARCHIVE_ON) setInterval(archiveSweep, parseInt(process.env.ARCHIVE_SWEEP_MS, 10) || 30 * 60e3).unref();
 }
 let saveChain = Promise.resolve();
 function saveStore() {
@@ -554,13 +618,15 @@ async function createRestaurant(req, res) {
   const kitchenPassword = String(b.kitchenPassword || "");
   if (kitchenPassword && (kitchenPassword.length < 8 || kitchenPassword.length > 200)) return json(res, 400, { error: "Kitchen password must be at least 8 characters.", field: "kitchenPassword" });
   if (kitchenPassword && kitchenPassword === password) return json(res, 400, { error: "Use a different password from your own.", field: "kitchenPassword" });
+  let email; // optional: lets the manager reset a forgotten password by email
+  if (b.email !== undefined && String(b.email).trim() !== "") { email = cleanEmail(b.email); if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" }); }
   let tables = 10; // default when left blank
   if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
     tables = Number(b.tables);
     if (!Number.isInteger(tables) || tables < 1 || tables > 60) return json(res, 400, { error: "Enter a whole number from 1 to 60.", field: "tables" });
   }
   const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu !== false });
-  rest.staff.push({ username, role: "manager", hash: await hashPassword(password) });
+  rest.staff.push({ username, role: "manager", hash: await hashPassword(password), ...(email && { email }) });
   if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);
@@ -599,12 +665,49 @@ ${isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.p
 /* --- Super admin: one platform operator, env credentials, own cookie --------
    Sees and moderates every restaurant, but is not a restaurant session and
    no restaurant session opens it. Unconfigured (no env) means disabled. */
-const SUPERADMIN = { username: process.env.SUPERADMIN_USER || "", password: process.env.SUPERADMIN_PASSWORD || "" };
+/* Credentials. SUPERADMIN_PASSWORD_HASH (a scrypt hash made by `node scripts/superadmin-setup.mjs`) is preferred, so no
+   plaintext password sits in the environment; SUPERADMIN_PASSWORD still works. SUPERADMIN_TOTP_SECRET (base32) adds a
+   second factor: a 6-digit code from an authenticator app, accepted once per 30-second step. */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function b32decode(str) {
+  let bits = "";
+  for (const c of String(str).toUpperCase().replace(/[\s=-]/g, "")) { const v = B32.indexOf(c); if (v < 0) return null; bits += v.toString(2).padStart(5, "0"); }
+  const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(out);
+}
+function totpAt(key, step) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+  const h = crypto.createHmac("sha1", key).update(msg).digest(), o = h[19] & 15;
+  return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0");
+}
+let lastTotpStep = 0; // a code is good once: replaying one that was just used is refused
+function totpCheck(key, code) {
+  const now = Math.floor(Date.now() / 30e3);
+  for (const step of [now - 1, now, now + 1]) { // one step either side for clock drift
+    if (step > lastTotpStep && safeEq(totpAt(key, step), code)) { lastTotpStep = step; return true; }
+  }
+  return false;
+}
+// The setup script prints the hash as scrypt.<salt>.<hash>: a dollar sign in an environment value is treated as a variable
+// by Docker Compose and shells and would silently mangle it. The staff-style scrypt$<salt>$<hash> form is accepted too.
+const superHash = String(process.env.SUPERADMIN_PASSWORD_HASH || "").trim().replace(/^scrypt\.([^.$]+)\.([^.$]+)$/, (_, salt, h) => "scrypt" + String.fromCharCode(36) + salt + String.fromCharCode(36) + h);
+const SUPERADMIN = { username: process.env.SUPERADMIN_USER || "", password: process.env.SUPERADMIN_PASSWORD || "", hash: superHash, totp: null };
+if (process.env.SUPERADMIN_TOTP_SECRET) {
+  SUPERADMIN.totp = b32decode(process.env.SUPERADMIN_TOTP_SECRET);
+  // Never fall back to password-only when a second factor was asked for.
+  if (!SUPERADMIN.totp || SUPERADMIN.totp.length < 10) { console.error("Refusing to start: SUPERADMIN_TOTP_SECRET is not a valid base32 secret. Make one with: node scripts/superadmin-setup.mjs"); process.exit(1); }
+}
+if (SUPERADMIN.hash && !/^scrypt\$[^$]+\$[^$]+$/.test(SUPERADMIN.hash)) { console.error("Refusing to start: SUPERADMIN_PASSWORD_HASH is not a valid hash. Make one with: node scripts/superadmin-setup.mjs"); process.exit(1); }
+const superConfigured = () => !!SUPERADMIN.username && !!(SUPERADMIN.hash || SUPERADMIN.password);
+if (IS_PROD && superConfigured()) {
+  if (!SUPERADMIN.hash) console.warn("Super admin: SUPERADMIN_PASSWORD is plaintext in the environment. Use SUPERADMIN_PASSWORD_HASH (node scripts/superadmin-setup.mjs).");
+  if (!SUPERADMIN.totp) console.warn("Super admin: no second factor. Set SUPERADMIN_TOTP_SECRET (node scripts/superadmin-setup.mjs).");
+}
 const SA_COOKIE = "qr_superadmin";
 // Bound to the current super admin password: rotating it in the environment ends every session.
-const superFingerprint = () => crypto.createHmac("sha256", SESSION_SECRET).update("superadmin|" + SUPERADMIN.password).digest("base64url").slice(0, 22);
+const superFingerprint = () => crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${SUPERADMIN.hash || SUPERADMIN.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22);
 function superFromReq(req) {
-  if (!SUPERADMIN.username || !SUPERADMIN.password) return null;
+  if (!superConfigured()) return null;
   const raw = String(req.headers.cookie || "").split(";").map((c) => c.trim()).find((c) => c.startsWith(SA_COOKIE + "="));
   if (!raw) return null;
   const [payload, sig] = raw.slice(SA_COOKIE.length + 1).split(".");
@@ -625,20 +728,28 @@ const restSummary = (rest) => {
   return {
     slug: rest.slug, name: rest.name, createdAt: rest.createdAt,
     tables: rest.tables.length, menuItems: rest.menu.length, staff: rest.staff.map((a) => ({ username: a.username, role: a.role })),
-    orders: rest.orders.length, awaitingCollection: rest.orders.filter((o) => o.payment?.state === "awaiting-collection" && o.status !== "Cancelled").length,
-    collected: money(paid.reduce((s, o) => s + o.total, 0)), openAssists: rest.assistRequests.filter((r) => !r.done).length,
-    lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : null,
+    orders: rest.orders.length + archivedOf(rest.slug).orders, awaitingCollection: rest.orders.filter((o) => o.payment?.state === "awaiting-collection" && o.status !== "Cancelled").length,
+    collected: money(paid.reduce((s, o) => s + o.total, 0) + archivedOf(rest.slug).collected), openAssists: rest.assistRequests.filter((r) => !r.done).length,
+    lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : archivedOf(rest.slug).lastAt,
   };
 };
 async function handleSuperadmin(req, res, url) {
   const p = url.pathname;
   if (req.method === "POST" && p === "/api/superadmin/auth/login") {
-    if (!SUPERADMIN.username || !SUPERADMIN.password) return json(res, 503, { error: "Super admin is not configured. Set SUPERADMIN_USER and SUPERADMIN_PASSWORD." });
+    if (!superConfigured()) return json(res, 503, { error: "Super admin is not configured. Set SUPERADMIN_USER and SUPERADMIN_PASSWORD_HASH (or SUPERADMIN_PASSWORD)." });
     const ip = clientIp(req);
     const b = await bodyJson(req);
     if (loginThrottled(ip, "__platform__") || (accountLocked("__platform__", SUPERADMIN.username) && !knownDevice(req, "__platform__", SUPERADMIN.username))) return tooMany(res, LOCKED_MSG, Math.ceil(LOGIN_LOCK_MS / 1000));
-    const ok = safeEq(String(b.username || ""), SUPERADMIN.username) & safeEq(String(b.password || ""), SUPERADMIN.password);
-    if (!ok) { noteLoginFail(ip, "__platform__"); noteAccountFail("__platform__", SUPERADMIN.username); return json(res, 401, { error: "Wrong username or password" }); }
+    const userOk = safeEq(String(b.username || ""), SUPERADMIN.username);
+    const passOk = SUPERADMIN.hash ? await checkPassword(String(b.password || ""), SUPERADMIN.hash) : safeEq(String(b.password || ""), SUPERADMIN.password);
+    const failed = (msg) => { noteLoginFail(ip, "__platform__"); noteAccountFail("__platform__", SUPERADMIN.username); return json(res, 401, { error: msg }); };
+    if (!(userOk && passOk)) return failed("Wrong username or password");
+    if (SUPERADMIN.totp) {
+      const code = String(b.code || "").replace(/\s/g, "");
+      // The password was right, so ask for the code (not counted as a failure); a wrong code is.
+      if (!code) return json(res, 401, { error: "Enter the 6-digit code from your authenticator app.", code: "TOTP_REQUIRED" });
+      if (!/^\d{6}$/.test(code) || !totpCheck(SUPERADMIN.totp, code)) return failed("That code is wrong or has expired. Try the next one.");
+    }
     loginFails.delete(failKey(ip, "__platform__")); clearAccountFails("__platform__", SUPERADMIN.username);
     const payload = b64url(JSON.stringify({ u: SUPERADMIN.username, r: "superadmin", f: superFingerprint(), exp: Date.now() + SESSION_MS }));
     res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": [superCookie(req, `${payload}.${signPayload(payload)}`, SESSION_MS / 1000), deviceCookie(req, "__platform__", SUPERADMIN.username)] });
@@ -660,6 +771,7 @@ async function handleSuperadmin(req, res, url) {
         awaitingCollection: restaurants.reduce((s, r) => s + r.awaitingCollection, 0),
         openAssists: restaurants.reduce((s, r) => s + r.openAssists, 0),
       },
+      system: systemStats(),
     });
   }
   const rm = p.match(/^\/api\/superadmin\/restaurants\/([a-z0-9-]+)(\/.*)?$/);
@@ -673,7 +785,7 @@ async function handleSuperadmin(req, res, url) {
   if (req.method === "DELETE" && sub === "/") {
     const b = await bodyJson(req);
     if (b.confirm !== rest.slug) return json(res, 400, { error: `Type the restaurant address (${rest.slug}) to confirm deletion.` });
-    delete store.restaurants[rest.slug]; endAll(clients.get(rest.slug)); clients.delete(rest.slug); markDeleted(rest.slug);
+    delete store.restaurants[rest.slug]; archived.delete(rest.slug); endAll(clients.get(rest.slug)); clients.delete(rest.slug); markDeleted(rest.slug);
     for (const k of [...tableClients.keys()]) if (k.startsWith(rest.slug + "|")) { endAll(tableClients.get(k)); tableClients.delete(k); }
     await saveStore();
     return json(res, 200, { ok: true, deleted: rest.slug });
@@ -692,7 +804,7 @@ async function handleSuperadmin(req, res, url) {
   const confirm = sub.match(/^\/orders\/([\w-]+)\/confirm-payment$/);
   if (req.method === "POST" && confirm) {
     const o = rest.orders.find((x) => x.id === confirm[1]);
-    if (!o) return json(res, 404, { error: "Order not found" });
+    if (!o) return orderGone(res, rest, confirm[1]);
     if (o.status === "Cancelled") return json(res, 400, { error: "A cancelled order cannot be marked paid" });
     if (o.payment.state !== "paid") {
       o.payment = { state: "paid", method: "manual", confirmedAt: new Date().toISOString(), confirmedBy: `superadmin:${sa.username}` };
@@ -718,6 +830,49 @@ async function handleApi(req, res, url) {
   if (!rest) return json(res, 404, { error: "Restaurant not found", code: "NO_RESTAURANT" });
   return handleRestaurantApi(req, res, url, rest, m[2] || "/");
 }
+
+/* --- Account recovery: an email on file, single-use reset links, password changes ---
+   A manager can add an email to their account (at signup or in admin). "Forgot password" then mails a link that is
+   good for 1 hour and for one use (it is bound to the current password hash, so using it, or any other password
+   change, kills it; changing the email kills it too). Reset links are built from PUBLIC_BASE_URL, never from the
+   request's Host header, so a forged Host cannot point a victim's link at another site. Without SMTP_URL the feature
+   is off and the screens say who to ask instead. Kitchen accounts have no email: their manager sets a new password. */
+const MAIL_OUTBOX = !IS_PROD ? process.env.MAIL_OUTBOX_DIR || "" : ""; // tests: write mails to files instead of sending
+const MAIL_ON = !!process.env.SMTP_URL || !!MAIL_OUTBOX;
+const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+const resetBase = (req) => PUBLIC_BASE || (IS_PROD ? "" : `http://${req.headers.host || "localhost"}`);
+const MAIL_FROM = process.env.MAIL_FROM || `Chopdesk <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+const cleanEmail = (v) => { const e = String(v ?? "").trim().toLowerCase(); return e.length <= 120 && EMAIL_RE.test(e) ? e : null; };
+const oneLine = (v) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
+let mailTransport;
+async function sendMail(to, subject, text) {
+  if (MAIL_OUTBOX) {
+    await mkdir(MAIL_OUTBOX, { recursive: true });
+    return writeFile(path.join(MAIL_OUTBOX, `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`), JSON.stringify({ to, subject, text }));
+  }
+  mailTransport ||= (await import("nodemailer")).default.createTransport(process.env.SMTP_URL);
+  await mailTransport.sendMail({ from: MAIL_FROM, to, subject: oneLine(subject), text });
+}
+// Never awaited by a request: how long a send takes must not show whether an account exists.
+const mailLater = (to, subject, text) => { if (MAIL_ON) sendMail(to, subject, text).catch((e) => console.error(JSON.stringify({ t: new Date().toISOString(), level: "error", msg: "mail failed", error: e.message }))); };
+const RESET_MS = 60 * 60e3;
+const resetSig = (payload) => crypto.createHmac("sha256", SESSION_SECRET).update("pw-reset|" + payload).digest("base64url");
+function makeResetToken(rest, acct) {
+  const payload = b64url(JSON.stringify({ s: rest.slug, u: acct.username, e: acct.email, f: fingerprint(rest, acct), exp: Date.now() + RESET_MS }));
+  return `${payload}.${resetSig(payload)}`;
+}
+function accountForReset(rest, token) {
+  const [payload, sig] = String(token || "").split(".");
+  if (!payload || !sig || !safeEq(sig, resetSig(payload))) return null;
+  try {
+    const t = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (t.s !== rest.slug || !(t.exp > Date.now())) return null;
+    const acct = rest.staff.find((a) => a.username === t.u);
+    return acct && acct.email && acct.email === t.e && safeEq(t.f || "", fingerprint(rest, acct)) ? acct : null;
+  } catch { return null; }
+}
+const passwordProblem = (pw) => (typeof pw !== "string" || pw.length < 8 || pw.length > 200 ? "Password must be at least 8 characters." : null);
 
 /* --- Guests: sessions, secret table keys, public order view --- */
 const SESSION_IDLE_MS = 2 * 3600e3, SESSION_MAX_MS = 12 * 3600e3;
@@ -760,7 +915,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req) });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -780,6 +935,78 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "GET" && p === "/auth/me") {
     const staff = staffFromReq(req, rest);
     return staff ? json(res, 200, { user: staff.username, role: staff.role }) : json(res, 401, { error: "Staff sign-in required", code: "AUTH_REQUIRED" });
+  }
+
+
+  // --- account recovery and self-service (see "Account recovery" above) ---
+  if (req.method === "POST" && p === "/auth/forgot") {
+    const b = await bodyJson(req);
+    if (rateHit(`fgt:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
+    const id = oneLine(b.identifier ?? b.username).toLowerCase().slice(0, 120);
+    // The reply is the same whether or not the account exists, has an email, or the mail was sent.
+    if (id && MAIL_ON && resetBase(req) && !rateHit(`fgt:${slug}:${id}`, 3, 3600e3)) {
+      const acct = rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id));
+      if (acct) mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
+        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
+    }
+    return json(res, 200, { ok: true, enabled: MAIL_ON && !!resetBase(req) });
+  }
+  if (req.method === "POST" && p === "/auth/reset") {
+    if (rateHit(`rst:ip:${ip}`, 20, 3600e3)) return tooMany(res, "Too many attempts. Try again later.", 3600);
+    const b = await bodyJson(req), bad = () => json(res, 400, { error: "This reset link is invalid or has expired. Ask for a new one.", code: "BAD_TOKEN" });
+    let acct = accountForReset(rest, b.token); if (!acct) return bad();
+    const problem = passwordProblem(b.password); if (problem) return json(res, 400, { error: problem, field: "password" });
+    const hash = await hashPassword(b.password);
+    acct = accountForReset(rest, b.token); if (!acct) return bad(); // the link was used while this one was hashing
+    acct.hash = hash; clearAccountFails(slug, acct.username);
+    await persist(rest);
+    endAll(clients.get(slug)); // existing sessions end with the old hash; their live feeds close too
+    mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
+    return json(res, 200, { ok: true, username: acct.username });
+  }
+  if (p === "/account" || p === "/kitchen-password") {
+    const staff = staffOnly(["manager"]); if (!staff) return;
+    const acct = rest.staff.find((a) => a.username === staff.username);
+    if (req.method === "GET" && p === "/account") return json(res, 200, { username: acct.username, email: acct.email || "", mail: MAIL_ON && !!resetBase(req), kitchen: rest.staff.some((a) => a.role === "kitchen") });
+    if (req.method === "PATCH" && p === "/account") {
+      const b = await bodyJson(req);
+      const wantsEmail = Object.prototype.hasOwnProperty.call(b, "email"), wantsPw = b.newPassword !== undefined && b.newPassword !== "";
+      if (!wantsEmail && !wantsPw) return json(res, 400, { error: "Nothing to change." });
+      // Changing the email or password needs the current password, so a borrowed signed-in screen cannot take the account over.
+      if (accountLocked(slug, acct.username)) return tooMany(res, LOCKED_MSG, Math.ceil(LOGIN_LOCK_MS / 1000));
+      if (!(await checkPassword(String(b.currentPassword || ""), acct.hash))) { noteAccountFail(slug, acct.username); return json(res, 403, { error: "Your current password is wrong.", field: "currentPassword" }); }
+      let email = acct.email;
+      if (wantsEmail) {
+        if (String(b.email ?? "").trim() === "") email = undefined;
+        else { email = cleanEmail(b.email); if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" }); }
+      }
+      let hash = acct.hash;
+      if (wantsPw) {
+        const problem = passwordProblem(b.newPassword); if (problem) return json(res, 400, { error: problem, field: "newPassword" });
+        if (b.newPassword === b.currentPassword) return json(res, 400, { error: "Choose a password different from the current one.", field: "newPassword" });
+        hash = await hashPassword(b.newPassword);
+      }
+      const oldEmail = acct.email;
+      acct.hash = hash; if (email) acct.email = email; else delete acct.email;
+      await persist(rest);
+      if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was changed. If that was not you, ask the platform operator for help straight away.\n`);
+      if (wantsPw) {
+        endAll(clients.get(slug));
+        if (acct.email) mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `The password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed. If that was not you, ask the platform operator for help straight away.\n`);
+      }
+      // A new password ends every session for this account, including this one, so issue a fresh one.
+      return json(res, 200, { ok: true, email: acct.email || "" }, wantsPw ? { "Set-Cookie": sessionCookie(req, slug, makeSession(acct, rest), SESSION_MS / 1000) } : undefined);
+    }
+    if (req.method === "PUT" && p === "/kitchen-password") {
+      const b = await bodyJson(req), problem = passwordProblem(b.password);
+      if (problem) return json(res, 400, { error: problem, field: "password" });
+      if (await checkPassword(b.password, acct.hash)) return json(res, 400, { error: "Use a different password from your own.", field: "password" });
+      let k = rest.staff.find((a) => a.role === "kitchen");
+      if (!k) { k = { username: "kitchen", role: "kitchen", hash: "" }; rest.staff.push(k); }
+      k.hash = await hashPassword(b.password); clearAccountFails(slug, k.username);
+      await persist(rest); endAll(clients.get(slug));
+      return json(res, 200, { ok: true, username: k.username });
+    }
   }
 
   // --- guest-facing reads ---
@@ -843,23 +1070,31 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const open = (o) => !FINAL.has(o.status);
     let list, hasMore = false;
     if (scope === "open") list = rest.orders.filter(open).reverse();
-    else if (before) { const older = rest.orders.filter((o) => orderSeq(o) < before).reverse(); hasMore = older.length > limit; list = older.slice(0, limit); }
-    else {
+    else if (before) {
+      // Orders still in memory, plus archived ones read from the database (newest first, no duplicates).
+      let older = rest.orders.filter((o) => orderSeq(o) < before);
+      if (archivedOf(slug).orders) {
+        const have = new Set(older.map((o) => o.id));
+        const { rows } = await pool.query("SELECT data FROM orders WHERE slug = $1 AND seq < $2 ORDER BY seq DESC LIMIT $3", [slug, before, limit + 1 + older.length]);
+        older = older.concat(rows.map((r) => r.data).filter((o) => !have.has(o.id))).sort((x, y) => orderSeq(y) - orderSeq(x));
+      } else older = older.reverse();
+      hasMore = older.length > limit; list = older.slice(0, limit);
+    } else {
       const cutoff = Date.now() - 24 * 3600e3;
       const recent = rest.orders.filter((o) => open(o) || Date.parse(o.createdAt) >= cutoff).reverse();
-      list = recent.slice(0, limit); hasMore = recent.length > limit || rest.orders.length > recent.length;
+      list = recent.slice(0, limit); hasMore = recent.length > limit || rest.orders.length > recent.length || archivedOf(slug).orders > 0;
     }
-    return json(res, 200, { orders: list, hasMore, total: rest.orders.length });
+    return json(res, 200, { orders: list, hasMore, total: rest.orders.length + archivedOf(slug).orders });
   }
   if (req.method === "GET" && orderMatch) {
     if (!staffOnly()) return;
-    const o = rest.orders.find((x) => x.id === orderMatch[1]);
+    const o = rest.orders.find((x) => x.id === orderMatch[1]) || await archivedOrder(rest, orderMatch[1]);
     return o ? json(res, 200, { order: o }) : json(res, 404, { error: "Order not found" });
   }
   if (req.method === "PATCH" && orderMatch) {
     if (!staffOnly()) return;
     const o = rest.orders.find((x) => x.id === orderMatch[1]);
-    if (!o) return json(res, 404, { error: "Order not found" });
+    if (!o) return orderGone(res, rest, orderMatch[1]);
     const b = await bodyJson(req);
     if (!STATUSES.includes(b.status)) return json(res, 400, { error: "Invalid status" });
     o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString() }); touchSession(rest, o);
@@ -872,7 +1107,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && confirmMatch) {
     const staff = staffOnly(); if (!staff) return;
     const o = rest.orders.find((x) => x.id === confirmMatch[1]);
-    if (!o) return json(res, 404, { error: "Order not found" });
+    if (!o) return orderGone(res, rest, confirmMatch[1]);
     if (o.status === "Cancelled") return json(res, 400, { error: "A cancelled order cannot be marked paid" });
     if (o.payment.state !== "paid") {
       o.payment = { state: "paid", method: "manual", confirmedAt: new Date().toISOString(), confirmedBy: staff.username }; touchSession(rest, o);
@@ -883,7 +1118,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   // Invoice / receipt: opened from the guest's own order card via its private token, once collection is confirmed.
   const docMatch = p.match(/^\/orders\/([\w-]+)\/(invoice|receipt)$/);
   if (req.method === "GET" && docMatch) {
-    const o = rest.orders.find((x) => x.id === docMatch[1]);
+    const o = rest.orders.find((x) => x.id === docMatch[1]) || await archivedOrder(rest, docMatch[1]);
     if (!o || !o.token || !safeEq(String(url.searchParams.get("t") || ""), o.token)) return docLocked(res, "This link isn’t valid. Open it from your order on the menu page.");
     if (o.payment.state !== "paid") return docLocked(res, "Available once your waiter has collected payment and staff confirm it here.");
     res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "private, no-store" });
@@ -1040,7 +1275,7 @@ async function serveStatic(req, res, url) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405, { Allow: "GET, HEAD" }); return res.end(); }
   const p = url.pathname;
   let file;
-  const rm = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin))?\/?$/);
+  const rm = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin|reset))?\/?$/);
   if (rm) {
     if (!Object.prototype.hasOwnProperty.call(store.restaurants, rm[1])) return notFoundPage(res, "Restaurant");
     file = `${rm[2] || "restaurant"}.html`;
@@ -1160,6 +1395,15 @@ if (!process.env.VERCEL) {
   // limit only covers receiving the request, not the response.
   server.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT_MS, 10) || 30_000;
   server.listen(PORT, () => console.log(`Chopdesk running at http://localhost:${PORT}`));
+  // A figures line every 5 minutes (production), so growth shows up in the logs before it becomes an outage. MEMORY_WARN_MB
+  // (default 700) turns the line into a warning; set it to about 70% of the container's memory limit.
+  if (IS_PROD) {
+    const warnMb = parseInt(process.env.MEMORY_WARN_MB, 10) || 700;
+    setInterval(() => {
+      const s = systemStats();
+      console.log(JSON.stringify({ t: new Date().toISOString(), level: s.rssMb > warnMb ? "warn" : "info", msg: s.rssMb > warnMb ? "memory above MEMORY_WARN_MB" : "stats", ...s }));
+    }, 5 * 60e3).unref();
+  }
   // Graceful stop (docker stop / redeploy): refuse new work, close live streams, flush pending writes, release the DB.
   // Node as a container's main process ignores SIGTERM unless it handles it, which means a 10s wait and a hard kill.
   const shutdown = async (sig, code = 0) => {

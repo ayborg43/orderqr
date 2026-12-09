@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<title>Choose a new password · Chopdesk</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css?v=9">
+</head>
+<body class="home">
+<header class="n-nav">
+  <div class="n-nav__in">
+    <a class="n-logo" href="/">
+      <span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span>
+      <span>Chopdesk<small>QR ordering for restaurants</small></span>
+    </a>
+    <div class="n-nav__cta"><a class="n-btn n-btn--dark" href="/signup">Get started</a></div>
+  </div>
+</header>
+<main class="n-in signup">
+  <div class="signup__intro">
+    <p class="n-kicker">Password reset</p>
+    <h1>Choose a new password</h1>
+    <p class="n-sub">Pick something you don’t use anywhere else. Anyone signed in to this account is signed out when you save.</p>
+  </div>
+
+  <form class="hub__card signup__form" id="form" novalidate>
+    <label class="field"><span>New password</span><input type="password" id="password" minlength="8" maxlength="200" autocomplete="new-password" required></label>
+    <label class="field"><span>Type it again</span><input type="password" id="again" maxlength="200" autocomplete="new-password" required></label>
+    <p class="hint">At least 8 characters</p>
+    <p class="inline-err" id="err" role="alert" hidden></p>
+    <button class="btn lg block" type="submit" id="go">Save new password</button>
+  </form>
+  <div class="hub__card" id="done" hidden>
+    <h2>Password changed</h2>
+    <p class="n-sub">You can log in with your new password now.</p>
+    <p><a class="btn lg" id="loginLink" href="/login">Log in</a></p>
+  </div>
+</main>
+<script src="/ui.js"></script>
+<script>
+const { $, $$, icon, send } = UI;
+$$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
+// The token travels in the #fragment, which browsers never send to a server, log or pass along as a referrer.
+const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
+history.replaceState(null, '', location.pathname);
+$('#loginLink').href = '/login?r=' + encodeURIComponent(UI.rid || '');
+function fail(msg, field) { $('#err').innerHTML = icon('alert') + '<span>' + UI.esc(msg) + '</span>'; $('#err').hidden = false; const el = field && $('#' + field); if (el) el.focus(); }
+if (!token) fail('This reset link is incomplete. Open the link from your email again, or ask for a new one.');
+$('#form').onsubmit = async (e) => {
+  e.preventDefault(); $('#err').hidden = true;
+  const pw = $('#password').value;
+  if (!token) return fail('This reset link is incomplete. Ask for a new one.');
+  if (pw.length < 8) return fail('Password must be at least 8 characters.', 'password');
+  if (pw !== $('#again').value) return fail('The two passwords don’t match.', 'again');
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Saving…';
+  const { ok, data } = await send(UI.R('/auth/reset'), 'POST', { token, password: pw });
+  if (ok) { $('#form').hidden = true; $('#done').hidden = false; return; }
+  btn.disabled = false; btn.textContent = 'Save new password';
+  fail(data.error || 'Could not save the password. Try again.', data.code === 'BAD_TOKEN' ? null : 'password');
+};
+</script>
+</body>
+</html>

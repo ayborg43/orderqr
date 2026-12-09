@@ -33,10 +33,30 @@ starts empty — there is no demo restaurant and there are no default logins.
   as salted scrypt hashes. Managers edit the menu (add, edit, remove dishes, mark sold
   out), add or remove tables, rename the restaurant and set surcharges. Kitchen staff
   run orders and assistance requests. A manager can also open the kitchen screen.
-- **Super admin.** Set `SUPERADMIN_USER` / `SUPERADMIN_PASSWORD` and open `/superadmin`:
-  one platform login (its own cookie, never a restaurant session) that sees every
-  restaurant, order and collected total, confirms collections, resets any staff
-  password, and deletes restaurants (type-the-address confirmation). Unset = disabled.
+- **Super admin.** Set `SUPERADMIN_USER` and open `/superadmin`: one platform login (its own
+  cookie, never a restaurant session) that sees every restaurant, order and collected total, the
+  server's memory use, confirms collections, resets any staff password, and deletes restaurants
+  (type-the-address confirmation). Unset = disabled. **Don't keep a plaintext password in the
+  environment, and turn on a second factor:** run `node scripts/superadmin-setup.mjs` (it asks for a
+  password, hides what you type, and prints a `SUPERADMIN_PASSWORD_HASH` plus a
+  `SUPERADMIN_TOTP_SECRET` with a QR code for Google Authenticator, 1Password, Authy and similar).
+  Put both in the environment, delete `SUPERADMIN_PASSWORD`, redeploy. Sign-in then asks for the
+  6-digit code after the password; a code works once. A malformed hash or secret stops the app from
+  starting rather than quietly weakening sign-in. (`SUPERADMIN_PASSWORD` still works but logs a
+  warning in production.) Rotating the hash or secret signs the super admin out everywhere. On a
+  Dokploy box without Node installed, run the script with `docker compose exec app node scripts/superadmin-setup.mjs`.
+- **Password recovery.** A manager can add an email at sign-up or under "Your account" in admin, and
+  change their password or the kitchen login there (the current password is required to change the
+  email or password). "Forgot your password?" on the log-in page then emails a link that works for
+  1 hour and once only (using it, changing the password, or changing the email kills it; it carries
+  the token after `#`, so it never reaches a server log or referrer). The reply is the same whether or
+  not the account exists, and requests are limited per address (6/hour) and per account (3/hour).
+  Resetting also ends every other session, and the owner gets a "your password was changed" email.
+  Links are built from `PUBLIC_BASE_URL`, never from the request's Host header. It needs outgoing
+  email: set `SMTP_URL` (for example `smtps://user:password@smtp.example.com:465`) and optionally
+  `MAIL_FROM` (`Chopdesk <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
+  ask their manager or the operator instead. Kitchen logins have no email: the manager sets a new
+  kitchen password in admin. The super admin can still reset any staff password.
 - **No default accounts.** Every login is created at signup for that restaurant only.
   The pre-launch demo tenant (`the-corner-table`) is deleted automatically on boot.
 - **Payments.** There is no payment in the app: a waiter collects the money in
@@ -106,11 +126,25 @@ starts empty — there is no demo restaurant and there are no default logins.
   staff screens and the API are marked `noindex`, and `/robots.txt` keeps them out of search.
 - **Live connections** are capped: `STREAMS_PER_IP_RESTAURANT` (default 300, since a
   restaurant's guests share one Wi-Fi address), `STREAMS_PER_IP` (600) and `MAX_STREAMS` (5000).
+- **Logs and crashes.** In production every request is logged as one JSON line on stdout (time, id, method,
+  path, status, duration, client address, restaurant); the query string is never logged because it carries table
+  keys and invoice tokens, and `/health` is skipped. Each response has an `X-Request-Id` header that matches its
+  log line (`LOG_REQUESTS=0` turns logging off). An uncaught exception or unhandled rejection is logged as a
+  `fatal` line, pending writes are saved, and the process exits with code 1 so Docker restarts it. Clients get
+  30 s to send a whole request (`REQUEST_TIMEOUT_MS`).
 - **Times on invoices and receipts** are printed in `APP_TIMEZONE` (default `Africa/Lagos`),
   not the server's clock.
 - Data persists to Postgres when `DATABASE_URL` is set, otherwise to
   `data/store.json` (override the folder with `DATA_DIR`). A store from the
   single-restaurant version is upgraded in place under its own name.
+- **Order archiving (Postgres only).** Memory only holds orders still in play. A finished order that is
+  paid (or cancelled) and untouched for `ARCHIVE_AFTER_DAYS` (default 14, minimum 1, `0` = off) is dropped
+  from memory every 30 minutes and is not loaded at boot, but stays in the database: admin "Load older
+  orders" pages back through it, staff can open it, and the guest's receipt link still works. Archived
+  orders are read-only (an edit gets a 409 saying why), unpaid orders are never archived, and the restaurant
+  and platform totals still include them. The super admin screen shows memory use, orders in memory and
+  archived, and in production a `stats` line is logged every 5 minutes (a `warn` above `MEMORY_WARN_MB`,
+  default 700: set it to about 70% of the container's memory limit). The JSON file store never archives.
 - **Staff order lists are paged.** The kitchen loads only unfinished orders; admin loads
   unfinished orders plus the last 24 hours and has a "Load older orders" button.
 
@@ -127,7 +161,7 @@ you add analytics, payments, email or SMS. Have a lawyer review them before real
 
 The app ships a [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml). Data lives in **Postgres** (a small JSONB row per restaurant for settings, menu, tables and staff, plus **one row per order**, so a new order is a single tiny write however much history exists): the compose file runs a `db` service on the `orderqr-db-data` volume, the app connects via `DATABASE_URL`, and `GET /health` backs the container healthcheck. On first boot an empty database imports the legacy `data/store.json` once (from the kept `orderqr-data` volume); after that Postgres is the source of truth. Without `DATABASE_URL` (local dev, tests, Vercel) the app falls back to the JSON file store. An older database that kept orders inside the restaurant row is upgraded automatically on boot.
 
-**Run one instance.** The app keeps its data in memory and writes changes through, so it holds a Postgres advisory lock: a second instance on the same database waits (and does not serve) until the first stops, instead of overwriting its data. A rolling deploy therefore hands over cleanly. If the database connection drops, the app exits and Docker's `restart: unless-stopped` brings it back once Postgres is up; a write that fails is answered with a 503 (never reported as success), kept, and retried every few seconds, and `/health` returns 503 while the database is unreachable. On `docker stop` / redeploy the app finishes pending writes, releases the lock and exits in under a second.
+**Run one instance, on purpose.** The app keeps its working data in memory and writes changes through, so it holds a Postgres advisory lock: a second instance on the same database waits (and does not serve) until the first stops, instead of overwriting its data. A rolling deploy therefore hands over cleanly. The sign-in limits, lockouts, order rate limits and live-screen connections also live in that process, which is fine for one instance and is the reason a second one cannot simply be switched on. One Node process comfortably serves hundreds of restaurants at this app's request sizes (archiving keeps its memory flat); if you ever need to scale beyond that, the work is to move reads to Postgres queries and the counters to a shared store, not to add replicas. If the database connection drops, the app exits and Docker's `restart: unless-stopped` brings it back once Postgres is up; a write that fails is answered with a 503 (never reported as success), kept, and retried every few seconds, and `/health` returns 503 while the database is unreachable. On `docker stop` / redeploy the app finishes pending writes, releases the lock and exits in under a second.
 
 **Backups (required before real restaurants use it).** Nothing backs the database up by default. In Dokploy enable scheduled backups for the Postgres service (or schedule `pg_dump -Fc` from the host to storage off the server), and test a restore once. The `orderqr-db-data` volume is the only copy of the data.
 
@@ -157,6 +191,10 @@ long-lived server (`npm start`) on Render/Railway/Fly with a persistent disk.
 ```bash
 npm test
 ```
+
+GitHub Actions ([.github/workflows/test.yml](.github/workflows/test.yml)) runs the suite on Node 20 and 22
+against a Postgres service on every push and pull request, so the four database tests run there too. Locally they
+are skipped unless `TEST_DATABASE_URL` points at a throwaway Postgres (see the top of `tests/db.test.mjs`).
 
 Tests start their own server on a temporary data folder, so they never touch
 `data/store.json` and can be run repeatedly.
