@@ -22,7 +22,7 @@ export async function startServer(port, { env = {}, store, dir: existingDir } = 
   // 201 on first boot; 409 when a restart on the same DB already has it.
   await fetch(`${base}/api/restaurants`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Test Restaurant", slug: REST, username: "admin", password: "admin123", kitchenPassword: "kitchen123", tables: 12, sampleMenu: true }),
+    body: JSON.stringify({ name: "Test Restaurant", slug: REST, username: "admin", password: "admin123", email: "admin@test.example", kitchenPassword: "kitchen123", tables: 12, sampleMenu: true }),
   });
   // Every table has a secret key (printed in its QR code). Guests must present it, so the suites fetch the keys as the manager.
   const login = await fetch(`${base}/api/r/${REST}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "admin", password: "admin123" }) });

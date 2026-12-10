@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
@@ -11,6 +11,8 @@ const SECRET = "recovery-test-secret-recovery-test";
 const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopdesk-outbox-"));
 const mails = (dir) => readdirSync(dir).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
 const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
+// Changing the email mails a notice to the old address (the demo manager signs up with one); drop it so a test sees only its own mail.
+const settle = async (dir) => { await new Promise((r) => setTimeout(r, 300)); for (const f of readdirSync(dir)) rmSync(path.join(dir, f)); };
 const tokenIn = (mail) => decodeURIComponent((mail.text.match(/#t=([\w.%-]+)/) || [])[1] || "");
 const hashSync = (pw) => `scrypt$salt$${crypto.scryptSync(pw, "salt", 32).toString("base64url")}`;
 
@@ -30,6 +32,7 @@ test("email reset: request, single-use link, old sessions end, notices are sent"
     const set = await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "Boss@Example.com", currentPassword: "admin123" } });
     assert.equal(set.status, 200); assert.equal(set.body.email, "boss@example.com");
     assert.equal((await api("GET", `${base}/account`, { cookie: s.cookie })).body.email, "boss@example.com");
+    await settle(outbox);
 
     // Unknown names and accounts without email get the same reply and no mail.
     const same = await Promise.all(["ghost", "kitchen", ""].map((id) => api("POST", `${base}/auth/forgot`, { body: { identifier: id } })));
@@ -71,7 +74,7 @@ test("a reset link made for one restaurant or one account does not work for anot
     await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
     const token = tokenIn((await waitFor(() => mails(outbox)[0])));
     // Another restaurant on the same server refuses it.
-    const other = await api("POST", "/api/restaurants", { body: { name: "Other Place", slug: "other-place", username: "owner1", password: "owner-pass-1", tables: 2 } });
+    const other = await api("POST", "/api/restaurants", { body: { name: "Other Place", slug: "other-place", username: "owner1", password: "owner-pass-1", email: "other@place.example", tables: 2 } });
     assert.equal(other.status, 201);
     assert.equal((await api("POST", "/api/r/other-place/auth/reset", { body: { token, password: "fresh-password-1" } })).status, 400);
     // Changing the email on the account kills links already sent.
@@ -127,7 +130,7 @@ test("without mail configured the feature reports itself off and sends nothing",
   } finally { s.stop(); }
 });
 
-test("signup takes an optional, validated email", async () => {
+test("signup requires a valid email", async () => {
   const outbox = outboxOf();
   const s = await startServer(3266, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox } });
   try {
@@ -138,7 +141,10 @@ test("signup takes an optional, validated email", async () => {
     assert.equal((await api("POST", "/api/restaurants", { body: body({ email: "owner@cafe.example" }) })).status, 201);
     await api("POST", "/api/r/mail-cafe/auth/forgot", { body: { identifier: "owner@cafe.example" } });
     assert.equal((await waitFor(() => mails(outbox)[0])).to, "owner@cafe.example");
-    assert.equal((await api("POST", "/api/restaurants", { body: body({ slug: "no-mail-cafe", username: "nomailer", email: "" }) })).status, 201, "blank is fine");
+    for (const email of ["", "   ", undefined]) {
+      const none = await api("POST", "/api/restaurants", { body: body({ slug: "no-mail-cafe", username: "nomailer", email }) });
+      assert.equal(none.status, 400, "email is required"); assert.equal(none.body.field, "email");
+    }
   } finally { s.stop(); }
 });
 
@@ -329,6 +335,7 @@ test("a staff reset link does not work as a super admin link, or the other way r
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`;
     await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "admin123" } });
+    await settle(outbox);
     await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
     const staffToken = tokenIn(await waitFor(() => mails(outbox)[0]));
     assert.equal((await api("POST", "/api/superadmin/auth/reset", { body: { token: staffToken, password: NEW_PW } })).body.code, "BAD_TOKEN");

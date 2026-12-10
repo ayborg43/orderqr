@@ -106,7 +106,7 @@ test("deleting one restaurant never touches the others in the database", { skip 
   try {
     const api = client(s.base);
     const sa = cookieOf((await api("POST", "/api/superadmin/auth/login", { body: { username: "root", password: "platform-secret-1" } })).cookie);
-    await api("POST", "/api/restaurants", { body: { name: "Doomed Diner", username: "doomed", password: "password-123" } });
+    await api("POST", "/api/restaurants", { body: { name: "Doomed Diner", username: "doomed", password: "password-123", email: "doomed@diner.example" } });
     await api("POST", `/api/r/${DEMO}/orders`, { body: { ...s.k("1"), items: [{ menuItemId: "fries", qty: 1 }] } });
     assert.equal((await api("DELETE", "/api/superadmin/restaurants/doomed-diner", { cookie: sa, body: { confirm: "doomed-diner" } })).status, 200);
     const c = await db.open();

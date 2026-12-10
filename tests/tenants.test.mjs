@@ -6,8 +6,8 @@ import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
 
 let srv, req;
 const signup = (body) => req("POST", "/api/restaurants", { body });
-const A = { name: "Lagos Grill House", username: "ayo", password: "correct-horse-1", kitchenPassword: "kitchen-pass-1", tables: 4 };
-const B = { name: "Abuja Suya Spot", username: "bola", password: "battery-staple-2", tables: 6, sampleMenu: false };
+const A = { name: "Lagos Grill House", username: "ayo", password: "correct-horse-1", kitchenPassword: "kitchen-pass-1", email: "ayo@grill.example", sampleMenu: true, tables: 4 };
+const B = { name: "Abuja Suya Spot", username: "bola", password: "battery-staple-2", email: "bola@suya.example", tables: 6, sampleMenu: false };
 let ckA, ckB, ckKitchenA, kA = {}, kB = {};
 const gA = (id) => ({ tableId: id, k: kA[id] }), gB = (id) => ({ tableId: id, k: kB[id] });
 const keysOf = async (slug, cookie) => Object.fromEntries((await req("GET", `/api/r/${slug}/tables`, { cookie })).body.tables.map((t) => [t.id, t.key]));
@@ -165,8 +165,8 @@ test("unknown restaurants return 404 and pages are routed per restaurant", async
 
 test("signups are rate limited per address", async () => {
   // Helper bootstrap + A + B already created three; five per hour are allowed.
-  for (let i = 0; i < 2; i++) assert.equal((await signup({ name: `Bulk Place ${i}`, username: "bulk", password: "bulk-password-1" })).status, 201);
-  assert.equal((await signup({ name: "One Too Many", username: "bulk", password: "bulk-password-1" })).status, 429);
+  for (let i = 0; i < 2; i++) assert.equal((await signup({ name: `Bulk Place ${i}`, username: "bulk", password: "bulk-password-1", email: "bulk@place.example" })).status, 201);
+  assert.equal((await signup({ name: "One Too Many", username: "bulk", password: "bulk-password-1", email: "bulk@place.example" })).status, 429);
 });
 
 test("the legacy demo tenant is deleted on boot and never recreated", async () => {

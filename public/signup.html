@@ -24,7 +24,7 @@
     <h1>Create your restaurant</h1>
     <p class="n-sub">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up.</p>
     <ul class="n-checks signup__points">
-      <li><span data-ic="checkCircle"></span> A sample menu to edit, or start empty</li>
+      <li><span data-ic="checkCircle"></span> A menu builder with photos, prices and options</li>
       <li><span data-ic="checkCircle"></span> Printable QR cards for every table</li>
       <li><span data-ic="checkCircle"></span> Kitchen display and admin dashboard</li>
     </ul>
@@ -62,8 +62,8 @@
       </div>
 
       <div class="fld">
-        <label for="email">Your email <em>(optional)</em></label>
-        <input type="email" id="email" name="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="h-email e-email">
+        <label for="email">Your email</label>
+        <input type="email" id="email" name="email" maxlength="120" required autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="h-email e-email">
         <p class="hint" id="h-email">Used only to email you a link if you forget your password. We don’t send marketing.</p>
         <p class="field-err" id="e-email" aria-live="polite"></p>
       </div>
@@ -83,7 +83,6 @@
       </div>
     </div>
 
-    <label class="toggle chk" style="align-self:flex-start"><input type="checkbox" id="sample" checked> Start with a sample menu</label>
     <p class="legal__agree">By creating a restaurant you agree to the <a href="/terms">Terms of Service</a> and confirm you have read the <a href="/privacy">Privacy Policy</a>.</p>
     <p class="inline-err" id="err" role="alert" hidden></p>
     <button class="btn lg block" type="submit" id="go">Create restaurant</button>
@@ -103,7 +102,7 @@ const RULES = {
   slug: (v) => !v ? 'Choose a web address.' : (v.length < 3 || v.length > 40 || !SLUG_OK.test(v)) ? 'Use 3–40 letters, numbers and single hyphens.' : slugState.bad && slugState.slug === v ? slugState.bad : '',
   username: (v) => /\s/.test(v) ? 'Username can’t contain spaces.' : /^kitchen(-screen)?$/i.test(v) ? 'That username is kept for the kitchen screen.' : !/^[A-Za-z0-9._-]{3,32}$/.test(v) ? 'Use 3–32 letters, numbers, dots, dashes or underscores.' : '',
   password: (v) => v.length < 8 ? 'Password must be at least 8 characters.' : '',
-  email: (v) => !v.trim() ? '' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Enter a valid email address, or leave it blank.',
+  email: (v) => !v.trim() ? 'Enter your email address.' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Enter a valid email address.',
   tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 60 ? 'Enter a whole number from 1 to 60.' : ''; },
   kitchenPassword: (v) => !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
 };
@@ -192,7 +191,7 @@ $('#form').onsubmit = async (e) => {
     const { ok, data } = await send('/api/restaurants', 'POST', {
       name: $('#name').value.trim(), slug: $('#slug').value, username: $('#username').value,
       password: $('#password').value, kitchenPassword: $('#kitchenPassword').value, email: $('#email').value.trim(),
-      tables: Number($('#tables').value), sampleMenu: $('#sample').checked,
+      tables: Number($('#tables').value),
     });
     if (ok) { location.href = data.adminUrl; return; }
     btn.disabled = false; btn.textContent = 'Create restaurant';

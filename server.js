@@ -668,15 +668,17 @@ async function createRestaurant(req, res) {
   const kitchenPassword = String(b.kitchenPassword || "");
   if (kitchenPassword && (kitchenPassword.length < 8 || kitchenPassword.length > 200)) return json(res, 400, { error: "Kitchen password must be at least 8 characters.", field: "kitchenPassword" });
   if (kitchenPassword && kitchenPassword === password) return json(res, 400, { error: "Use a different password from your own.", field: "kitchenPassword" });
-  let email; // optional: lets the manager reset a forgotten password by email
-  if (b.email !== undefined && String(b.email).trim() !== "") { email = cleanEmail(b.email); if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" }); }
+  // Required: it is how the manager gets a link to reset a forgotten password.
+  if (String(b.email ?? "").trim() === "") return json(res, 400, { error: "Enter your email address.", field: "email" });
+  const email = cleanEmail(b.email);
+  if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" });
   let tables = 10; // default when left blank
   if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
     tables = Number(b.tables);
     if (!Number.isInteger(tables) || tables < 1 || tables > 60) return json(res, 400, { error: "Enter a whole number from 1 to 60.", field: "tables" });
   }
-  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu !== false });
-  rest.staff.push({ username, role: "manager", hash: await hashPassword(password), ...(email && { email }) });
+  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
+  rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
   if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);

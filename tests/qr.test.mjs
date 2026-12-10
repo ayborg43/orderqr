@@ -57,7 +57,7 @@ test("QR codes are manager-only, and unknown restaurants or tables get none", as
 });
 
 test("each restaurant's QR points at its own address and only its own manager can fetch it", async () => {
-  const c = await fetch(`${base}/api/restaurants`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Kano Kitchen", username: "kano", password: "long-enough-pass" }) });
+  const c = await fetch(`${base}/api/restaurants`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Kano Kitchen", username: "kano", password: "long-enough-pass", email: "kano@kitchen.example" }) });
   assert.equal(c.status, 201);
   const kano = (c.headers.get("set-cookie") || "").split(";")[0];
   const keys = Object.fromEntries((await (await fetch(`${base}/api/r/kano-kitchen/tables`, { headers: { Cookie: kano } })).json()).tables.map((t) => [t.id, t.key]));

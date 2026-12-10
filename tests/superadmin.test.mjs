@@ -55,7 +55,7 @@ test("super admin can confirm collection and reset a staff password", async () =
 });
 
 test("super admin can delete a restaurant and it is gone everywhere", async () => {
-  const made = await req("POST", "/api/restaurants", { body: { name: "Doomed Diner", username: "doom", password: "doomed-pass-1", tables: 2 } });
+  const made = await req("POST", "/api/restaurants", { body: { name: "Doomed Diner", username: "doom", password: "doomed-pass-1", email: "doom@diner.example", tables: 2 } });
   assert.equal(made.status, 201);
   // Wrong confirmation slug refuses.
   assert.equal((await req("DELETE", "/api/superadmin/restaurants/doomed-diner", { cookie: saCookie, body: { confirm: "nope" } })).status, 400);

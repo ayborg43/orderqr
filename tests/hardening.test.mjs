@@ -18,7 +18,7 @@ before(async () => {
 });
 after(() => srv?.stop());
 
-const signup = (name, username = "owner", extra = {}) => req("POST", "/api/restaurants", { body: { name, username, password: "password-123", tables: 4, ...extra } });
+const signup = (name, username = "owner", extra = {}) => req("POST", "/api/restaurants", { body: { name, username, password: "password-123", email: "owner@hardening.example", sampleMenu: true, tables: 4, ...extra } });
 const keysOf = async (slug, cookie) => Object.fromEntries((await req("GET", `/api/r/${slug}/tables`, { cookie })).body.tables.map((t) => [t.id, t.key]));
 const fries = (extra = {}) => ({ items: [{ menuItemId: "fries", qty: 1 }], ...extra });
 
