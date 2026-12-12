@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Chopdesk",
+  "short_name": "Chopdesk",
+  "description": "QR ordering for restaurants. Each restaurant gets its own menu, tables, QR codes and staff logins. Guests scan and order from their phones, and orders land on the kitchen display.",
+  "lang": "en-NG",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf7e9",
+  "theme_color": "#0e3727",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
