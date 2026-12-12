@@ -60,7 +60,7 @@ async function load() {
 window.doneAssist = async (id) => { await send(UI.R('/assist/') + id + '/done', 'POST'); load(); };
 
 function renderStations() {
-  const count = (s) => orders.filter(o => !s || o.items.some(i => i.station === s)).length;
+  const count = (s) => orders.filter(o => !s || (o.items || []).some(i => i.station === s)).length;
   $('#stations').innerHTML = ['', ...STATIONS].map(s => `<button class="chip ${s === station ? 'on' : ''}" type="button" data-s="${s}" aria-pressed="${s === station}">${s || 'All stations'}<span class="count">${count(s)}</span></button>`).join('');
 }
 function action(o) {
@@ -69,21 +69,21 @@ function action(o) {
 }
 function ticket(o) {
   const age = minsAgo(o.createdAt);
-  const items = o.items.filter(i => !station || i.station === station);
+  const items = (o.items || []).filter(i => !station || i.station === station);
   return `<article class="ticket ${esc(o.status)} ${seen && !seen.has(o.id) ? 'fresh' : ''}" data-id="${esc(o.id)}">
     <div class="ticket__head"><span class="ticket__table">${esc(o.tableLabel)}</span><span class="ticket__id">${esc(o.id)}</span>
       <span class="ticket__age ${age >= 12 ? 'late' : ''}" title="Time since order">${icon('clock')}${ago(age)}</span></div>
     <div class="ticket__status"><span class="badge ${esc(o.status)}">${esc(o.status)}</span><span>${new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${fmt(o.total)}</span></div>
     <div class="ticket__items">${(items || []).map(i => `<div class="t-item"><span class="t-item__qty">${i.qty}×</span>
       <span class="t-item__name">${esc(i.name)}<span class="tag">${esc(i.station)}</span></span>
-      ${i.modifiers.length ? `<span class="t-item__mods">${i.modifiers.map(m => esc(m.group) + ': ' + esc(m.name)).join(' · ')}</span>` : ''}
+      ${(i.modifiers || []).length ? `<span class="t-item__mods">${(i.modifiers || []).map(m => esc(m.group) + ': ' + esc(m.name)).join(' · ')}</span>` : ''}
       ${i.note ? `<span class="t-item__note">${icon('note')}<span>${esc(i.note)}</span></span>` : ''}</div>`).join('')}</div>
     <div class="ticket__foot">${action(o)}${o.payment?.state === 'paid' ? '<span class="badge Ready">Paid</span>' : `<button class="btn secondary" type="button" onclick="confirmPay('${esc(o.id)}')">Confirm collected</button>`}<button class="btn plain" type="button" onclick="cancelOrder('${esc(o.id)}')">Can’t fulfil</button></div>
   </article>`;
 }
 function render() {
   renderStations();
-  const list = orders.filter(o => !station || o.items.some(i => i.station === station));
+  const list = orders.filter(o => !station || (o.items || []).some(i => i.station === station));
   $('#board').innerHTML = list.length ? list.map(ticket).join('')
     : `<div class="k-empty">${icon('checkCircle')}<strong>${station ? station + ' is clear' : 'All clear'}</strong>New orders appear here the moment they land.</div>`;
   seen = new Set(orders.map(o => o.id));

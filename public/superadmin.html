@@ -118,7 +118,7 @@ async function openDetail(slug, keep) {
     : '<p class="muted">No staff accounts.</p>');
   $('#dOrders').innerHTML = data.orders.length ? `<table class="dt"><thead><tr><th>Order</th><th>Table</th><th>Items</th><th class="num">Total</th><th>Collection</th><th>Status</th></tr></thead><tbody>
     ${data.orders.map(o => `<tr><td data-label="Order"><span class="id">${esc(o.id)}</span><br><span class="muted">${new Date(o.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
-      <td data-label="Table">${esc(o.tableLabel)}</td><td data-label="Items" class="items">${o.items.map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
+      <td data-label="Table">${esc(o.tableLabel)}</td><td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
       <td class="num" data-label="Total">${fmt(o.total)}</td>
       <td data-label="Collection">${o.payment?.state === 'paid' ? 'Collected' : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
       <td data-label="Status"><span class="badge ${esc(o.status)}">${esc(o.status)}</span></td></tr>`).join('')}</tbody></table>`
