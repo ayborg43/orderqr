@@ -44,6 +44,62 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
 
+  # Proves a backup restores. scripts/backup.sh and scripts/restore-test.sh were written on a box
+  # with no docker and no psql and had never been executed anywhere, so this job creates the real
+  # schema, dumps it, restores the dump into a scratch database and compares row counts and the
+  # table list. scripts/restore-test.sh uses DATABASE_URL here and `docker compose exec` on the host.
+  backup-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://postgres:test@localhost:5432/orderqr
+      BACKUP_DIR: /tmp/backups
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Create the database
+        run: psql postgres://postgres:test@localhost:5432/postgres -c 'CREATE DATABASE orderqr'
+
+      - name: Create the real schema (start the server once, then stop it)
+        run: |
+          PORT=3100 node server.js >/tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          for i in $(seq 1 40); do
+            curl -sf -o /dev/null http://localhost:3100/ && break
+            sleep 1
+          done
+          kill "$(cat /tmp/server.pid)" 2>/dev/null || true
+          psql "$DATABASE_URL" -c '\dt'
+
+      - name: Back up
+        run: bash scripts/backup.sh
+
+      - name: Prove the backup restores
+        run: |
+          bash scripts/restore-test.sh | tee /tmp/restore-test.log
+          grep -q 'restore-test: PASS' /tmp/restore-test.log
+          grep -q 'restore-test: schema OK' /tmp/restore-test.log
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
