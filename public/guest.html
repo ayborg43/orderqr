@@ -334,7 +334,7 @@ let doneId = null;
 function showDone(o) {
   doneId = o.id;
   $('#doneMeta').textContent = `Order ${o.id} · ${o.tableLabel}`;
-  $('#doneItems').innerHTML = (o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${i.modifiers?.length ? `<span class="sub">${i.modifiers.map(m => esc(m.name || m)).join(', ')}</span>` : ''}</span><span class="amt">${fmt(i.lineTotal ?? 0)}</span></li>`).join('')
+  $('#doneItems').innerHTML = (o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${(i.modifiers || []).length ? `<span class="sub">${(i.modifiers || []).map(m => esc(m.name || m)).join(', ')}</span>` : ''}</span><span class="amt">${fmt(i.lineTotal ?? 0)}</span></li>`).join('')
     + (o.surcharges || []).map(s => `<li class="quiet"><span>${esc(s.name)}</span><span class="amt">${fmt(s.amount)}</span></li>`).join('')
     + `<li class="total"><span>Total</span><span class="amt">${fmt(o.total)}</span></li>`;
   $('#donePay').textContent = `Your waiter will collect ${fmt(o.total)} at your table. Order more any time from the same menu.`;
