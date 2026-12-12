@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /$
 Allow: /signup
+Allow: /pricing
 Allow: /login
 Allow: /privacy
 Allow: /terms
@@ -8,3 +9,4 @@ Disallow: /r/
 Disallow: /api/
 Disallow: /superadmin
 Disallow: /qr
+Sitemap: https://chopdesk.propertypadi.com/sitemap.xml
