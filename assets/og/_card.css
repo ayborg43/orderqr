@@ -1,0 +1,14 @@
+@font-face{font-family:"Bricolage";src:url("../../public/fonts/bricolage-grotesque-latin.woff2") format("woff2");font-weight:200 800;font-display:block}
+@font-face{font-family:"Hanken";src:url("../../public/fonts/hanken-grotesk-latin.woff2") format("woff2");font-weight:100 900;font-display:block}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1200px;height:630px;overflow:hidden}
+body{background:#0e3727;color:#faf7e9;font-family:"Hanken",system-ui,sans-serif;
+     display:flex;flex-direction:column;justify-content:space-between;padding:64px 72px;position:relative}
+.mark{position:absolute;right:-70px;top:-40px;opacity:.07}
+.brand{display:flex;align-items:center;gap:18px;font-family:"Bricolage",system-ui,sans-serif;font-weight:700;font-size:40px;letter-spacing:-.02em}
+.brand svg{width:56px;height:56px}
+h1{font-family:"Bricolage",system-ui,sans-serif;font-weight:700;font-size:76px;line-height:1.04;letter-spacing:-.03em;max-width:16ch}
+h1 em{font-style:normal;color:#f4c430}
+.foot{display:flex;align-items:center;gap:20px;font-size:26px;color:#a9b6ad;letter-spacing:.02em}
+.foot b{color:#faf7e9;font-weight:600}
+.rule{width:88px;height:8px;background:#f4c430;border-radius:4px;flex:none}
