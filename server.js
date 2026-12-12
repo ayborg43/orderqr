@@ -700,7 +700,7 @@ function docLocked(res, msg) {
 }
 function docPage(rest, o, kind) {
   const isReceipt = kind === "receipt";
-  const rows = o.items.map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
+  const rows = (o.items || []).map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
   const sur = (o.surcharges || []).map((s) => `<tr><td colspan="2">${htmlEsc(s.name)}</td><td class="n">${docMoney(s.amount)}</td></tr>`).join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${isReceipt ? "RECEIPT" : "INVOICE"} ${htmlEsc(o.id)} — ${htmlEsc(rest.name)}</title>
@@ -1028,7 +1028,7 @@ function tableFor(rest, id, key) {
 // What a guest may see about an order: no staff names, idempotency keys or history.
 const publicOrder = (o) => ({
   id: o.id, tableId: o.tableId, tableLabel: o.tableLabel, status: o.status, createdAt: o.createdAt,
-  items: o.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, note: i.note, modifiers: (i.modifiers || []).map((m) => ({ group: m.group, name: m.name })) })),
+  items: (o.items || []).map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, note: i.note, modifiers: (i.modifiers || []).map((m) => ({ group: m.group, name: m.name })) })),
   subtotal: o.subtotal, surcharges: o.surcharges, total: o.total,
   payment: { state: o.payment?.state, confirmedAt: o.payment?.confirmedAt }, token: o.token,
 });
@@ -1441,7 +1441,7 @@ async function serveStatic(req, res, url) {
     file = "superadmin-reset.html";
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
-    // Only /signup, /login, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
+    // Only /signup, /login, /pricing, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
     if (!path.extname(file)) { if (!["/signup", "/login", "/pricing", "/superadmin", "/privacy", "/terms"].includes(p)) return notFoundPage(res); file += ".html"; }
   }
   const full = path.join(PUBLIC_DIR, path.normalize(file));
@@ -1488,12 +1488,70 @@ function logRequest(req, res, url, id, started) {
 }
 await loadStore();
 let shuttingDown = false;
+/* --- /sitemap.xml: built per request, so it always matches what is deployed -------------- */
+// Absolute URLs come from config only, never req.headers.host — otherwise a request through a
+// preview or IP address would put that host into the sitemap.
+const SITEMAP_BASE = (() => {
+  try { return new URL(process.env.PUBLIC_BASE_URL || "https://chopdesk.propertypadi.com").origin; }
+  catch { return "https://chopdesk.propertypadi.com"; }
+})();
+// The public, indexable pages. Keep in step with public/robots.txt: a path robots.txt disallows
+// must never appear here. `file` makes a page appear only once it is actually deployed.
+const SITEMAP_PAGES = [
+  { path: "/", file: "index.html", priority: "1.0" },
+  { path: "/signup", file: "signup.html", priority: "0.8" },
+  { path: "/pricing", file: "pricing.html", priority: "0.8" },
+  { path: "/login", file: "login.html", priority: "0.5" },
+  { path: "/terms", file: "terms.html", priority: "0.3" },
+  { path: "/privacy", file: "privacy.html", priority: "0.3" },
+];
+// Restaurant pages (/r/<slug>) are deliberately absent: they are served X-Robots-Tag noindex and a
+// table key gates them, so listing them would contradict the header. Flip to true only if that
+// header is removed.
+const SITEMAP_INCLUDE_TENANTS = false;
+
+async function sitemapLastmod(file) {
+  try { return new Date((await stat(path.join(PUBLIC_DIR, file))).mtimeMs).toISOString().slice(0, 10); }
+  catch { return ""; }
+}
+async function sitemapXml() {
+  const urls = [];
+  for (const p of SITEMAP_PAGES) {
+    if (p.path !== "/" && !existsSync(path.join(PUBLIC_DIR, p.file))) continue; // page not deployed here
+    const lastmod = await sitemapLastmod(p.file);
+    urls.push(`  <url><loc>${SITEMAP_BASE}${p.path}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}` +
+      `<priority>${p.priority}</priority></url>`);
+  }
+  if (SITEMAP_INCLUDE_TENANTS) {
+    for (const rest of Object.values(store?.restaurants || {})) {
+      if (!SLUG_RE.test(rest.slug || "")) continue; // a slug that is not URL-safe is not published
+      urls.push(`  <url><loc>${SITEMAP_BASE}/r/${rest.slug}</loc></url>`);
+    }
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}
+async function sendSitemap(res) {
+  let xml;
+  try { xml = await sitemapXml(); }
+  catch (e) { // a crawler never gets a 500: fall back to the one page that always exists
+    console.error("sitemap build failed:", e.message);
+    xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITEMAP_BASE}/</loc></url>\n</urlset>\n`;
+  }
+  const buf = Buffer.from(xml, "utf8");
+  res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8", "Content-Length": String(buf.length),
+    "Cache-Control": "public, max-age=600, s-maxage=3600" }); // 10 min: a new tenant shows up within ten minutes
+  res.end(buf);
+}
+
 export async function appHandler(req, res) {
   const started = Date.now();
   let url;
   try { url = new URL(req.url, `http://${req.headers.host || "localhost"}`); } catch { res.writeHead(400); return res.end("Bad request"); }
   const reqId = crypto.randomBytes(6).toString("hex");
   res.setHeader("X-Request-Id", reqId);
+  // /sitemap.xml is answered before any page/static gate, so no allow-list entry is needed.
+  if (req.method === "GET" && String(req.url || "").split("?")[0] === "/sitemap.xml") return sendSitemap(res);
   logRequest(req, res, url, reqId, started);
   res.acceptsGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""));
   securityHeaders(req, res, url);
