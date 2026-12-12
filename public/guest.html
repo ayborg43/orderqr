@@ -398,7 +398,7 @@ $('#viewBill').onclick = $('#viewBill2').onclick = async () => {
   const paid = (await tableOrders()).filter(o => o.status !== 'Cancelled');
   const total = paid.reduce((s, o) => s + o.total, 0);
   $('#billBody').innerHTML = paid.length
-    ? `<ul class="ledger">${paid.filter(o => o.items && o.items.length).map(o => `<li><span><strong>${esc(o.id)}</strong> <span class="badge ${esc(o.status)}" style="margin-left:6px">${esc(o.status)}</span><span class="sub">${o.items.map(i => `${i.qty} × ${esc(i.name)}`).join(', ')}</span></span><span class="amt">${fmt(o.total)}</span></li>`).join('')}
+    ? `<ul class="ledger">${paid.filter(o => (o.items || []).length).map(o => `<li><span><strong>${esc(o.id)}</strong> <span class="badge ${esc(o.status)}" style="margin-left:6px">${esc(o.status)}</span><span class="sub">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join(', ')}</span></span><span class="amt">${fmt(o.total)}</span></li>`).join('')}
        <li class="total"><span>Bill total</span><span class="amt">${fmt(total)}</span></li></ul>
        <p class="muted" style="margin-top:12px">Your waiter will collect this total in person. Invoice and receipt appear under each order once collection is confirmed.</p>`
     : '<p class="muted" style="margin-top:12px">No orders yet at this table.</p>';
