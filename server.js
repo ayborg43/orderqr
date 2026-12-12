@@ -1442,7 +1442,7 @@ async function serveStatic(req, res, url) {
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
     // Only /signup, /login, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
-    if (!path.extname(file)) { if (!["/signup", "/login", "/superadmin", "/privacy", "/terms"].includes(p)) return notFoundPage(res); file += ".html"; }
+    if (!path.extname(file)) { if (!["/signup", "/login", "/pricing", "/superadmin", "/privacy", "/terms"].includes(p)) return notFoundPage(res); file += ".html"; }
   }
   const full = path.join(PUBLIC_DIR, path.normalize(file));
   if (!full.startsWith(PUBLIC_DIR + path.sep) || !existsSync(full)) return notFoundPage(res);
