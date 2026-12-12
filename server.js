@@ -700,7 +700,7 @@ function docLocked(res, msg) {
 }
 function docPage(rest, o, kind) {
   const isReceipt = kind === "receipt";
-  const rows = o.items.map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
+  const rows = (o.items || []).map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
   const sur = (o.surcharges || []).map((s) => `<tr><td colspan="2">${htmlEsc(s.name)}</td><td class="n">${docMoney(s.amount)}</td></tr>`).join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${isReceipt ? "RECEIPT" : "INVOICE"} ${htmlEsc(o.id)} — ${htmlEsc(rest.name)}</title>
@@ -1028,7 +1028,7 @@ function tableFor(rest, id, key) {
 // What a guest may see about an order: no staff names, idempotency keys or history.
 const publicOrder = (o) => ({
   id: o.id, tableId: o.tableId, tableLabel: o.tableLabel, status: o.status, createdAt: o.createdAt,
-  items: o.items.map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, note: i.note, modifiers: (i.modifiers || []).map((m) => ({ group: m.group, name: m.name })) })),
+  items: (o.items || []).map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, note: i.note, modifiers: (i.modifiers || []).map((m) => ({ group: m.group, name: m.name })) })),
   subtotal: o.subtotal, surcharges: o.surcharges, total: o.total,
   payment: { state: o.payment?.state, confirmedAt: o.payment?.confirmedAt }, token: o.token,
 });
