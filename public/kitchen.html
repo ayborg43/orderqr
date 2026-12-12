@@ -74,7 +74,7 @@ function ticket(o) {
     <div class="ticket__head"><span class="ticket__table">${esc(o.tableLabel)}</span><span class="ticket__id">${esc(o.id)}</span>
       <span class="ticket__age ${age >= 12 ? 'late' : ''}" title="Time since order">${icon('clock')}${ago(age)}</span></div>
     <div class="ticket__status"><span class="badge ${esc(o.status)}">${esc(o.status)}</span><span>${new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${fmt(o.total)}</span></div>
-    <div class="ticket__items">${items.map(i => `<div class="t-item"><span class="t-item__qty">${i.qty}×</span>
+    <div class="ticket__items">${(items || []).map(i => `<div class="t-item"><span class="t-item__qty">${i.qty}×</span>
       <span class="t-item__name">${esc(i.name)}<span class="tag">${esc(i.station)}</span></span>
       ${i.modifiers.length ? `<span class="t-item__mods">${i.modifiers.map(m => esc(m.group) + ': ' + esc(m.name)).join(' · ')}</span>` : ''}
       ${i.note ? `<span class="t-item__note">${icon('note')}<span>${esc(i.note)}</span></span>` : ''}</div>`).join('')}</div>
