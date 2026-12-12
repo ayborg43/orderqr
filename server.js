@@ -1407,11 +1407,11 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   return json(res, 404, { error: "Not found" });
 }
 
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2" };
+const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon" };
 const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".svg", ".txt"]);
 // Cache policy: pages revalidate every time (a cheap 304 via ETag) so deploys show up at once; CSS and JS may be
 // reused for 10 minutes; fonts never change under the same name.
-const CACHE = { ".html": "no-cache", ".css": "public, max-age=600", ".js": "public, max-age=600", ".woff2": "public, max-age=2592000, immutable", ".svg": "public, max-age=86400", ".txt": "public, max-age=3600" };
+const CACHE = { ".html": "no-cache", ".css": "public, max-age=600", ".js": "public, max-age=600", ".woff2": "public, max-age=2592000, immutable", ".svg": "public, max-age=86400", ".txt": "public, max-age=3600", ".png": "public, max-age=86400", ".jpg": "public, max-age=86400", ".jpeg": "public, max-age=86400", ".webp": "public, max-age=86400", ".ico": "public, max-age=86400" };
 const staticCache = new Map(); // path -> { mtimeMs, buf, etag, gz?, br? }
 async function loadStatic(full) {
   const st = await stat(full);
