@@ -12,7 +12,9 @@
 # Optional
 #   TA, TB        table ids to use at A and B            (default 1 and 2)
 #   COOKIE_A      A's manager session cookie ("qr_staff_<slug>=..."); needed by T6-T9
-#   ALLOW_WRITES  1 = let T6-T9 place orders at A and B  (default 0: they print SKIPPED)
+#   ALLOW_WRITES  1 = let T6-T10 write: orders at A and B, plus T10's waiter call
+#                 (default 0: T6-T9 print SKIPPED; T10 runs its read legs only and its assist
+#                 leg prints SKIPPED, so T10 reports INCONCLUSIVE rather than a false PASS)
 #   UNKNOWN_SLUG  a slug that does not exist             (default no-such-tenant-qa)
 #
 # Verdicts
@@ -220,7 +222,13 @@ fi
 c10a=$(get t10a "/api/r/$A/orders?table=$TA&k=$KB&table_key=$KB")
 c10b=$(send t10b POST "{\"tableId\":\"$TA\",\"k\":\"$KB\",\"table_key\":\"$KB\",\"items\":[{\"menuItemId\":\"$ITEM_ID\",\"qty\":1}]}" "/api/r/$A/orders/preview")
 c10c=$(get t10c "/api/r/$A/orders?scope=open&table=$TA&k=$KB&table_key=$KB")
-c10d=$(send t10d POST "{\"tableId\":\"$TA\",\"k\":\"$KB\",\"table_key\":\"$KB\"}" "/api/r/$A/assist")
+# The assist leg CREATES a waiter call (a real write), so it follows ALLOW_WRITES like T6-T9.
+# Without ALLOW_WRITES=1 it is not sent and T10 reports INCONCLUSIVE, never a false PASS.
+if [ "$ALLOW_WRITES" = 1 ]; then
+  c10d=$(send t10d POST "{\"tableId\":\"$TA\",\"k\":\"$KB\",\"table_key\":\"$KB\"}" "/api/r/$A/assist")
+else
+  c10d=SKIPPED
+fi
 c10e=$(curl -s -m 3 -o "$TMP/b.t10e" -w '%{http_code}' "$BASE/api/r/$A/table-events?table=$TA&k=$KB&table_key=$KB" 2>/dev/null || printf 'no-reply')
 t10fail=0; t10inc=0
 for pair in "t10a:$c10a" "t10b:$c10b" "t10c:$c10c" "t10d:$c10d" "t10e:$c10e"; do

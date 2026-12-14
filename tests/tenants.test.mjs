@@ -10,6 +10,9 @@ const A = { name: "Lagos Grill House", username: "ayo", password: "correct-horse
 const B = { name: "Abuja Suya Spot", username: "bola", password: "battery-staple-2", email: "bola@suya.example", tables: 6, sampleMenu: false };
 let ckA, ckB, ckKitchenA, kA = {}, kB = {};
 const gA = (id) => ({ tableId: id, k: kA[id] }), gB = (id) => ({ tableId: id, k: kB[id] });
+// Guest reads carry the table and its key, exactly as the scanned QR does: a menu read is a
+// table-facing request, so the suites must send what the diner's phone sends (spec §2, key is `k`).
+const qA = (id) => `table=${id}&k=${kA[id]}`, qB = (id) => `table=${id}&k=${kB[id]}`;
 const keysOf = async (slug, cookie) => Object.fromEntries((await req("GET", `/api/r/${slug}/tables`, { cookie })).body.tables.map((t) => [t.id, t.key]));
 
 before(async () => {
@@ -26,16 +29,17 @@ test("signup creates a restaurant with its own address, tables, menu and a manag
   assert.match(a.cookie, /qr_staff_lagos-grill-house=/);
   ckA = cookieOf(a.cookie);
   assert.equal((await req("GET", "/api/r/lagos-grill-house/tables", { cookie: ckA })).body.tables.length, 4);
-  assert.ok((await req("GET", "/api/r/lagos-grill-house/menu")).body.items.length > 5, "sample menu");
+  kA = await keysOf("lagos-grill-house", ckA);
+  assert.ok((await req("GET", `/api/r/lagos-grill-house/menu?${qA("1")}`)).body.items.length > 5, "sample menu, read as a diner at table 1");
   assert.equal((await req("GET", "/api/r/lagos-grill-house/", {})).body.name, "Lagos Grill House");
   assert.equal((await req("GET", "/api/r/lagos-grill-house/auth/me", { cookie: ckA })).body.role, "manager");
 
   const b = await signup(B);
   assert.equal(b.status, 201);
   ckB = cookieOf(b.cookie);
-  assert.equal((await req("GET", "/api/r/abuja-suya-spot/menu")).body.items.length, 0, "empty menu when sample is off");
   assert.equal((await req("GET", "/api/r/abuja-suya-spot/tables", { cookie: ckB })).body.tables.length, 6);
-  kA = await keysOf("lagos-grill-house", ckA); kB = await keysOf("abuja-suya-spot", ckB);
+  kB = await keysOf("abuja-suya-spot", ckB);
+  assert.equal((await req("GET", `/api/r/abuja-suya-spot/menu?${qB("1")}`)).body.items.length, 0, "empty menu when sample is off");
   assert.ok(Object.values(kA).every((k) => k && k.length >= 8), "every table gets a secret key");
 });
 
@@ -105,8 +109,8 @@ test("managers edit their own menu, and other restaurants never see it", async (
   const add = await req("POST", "/api/r/abuja-suya-spot/menu", { cookie: ckB, body: { name: "Beef Suya", desc: "Spiced, grilled, with onions.", price: 3500, category: "Mains", station: "Grill", dietary: ["spicy"] } });
   assert.equal(add.status, 201);
   assert.equal(add.body.item.id, "beef-suya");
-  assert.equal((await req("GET", "/api/r/abuja-suya-spot/menu")).body.items.length, 1);
-  assert.ok(!(await req("GET", "/api/r/lagos-grill-house/menu")).body.items.some((i) => i.id === "beef-suya"));
+  assert.equal((await req("GET", `/api/r/abuja-suya-spot/menu?${qB("1")}`)).body.items.length, 1);
+  assert.ok(!(await req("GET", `/api/r/lagos-grill-house/menu?${qA("1")}`)).body.items.some((i) => i.id === "beef-suya"));
   // A guest can order B's dish at B only.
   assert.equal((await req("POST", "/api/r/abuja-suya-spot/orders", { body: { ...gB("5"), items: [{ menuItemId: "beef-suya", qty: 2 }] } })).status, 201);
   assert.equal((await req("POST", "/api/r/lagos-grill-house/orders", { body: { ...gA("1"), items: [{ menuItemId: "beef-suya", qty: 1 }] } })).status, 400);
@@ -190,7 +194,9 @@ test("the platform starts empty and upgrades a single-restaurant store under its
     // The legacy restaurant keeps its name as its slug; it has no staff until signup-era data exists.
     const info = await c2("GET", "/api/r/old-name/");
     assert.equal(info.body.name, "Old Name"); assert.equal(info.body.demo, undefined);
-    assert.equal((await c2("GET", "/api/r/old-name/menu")).body.items[0].id, "tea");
+    // A menu read names its table. This table predates keys, so the table alone is enough:
+    // printed QR codes from before keys must keep working (spec §5 migration story).
+    assert.equal((await c2("GET", "/api/r/old-name/menu?table=1")).body.items[0].id, "tea");
     // Tables from before keys have none, so existing printed QR codes keep working until a manager issues new ones.
     assert.equal((await c2("GET", "/api/r/old-name/table?table=1")).status, 200);
     assert.equal((await c2("GET", "/api/r/old-name/orders?table=1")).body.orders.length, 0, "orders from before table visits are never shown to guests");
