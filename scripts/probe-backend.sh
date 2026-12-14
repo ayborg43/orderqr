@@ -288,12 +288,14 @@ printf '%s\n' "$PLAN" | {
     http=$(printf '%s' "$w" | cut -f1); [ -n "$http" ] || http=000
     ctype=$(printf '%s' "$w" | cut -f2); [ -n "$ctype" ] || ctype=-
     bytes=$(printf '%s' "$w" | cut -f3); [ -n "$bytes" ] || bytes=0
+    ttotal=$(printf '%s' "$w" | cut -f4); [ -n "$ttotal" ] || ttotal=-
     rawsha=$(sha_raw "$d/body.bin")
     cansha=$(sha_canon "$d/body.bin")
 
     {
       printf 'case=%s\nhttp=%s\nctype=%s\nbytes=%s\ncurl_exit=%s\n' "$c_name" "$http" "$ctype" "$bytes" "$rc_code"
       printf 'raw_sha=%s\ncanon_sha=%s\nmagic=%s\n' "$rawsha" "$cansha" "$(magic "$d/body.bin")"
+      printf 'time_total=%s\n' "$ttotal"
       printf 'keys=%s\nat=%s\n' "$(json_keys "$d/body.bin")" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     } > "$d/meta.txt"
     printf '%s  body.bin\n' "$rawsha" > "$d/sha256.txt"
@@ -301,7 +303,8 @@ printf '%s\n' "$PLAN" | {
     case "$c_name" in
       qr-*)
         dec=$(qr_decode "$d/body.bin")
-        if [ "$dec" = NO-DECODER ] || [ "$dec" = NODECODE ]; then dr=undecoded
+        if [ "$dec" = NO-DECODER ]; then dr=no-decoder
+        elif [ "$dec" = NODECODE ]; then dr=not-a-qr
         elif [ "$dec" = "$c_exp" ]; then dr=match
         else dr=MISMATCH; fi
         printf 'decoded=%s\nexpected=%s\ndecode=%s\n' "$(redact "$dec")" "$(redact "$c_exp")" "$dr" >> "$d/meta.txt" ;;
@@ -405,8 +408,8 @@ for f in "$OUT"/*-qr-*/meta.txt; do
   mg=$(sed -n 's/^magic=//p' "$f" | head -1)
   dr=$(sed -n 's/^decode=//p' "$f" | head -1)
   if [ "$h" != 200 ]; then v="FAIL (http $h)"
-  elif [ "$dr" = undecoded ]; then v="INCONCLUSIVE (PNG saved, no decoder)"
-  elif [ "$dr" = NODECODE ]; then v="FAIL (no QR found in image)"
+  elif [ "$dr" = no-decoder ]; then v="INCONCLUSIVE (PNG saved, no decoder)"
+  elif [ "$dr" = not-a-qr ]; then v="FAIL (no QR found in image)"
   elif [ "$dr" != match ]; then v="FAIL (decodes to a different URL)"
   elif [ "$b" = 0 ]; then v="FAIL (empty body)"
   else v="PASS"; fi

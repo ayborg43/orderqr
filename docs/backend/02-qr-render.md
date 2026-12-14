@@ -120,11 +120,13 @@ BASE=https://chopdesk.propertypadi.com; S=<slug>; for k in <key_1> <key_2> <key_
 ```
 Decoding needs `zbarimg` or `python3-pyzbar`; installing a decoder is a change to this box — owner's call, not mine.
 
-## 5. Three fixes to the probe script itself (found reading it; NOT applied)
+## 5. Three fixes to the probe script itself (found reading it; applied 14 Dec 2026)
 
 1. `-w` prints four fields but only the first three are saved, so `time_total` is dropped — cause 5 has no timing evidence. Add `tt=$(printf '%s' "$w" | cut -f4)` and `printf 'time_total=%s\n' "$tt"` into `meta.txt`.
 2. The last line of the QR verdict block (`[ "$h" = 200 ] && [ "$dr" = match ] && v=PASS`) overwrites `FAIL (not a PNG)`, so a non-PNG that happens to decode is reported PASS. Delete that line; make the magic check part of the PASS condition.
 3. `qr_decode` maps both `NO-DECODER` and `NODECODE` to `decode=undecoded`, so "no decoder installed" and "the body was an HTML error page" look identical — the two things §1 must separate. Keep them distinct: `decode=no-decoder` vs `decode=not-a-qr`.
+
+**Status (14 Dec 2026): all three applied in `scripts/probe-backend.sh`.** `time_total` is now saved in `meta.txt`; the QR verdict separates `decode=no-decoder` (INCONCLUSIVE, PNG saved) from `decode=not-a-qr` (FAIL, body is not an image with a QR); the PNG magic check downgrades PASS. Verified with stubbed `curl`/`zbarimg` (sh -n clean): 200 PNG no decoder -> INCONCLUSIVE; 200 HTML + decoder that emits nothing -> FAIL (no QR found in image); 200 HTML that "decodes" to the expected URL -> FAIL (magic ...: not a PNG). NOT yet run against a real host — that still needs the owner approval in §6.
 
 ## 6. Needs the owner
 
