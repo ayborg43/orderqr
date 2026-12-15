@@ -9,7 +9,7 @@ import { startServer, client, cookieOf } from "./helpers.mjs";
 // unchanged afterwards. (The menu read has its own suite: tests/menu-key-isolation.test.mjs.)
 
 const PORT = 3260;
-const SA = "ct-lekki-kitchen", SB = "ct-maitama-grill";
+const SA = "lekki-island-kitchen", SB = "maitama-grill";
 const A = { name: "Lekki Island Kitchen", username: "adaora", password: "cross-tenant-a1", kitchenPassword: "cross-kitchen-a1", email: "a@lekki.example", sampleMenu: true, tables: 3 };
 const B = { name: "Maitama Grill", username: "bello", password: "cross-tenant-b2", kitchenPassword: "cross-kitchen-b2", email: "b@maitama.example", sampleMenu: false, tables: 3 };
 let srv, req, ckA, ckB, kA = {}, kB = {};
@@ -20,8 +20,8 @@ let aItem, bItem, aOrder, bOrder, aAssist, aSettings, aMenuLen, aName;
 before(async () => {
   srv = await startServer(PORT, { env: { SIGNUP_PER_HOUR: "100" } });
   req = client(srv.base);
-  const a = await req("POST", "/api/restaurants", { body: A }); assert.equal(a.status, 201); ckA = cookieOf(a.cookie);
-  const b = await req("POST", "/api/restaurants", { body: B }); assert.equal(b.status, 201); ckB = cookieOf(b.cookie);
+  const a = await req("POST", "/api/restaurants", { body: A }); assert.equal(a.status, 201); assert.equal(a.body.slug, SA); ckA = cookieOf(a.cookie);
+  const b = await req("POST", "/api/restaurants", { body: B }); assert.equal(b.status, 201); assert.equal(b.body.slug, SB); ckB = cookieOf(b.cookie);
   kA = Object.fromEntries((await req("GET", `/api/r/${SA}/tables`, { cookie: ckA })).body.tables.map((t) => [t.id, t.key]));
   kB = Object.fromEntries((await req("GET", `/api/r/${SB}/tables`, { cookie: ckB })).body.tables.map((t) => [t.id, t.key]));
   assert.equal(Object.keys(kA).length, 3); assert.equal(Object.keys(kB).length, 3);
