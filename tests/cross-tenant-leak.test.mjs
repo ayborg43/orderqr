@@ -26,7 +26,7 @@ before(async () => {
   kB = Object.fromEntries((await req("GET", `/api/r/${SB}/tables`, { cookie: ckB })).body.tables.map((t) => [t.id, t.key]));
   assert.equal(Object.keys(kA).length, 3); assert.equal(Object.keys(kB).length, 3);
   // Each tenant gets its own signature dish, so an item or order from one is unmistakable in the other.
-  const amenu = (await req("GET", `/api/r/${SA}/menu`)).body; aItem = amenu.items.find((m) => m.available); aSettings = amenu.settings; aMenuLen = amenu.items.length;
+  const amenu = (await req("GET", `/api/r/${SA}/menu`)).body; aItem = amenu.items.find((m) => m.available && !(m.modifierGroups || []).length) || amenu.items.find((m) => m.available); aSettings = amenu.settings; aMenuLen = amenu.items.length;
   aName = (await req("GET", `/api/r/${SA}/`)).body.name;
   const add = await req("POST", `/api/r/${SB}/menu`, { cookie: ckB, body: { name: "Suya Platter", category: "Mains", price: 4500, station: "Grill" } });
   assert.equal(add.status, 201); bItem = add.body.item;
