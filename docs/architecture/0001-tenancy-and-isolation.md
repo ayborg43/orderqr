@@ -45,3 +45,14 @@ Reversing decision 1 is physical. Every printed card encodes `/r/<slug>`, so a s
 - Whether production runs the Vercel rewrites at all (the Dockerfile does not copy vercel.json, per docs/frontend/04-pricing-route.md), so no live page could be checked; all of chopdesk.propertypadi.com is approval-gated.
 - No cross-tenant call has been executed by anyone; the leak test does not exist yet.
 - The reprint figure is an estimate from one printer's published guide, not a quote, and no sticker or table-tent price could be sourced.
+
+---
+
+## Addendum 2026-12-15 (Talaria, on the owner's standing instruction — shell-enabled box)
+
+Three of the four "could not verify" lines above are now settled from source and the live site; the UNPROVEN banner stays until Ada's leak test (card k4bb63be8b5a6) closes.
+
+- **`restaurant_id` question settled: it does not exist.** `grep -c restaurant_id server.js api/[...path].js` returns 0 and 0. Orders carry the tenant in the `slug` column (`orders(slug TEXT, id TEXT, seq INTEGER, data JSONB, updated_at, PRIMARY KEY(slug, id))`, server.js:230-236), matching the test header's "menu items carry no `restaurant_id`". See ADR 0002 decision 3 for the full schema.
+- **Deployment shape settled: production is the Docker Compose stack, not Vercel rewrites** (ADR 0002 decision 2). Live 2026-12-15: `/pricing` 200 with server.js headers, `/sitemap.xml` per-request with today's lastmod. Decision 1's URL shapes hold; the `vercel.json` rewrites are a shim only.
+- **Handler behaviour read.** `serveStatic` (server.js:1430-1480) maps `/r/<slug>` to `<page>.html` only when the slug resolves; `/api/r/` arms live in `handleRestaurantApi` (server.js:1045+) and every one resolves `restaurant` from the path slug before touching data. `tests/tenants.test.mjs` covers cross-tenant sessions, orders/tickets/assist isolation and other-tenant menu invisibility in CI; `tests/hardening.test.mjs` covers diner-visit isolation and table-key retirement. Whether those cases match all nine calls in the banner one-for-one has NOT been checked here — that is Ada's card, and it remains open.
+- **Still open from the banner:** the leak test as a nine-call suite, the keyed-menu product decision (decision 3 / plan step 13), and the reprint price is still an estimate.
