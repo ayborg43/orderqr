@@ -146,3 +146,21 @@ test("invoice/receipt tokens are tenant-scoped and dish photos are not served ac
   // B's manager cannot attach or drop a photo on A's id through A either.
   assert.equal((await req("DELETE", `/api/r/${SA}/menu/${bItem.id}/photo`, { cookie: ckA })).status, 404);
 });
+
+test("slug variants (casing, encoding, trailing characters) never resolve to a tenant", async () => {
+  // Banner call 9 of ADR 0001: a different spelling of A's slug must not resolve to A's data.
+  const variants = ["Lekki-Island-Kitchen", "LEKKI-ISLAND-KITCHEN", "lekki%2disland-kitchen", "lekki-island-kitchen%2F", "lekki-island-kitchen-", "lekki-island-kitchen-x", "lekki_island_kitchen"];
+  for (const v of variants) {
+    const menu = await req("GET", `/api/r/${v}/menu`);
+    assert.equal(menu.status, 404, `variant ${v} must not resolve to the API`);
+    const root = await req("GET", `/api/r/${v}/`);
+    assert.equal(root.status, 404, `variant ${v} must not resolve`);
+    assert.notEqual(root.body && root.body.name, aName);
+  }
+  for (const v of ["Lekki-Island-Kitchen", "lekki-island-kitchen-x"]) {
+    const page = await fetch(`${srv.base}/r/${v}`);
+    assert.equal(page.status, 404, `page variant ${v} must not serve a tenant page`);
+  }
+  // The exact slug still works, so the variants were refused for their spelling and not because A is gone.
+  assert.equal((await req("GET", `/api/r/${SA}/`)).body.name, aName);
+});
