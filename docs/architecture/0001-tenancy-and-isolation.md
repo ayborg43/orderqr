@@ -2,7 +2,7 @@
 
 Status: proposed · 2026-12-12 · Segun (Solutions Architect) · card k807bd6880ba2
 
-> **UNPROVEN: can one tenant reach another's data?** The answer today is not "no", it is "not tested". Ada's leak test is card k4bb63be8b5a6 and it is not done. Until it passes, treat isolation as unproven in every demo, pilot and pricing conversation. The test must make these calls with tenants A and B:
+> **UNPROVEN banner — answered 15 Dec 2026.** Ada's leak test (card k4bb63be8b5a6) is on main as `tests/cross-tenant-leak.test.mjs`, wired into `npm test`, CI green (PR #14, 10cd726; slug-variant call 9 in PR #15, da98ac5). Addendum 2026-12-15b below maps every call in this list to the test that proves it. Isolation is therefore proven in CI for everything here **except the public menu read** (call 3's `/menu` half), which is the owner's open product decision — the keyed-menu suite `tests/menu-key-isolation.test.mjs` is NOT in `npm test` (`npm run test:menu-key` runs it alone). The original banner text is kept below as the record of what had to be proven:
 > 1. `POST /api/r/B/orders` with A's `k` and B's table id.
 > 2. `POST /api/r/B/orders` with B's table id and no `k` (the legacy keyless path).
 > 3. `GET /api/r/B/orders` and `GET /api/r/B/menu` with A's cookie.
