@@ -50,9 +50,25 @@ Reversing decision 1 is physical. Every printed card encodes `/r/<slug>`, so a s
 
 ## Addendum 2026-12-15 (Talaria, on the owner's standing instruction — shell-enabled box)
 
-Three of the four "could not verify" lines above are now settled from source and the live site; the UNPROVEN banner stays until Ada's leak test (card k4bb63be8b5a6) closes.
+Three of the four "could not verify" lines above are now settled from source and the live site; the UNPROVEN banner is answered by the second addendum below (suite on main, CI green); the public menu read stays the owner's open decision.
 
 - **`restaurant_id` question settled: it does not exist.** `grep -c restaurant_id server.js api/[...path].js` returns 0 and 0. Orders carry the tenant in the `slug` column (`orders(slug TEXT, id TEXT, seq INTEGER, data JSONB, updated_at, PRIMARY KEY(slug, id))`, server.js:230-236), matching the test header's "menu items carry no `restaurant_id`". See ADR 0002 decision 3 for the full schema.
 - **Deployment shape settled: production is the Docker Compose stack, not Vercel rewrites** (ADR 0002 decision 2). Live 2026-12-15: `/pricing` 200 with server.js headers, `/sitemap.xml` per-request with today's lastmod. Decision 1's URL shapes hold; the `vercel.json` rewrites are a shim only.
 - **Handler behaviour read.** `serveStatic` (server.js:1430-1480) maps `/r/<slug>` to `<page>.html` only when the slug resolves; `/api/r/` arms live in `handleRestaurantApi` (server.js:1045+) and every one resolves `restaurant` from the path slug before touching data. `tests/tenants.test.mjs` covers cross-tenant sessions, orders/tickets/assist isolation and other-tenant menu invisibility in CI; `tests/hardening.test.mjs` covers diner-visit isolation and table-key retirement. Whether those cases match all nine calls in the banner one-for-one has NOT been checked here — that is Ada's card, and it remains open.
 - **Still open from the banner:** the leak test as a nine-call suite, the keyed-menu product decision (decision 3 / plan step 13), and the reprint price is still an estimate.
+
+## Addendum 2026-12-15b (Talaria) — the leak suite exists and passes in CI
+
+`tests/cross-tenant-leak.test.mjs` is on main (PR #14, 10cd726) and runs in `npm test` (CI job `test`, both shards green). It seeds two tenants (`lekki-island-kitchen`, `maitama-grill`), each with 3 tables, a dish, an `ORD-1` on table 1 under the SAME idempotency key, and one open assist call, then attacks A from B's side. Against the nine calls in the banner:
+
+1. **B's key on A's table id** — `POST /orders`, `POST /assist`, guest `GET /orders`, `GET /table-events`: 400; `GET /table`: 404. Nothing written.
+2. **No key** — same routes with `k` omitted: 400/404.
+3. **A's cookie on B's routes** — 401 `AUTH_REQUIRED` on every staff read/write route (orders list/scope=open/single/patch/confirm-payment, assist list/done, tables list/add/delete/rotate-key/close, settings, account GET/PATCH, kitchen password, menu POST/PATCH/availability/delete/photo, events). A is asserted byte-identical afterwards (tables, keys, order state, assist, name, settings, menu, logins). **The menu read is the exception**: `GET /menu` is public by slug by design today (decision 3, owner's open choice), and the keyed-menu cases live in `tests/menu-key-isolation.test.mjs`, which is NOT in `npm test` (`npm run test:menu-key` runs it alone).
+4. **Order ids collide, not leak** — both tenants' first order is `ORD-1`; own cookie sees own order; B's manager confirming payment on `ORD-1` leaves A's awaiting collection; the shared idempotency key does not dedupe across tenants; invoice/receipt tokens are tenant-scoped (403 on the other tenant or a swapped token).
+5. **`PATCH /menu/<A dish>/availability` with B's cookie** — 401; dish still available.
+6. **`POST /tables/<id>/rotate-key`, `DELETE /tables/<id>` with B's cookie** — 401; A's keys unchanged.
+7. **Re-labelled cookie** (`_lekki-island-kitchen` → `_maitama-grill`, own A signature): 401.
+8. **`GET /events` with B's cookie on A** — 401 handshake, no stream.
+9. **Slug variants** — `Lekki-Island-Kitchen`, `LEKKI-ISLAND-KITCHEN`, `%2d`, `%2F` trailing, trailing `-`/`-x`, `_` spelling: 404 on API and `/r/<slug>` pages.
+
+What the banner still does not cover: the public menu read (decision 3), and whether the live deployment behaves as the suite does — that is the same `server.js`, so CI is the proof until a live probe is wanted. The reprint price is still an estimate.
