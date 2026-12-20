@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
+import { startServer, client, cookieOf, freePort, DEMO } from "./helpers.mjs";
 
 // Runs only when a throwaway Postgres server is provided, for example:
 //   docker run -d --name chopcue-test-pg -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17-alpine
@@ -62,19 +62,20 @@ test("a second instance waits for the first instead of overwriting its data", { 
   await api("POST", `/api/r/${DEMO}/orders`, { body: { ...s1.k("1"), idempotencyKey: "lock-1", items: [{ menuItemId: "fries", qty: 1 }] } });
   // Start a second process on the same database. It must not serve (or write) while the first is alive.
   const dir = mkdtempSync(path.join(tmpdir(), "lock-"));
-  const p2 = spawn("node", ["server.js"], { env: { ...process.env, PORT: "3224", DATA_DIR: dir, DATABASE_URL: db.url }, stdio: "ignore" });
+  const port2 = await freePort();
+  const p2 = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port2), DATA_DIR: dir, DATABASE_URL: db.url }, stdio: "ignore" });
   try {
     await new Promise((r) => setTimeout(r, 2000));
-    let up = true; try { await fetch("http://localhost:3224/health"); } catch { up = false; }
+    let up = true; try { await fetch(`http://localhost:${port2}/health`); } catch { up = false; }
     assert.equal(up, false, "the second instance is still waiting for the lock");
     // The first instance keeps working meanwhile.
     assert.equal((await api("POST", `/api/r/${DEMO}/orders`, { body: { ...s1.k("2"), idempotencyKey: "lock-2", items: [{ menuItemId: "fries", qty: 1 }] } })).status, 201);
     // When the first one stops, the second takes over with every order intact.
     s1.stop();
     let health = null;
-    for (let i = 0; i < 50 && !health; i++) { try { health = await fetch("http://localhost:3224/health"); } catch { await new Promise((r) => setTimeout(r, 200)); } }
+    for (let i = 0; i < 50 && !health; i++) { try { health = await fetch(`http://localhost:${port2}/health`); } catch { await new Promise((r) => setTimeout(r, 200)); } }
     assert.equal(health?.status, 200, "the second instance took over");
-    const c2 = client("http://localhost:3224");
+    const c2 = client(`http://localhost:${port2}`);
     const login = await c2("POST", `/api/r/${DEMO}/auth/login`, { body: { username: "admin", password: "admin123" } });
     const orders = await c2("GET", `/api/r/${DEMO}/orders?scope=open`, { cookie: cookieOf(login.cookie) });
     assert.equal(orders.body.orders.length, 2, "nothing was lost in the handover");

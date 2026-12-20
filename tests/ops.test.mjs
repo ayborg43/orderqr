@@ -4,9 +4,12 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { freePort } from "./helpers.mjs";
 
 // Operational behaviour: request logging and request ids. Runs its own server so it can read stdout.
-async function boot(port, env) {
+async function boot(_ignored, env) {
+  const port = await freePort();
+  env = Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v).replaceAll("{PORT}", port)]));
   const dir = mkdtempSync(path.join(tmpdir(), "orderqr-ops-"));
   const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
@@ -55,7 +58,7 @@ test("request logging is off by default outside production and can be forced off
     await fetch(`${quiet.base}/api/r/nowhere/menu`); await settle();
     assert.equal(lines(quiet.logs()).filter((l) => l.msg === "request").length, 0);
   } finally { quiet.stop(); }
-  const prodOff = await boot(3254, { NODE_ENV: "production", SESSION_SECRET: "x".repeat(40), PUBLIC_BASE_URL: "http://localhost:3254", LOG_REQUESTS: "0" });
+  const prodOff = await boot(3254, { NODE_ENV: "production", SESSION_SECRET: "x".repeat(40), PUBLIC_BASE_URL: "http://localhost:{PORT}", LOG_REQUESTS: "0" });
   try {
     await fetch(`${prodOff.base}/api/r/nowhere/menu`); await settle();
     assert.equal(lines(prodOff.logs()).filter((l) => l.msg === "request").length, 0);
@@ -63,7 +66,7 @@ test("request logging is off by default outside production and can be forced off
 });
 
 test("production logs requests by default", async () => {
-  const s = await boot(3255, { NODE_ENV: "production", SESSION_SECRET: "x".repeat(40), PUBLIC_BASE_URL: "http://localhost:3255" });
+  const s = await boot(3255, { NODE_ENV: "production", SESSION_SECRET: "x".repeat(40), PUBLIC_BASE_URL: "http://localhost:{PORT}" });
   try {
     await fetch(`${s.base}/api/r/nowhere/menu`); await settle();
     assert.equal(lines(s.logs()).filter((l) => l.msg === "request").length, 1);

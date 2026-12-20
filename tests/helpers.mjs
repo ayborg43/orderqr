@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import net from "node:net";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,7 +10,16 @@ import path from "node:path";
 export const REST = "test-restaurant";
 export const DEMO = REST; // legacy alias used across the suites
 
-export async function startServer(port, { env = {}, store, dir: existingDir } = {}) {
+// Ask the OS for a free port so overlapping `npm test` runs (or a leftover server) can never share one.
+export const freePort = () => new Promise((resolve, reject) => {
+  const srv = net.createServer();
+  srv.on("error", reject);
+  srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+});
+
+// The first argument is kept so old call sites still read the same, but it is ignored: every server gets its own free port (see `port` on the result).
+export async function startServer(_ignored, { env = {}, store, dir: existingDir } = {}) {
+  const port = await freePort();
   const dir = existingDir || mkdtempSync(path.join(tmpdir(), "orderqr-test-"));
   if (store) writeFileSync(path.join(dir, "store.json"), JSON.stringify(store));
   const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ...env }, stdio: "ignore" });
@@ -30,7 +40,7 @@ export async function startServer(port, { env = {}, store, dir: existingDir } = 
   const tables = (await (await fetch(`${base}/api/r/${REST}/tables`, { headers: { Cookie: cookie } })).json().catch(() => ({}))).tables || [];
   const keys = Object.fromEntries(tables.map((t) => [t.id, t.key]));
   return {
-    base, dir, stop: () => proc.kill(), cookie, keys,
+    base, port, dir, stop: () => proc.kill(), cookie, keys,
     k: (id) => ({ tableId: String(id), k: keys[String(id)] }),            // body fields for a guest at that table
     q: (id) => `table=${id}${keys[String(id)] ? `&k=${keys[String(id)]}` : ""}`, // query string for the same
   };

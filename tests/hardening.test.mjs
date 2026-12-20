@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, chmodSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { startServer, client, cookieOf, REST } from "./helpers.mjs";
+import { startServer, client, cookieOf, freePort, REST } from "./helpers.mjs";
 
 const API = `/api/r/${REST}`;
 const SA = { username: "root", password: "platform-secret-1" };
@@ -248,9 +248,10 @@ test("when the store cannot be written the guest gets a 503, and a retry does no
 
 test("SIGTERM flushes and exits cleanly instead of hanging until it is killed", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "term-"));
-  const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: "3238", DATA_DIR: dir }, stdio: ["ignore", "pipe", "inherit"] });
+  const port = await freePort();
+  const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: dir }, stdio: ["ignore", "pipe", "inherit"] });
   let out = ""; proc.stdout.on("data", (d) => { out += d; });
-  for (let i = 0; i < 40; i++) { try { if ((await fetch("http://localhost:3238/health")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 150)); }
+  for (let i = 0; i < 40; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 150)); }
   const t0 = Date.now();
   const code = await new Promise((resolve) => { proc.on("exit", (c) => resolve(c)); proc.kill("SIGTERM"); });
   assert.equal(code, 0); assert.ok(Date.now() - t0 < 4000, "exited promptly");
@@ -307,7 +308,7 @@ test("without TRUST_PROXY the forwarded header is ignored entirely", async () =>
 
 test("idle keep-alive connections outlive Node's 5 second default (proxies reuse them)", async () => {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
-  const get = () => new Promise((resolve, reject) => { const r = http.get({ host: "localhost", port: 3230, path: "/health", agent }, (res) => { res.resume(); res.on("end", () => resolve(r.reusedSocket)); }); r.on("error", reject); });
+  const get = () => new Promise((resolve, reject) => { const r = http.get({ host: "localhost", port: srv.port, path: "/health", agent }, (res) => { res.resume(); res.on("end", () => resolve(r.reusedSocket)); }); r.on("error", reject); });
   try {
     assert.equal(await get(), false);
     await new Promise((r) => setTimeout(r, 6500));
@@ -317,7 +318,7 @@ test("idle keep-alive connections outlive Node's 5 second default (proxies reuse
 
 test("every response carries security headers; HSTS only over https", async () => {
   for (const p of ["/", "/signup", "/app.css", `/r/${REST}/guest`, "/api/r/" + REST + "/menu", "/no-such-page", `/r/ghost/admin`]) {
-    const r = await raw(3230, p);
+    const r = await raw(srv.port, p);
     assert.match(r.headers["content-security-policy"], /frame-ancestors 'none'/, p);
     assert.match(r.headers["content-security-policy"], /default-src 'self'/, p);
     assert.equal(r.headers["x-frame-options"], "DENY", p);
@@ -326,17 +327,17 @@ test("every response carries security headers; HSTS only over https", async () =
     assert.match(r.headers["permissions-policy"], /camera=\(\)/, p);
     assert.equal(r.headers["strict-transport-security"], undefined, p + " over plain http");
   }
-  const https = await raw(3230, "/", { headers: { "X-Forwarded-Proto": "https" } });
+  const https = await raw(srv.port, "/", { headers: { "X-Forwarded-Proto": "https" } });
   assert.match(https.headers["strict-transport-security"], /max-age=\d+/);
-  assert.match((await raw(3230, `/r/${REST}/admin`)).headers["x-robots-tag"], /noindex/);
-  assert.match((await raw(3230, `/api/r/${REST}/menu`)).headers["x-robots-tag"], /noindex/);
-  assert.equal((await raw(3230, "/")).headers["x-robots-tag"], undefined, "the home page can be indexed");
+  assert.match((await raw(srv.port, `/r/${REST}/admin`)).headers["x-robots-tag"], /noindex/);
+  assert.match((await raw(srv.port, `/api/r/${REST}/menu`)).headers["x-robots-tag"], /noindex/);
+  assert.equal((await raw(srv.port, "/")).headers["x-robots-tag"], undefined, "the home page can be indexed");
 });
 
 test("static files are compressed, cached and revalidated", async () => {
-  const plain = await raw(3230, "/app.css", { headers: { "Accept-Encoding": "identity" } });
-  const br = await raw(3230, "/app.css", { headers: { "Accept-Encoding": "br, gzip" } });
-  const gz = await raw(3230, "/app.css", { headers: { "Accept-Encoding": "gzip" } });
+  const plain = await raw(srv.port, "/app.css", { headers: { "Accept-Encoding": "identity" } });
+  const br = await raw(srv.port, "/app.css", { headers: { "Accept-Encoding": "br, gzip" } });
+  const gz = await raw(srv.port, "/app.css", { headers: { "Accept-Encoding": "gzip" } });
   assert.equal(plain.status, 200); assert.equal(plain.headers["content-encoding"], undefined);
   assert.equal(br.headers["content-encoding"], "br"); assert.equal(gz.headers["content-encoding"], "gzip");
   const { gunzipSync, brotliDecompressSync } = await import("node:zlib");
@@ -346,44 +347,44 @@ test("static files are compressed, cached and revalidated", async () => {
   assert.equal(plain.headers["cache-control"], "public, max-age=600");
   assert.equal(plain.headers["vary"], "Accept-Encoding");
   // Revalidation: same ETag means a 304 with no body.
-  const again = await raw(3230, "/app.css", { headers: { "If-None-Match": plain.headers.etag } });
+  const again = await raw(srv.port, "/app.css", { headers: { "If-None-Match": plain.headers.etag } });
   assert.equal(again.status, 304); assert.equal(again.body.length, 0);
-  assert.equal((await raw(3230, "/", {})).headers["cache-control"], "no-cache", "pages always revalidate so deploys show up at once");
-  assert.match((await raw(3230, "/fonts/bricolage-grotesque-latin.woff2")).headers["cache-control"], /immutable/);
-  assert.equal((await raw(3230, "/app.css", { method: "HEAD" })).body.length, 0);
-  assert.equal((await raw(3230, "/app.css", { method: "POST" })).status, 405);
+  assert.equal((await raw(srv.port, "/", {})).headers["cache-control"], "no-cache", "pages always revalidate so deploys show up at once");
+  assert.match((await raw(srv.port, "/fonts/bricolage-grotesque-latin.woff2")).headers["cache-control"], /immutable/);
+  assert.equal((await raw(srv.port, "/app.css", { method: "HEAD" })).body.length, 0);
+  assert.equal((await raw(srv.port, "/app.css", { method: "POST" })).status, 405);
 });
 
 test("favicon, robots and link-preview basics exist", async () => {
-  const ico = await raw(3230, "/favicon.ico");
+  const ico = await raw(srv.port, "/favicon.ico");
   assert.equal(ico.status, 200); assert.match(ico.headers["content-type"], /svg/);
-  const robots = await raw(3230, "/robots.txt");
+  const robots = await raw(srv.port, "/robots.txt");
   assert.equal(robots.status, 200); assert.match(robots.body.toString(), /Disallow: \/r\//);
-  assert.match((await raw(3230, "/")).body.toString(), /property="og:title"/);
+  assert.match((await raw(srv.port, "/")).body.toString(), /property="og:title"/);
 });
 
 test("privacy policy and terms are public, indexable and linked from sign-up and the home page", async () => {
   for (const [route, title] of [["/privacy", /Privacy Policy/], ["/terms", /Terms of Service/]]) {
-    const r = await raw(3230, route);
+    const r = await raw(srv.port, route);
     assert.equal(r.status, 200); assert.match(r.headers["content-type"], /text\/html/);
     assert.match(r.body.toString(), title);
     assert.equal(r.headers["x-robots-tag"], undefined, route + " can be indexed");
   }
-  assert.equal((await raw(3230, "/legal.js")).status, 200);
-  assert.match((await raw(3230, "/robots.txt")).body.toString(), /Allow: \/privacy/);
+  assert.equal((await raw(srv.port, "/legal.js")).status, 200);
+  assert.match((await raw(srv.port, "/robots.txt")).body.toString(), /Allow: \/privacy/);
   for (const page of ["/", "/signup", "/login"]) {
-    const html = (await raw(3230, page)).body.toString();
+    const html = (await raw(srv.port, page)).body.toString();
     assert.match(html, /href="\/terms"/, page + " links to the terms"); assert.match(html, /href="\/privacy"/, page + " links to the privacy policy");
   }
 });
 
 test("large JSON replies are gzipped, small ones are not", async () => {
-  const menu = await raw(3230, `/api/r/${REST}/menu`, { headers: { "Accept-Encoding": "gzip" } });
+  const menu = await raw(srv.port, `/api/r/${REST}/menu`, { headers: { "Accept-Encoding": "gzip" } });
   assert.equal(menu.headers["content-encoding"], "gzip");
   const { gunzipSync } = await import("node:zlib");
   assert.ok(JSON.parse(gunzipSync(menu.body).toString()).items.length > 5);
-  assert.equal((await raw(3230, `/api/r/${REST}/menu`, { headers: { "Accept-Encoding": "identity" } })).headers["content-encoding"], undefined);
-  assert.equal((await raw(3230, "/health", { headers: { "Accept-Encoding": "gzip" } })).headers["content-encoding"], undefined, "tiny replies are sent as is");
+  assert.equal((await raw(srv.port, `/api/r/${REST}/menu`, { headers: { "Accept-Encoding": "identity" } })).headers["content-encoding"], undefined);
+  assert.equal((await raw(srv.port, "/health", { headers: { "Accept-Encoding": "gzip" } })).headers["content-encoding"], undefined, "tiny replies are sent as is");
 });
 
 test("one address cannot hold unlimited live connections open", async () => {
@@ -440,23 +441,23 @@ test("many addresses guessing one account get it locked, without revealing which
 });
 
 test("the platform login locks the same way", async () => {
-  const s = await startServer(3249, { env: { TRUST_PROXY: "1", LOGIN_LOCK_MS: "1500", SUPERADMIN_USER: "root", SUPERADMIN_PASSWORD: "platform-secret-1", SESSION_SECRET: "x-secret" } });
+  const s = await startServer(3249, { env: { TRUST_PROXY: "1", LOGIN_LOCK_MS: "4000", SUPERADMIN_USER: "root", SUPERADMIN_PASSWORD: "platform-secret-1", SESSION_SECRET: "x-secret" } });
   try {
     const attempt = (pass, i) => fetch(`${s.base}/api/superadmin/auth/login`, { method: "POST", headers: { "Content-Type": "application/json", "X-Forwarded-For": `198.51.100.${i}` }, body: JSON.stringify({ username: "root", password: pass }) }).then((r) => r.status);
     for (let i = 1; i <= 10; i++) assert.equal(await attempt("nope" + i, i), 401);
     assert.equal(await attempt("platform-secret-1", 40), 429);
-    await sleep(1700);
+    await sleep(4200);
     assert.equal(await attempt("platform-secret-1", 41), 200);
   } finally { s.stop(); }
 });
 
 test("state-changing requests from another origin are refused, own pages and plain tools are not", async () => {
   const body = JSON.stringify({ items: [{ menuItemId: "fries", qty: 1 }] });
-  const post = (headers) => rawPost(3230, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", ...headers }, body });
+  const post = (headers) => rawPost(srv.port, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", ...headers }, body });
   assert.equal((await post({})).status, 200, "curl-style call with no browser headers");
   assert.equal((await post({ "Sec-Fetch-Site": "same-origin" })).status, 200);
   assert.equal((await post({ "Sec-Fetch-Site": "none" })).status, 200);
-  assert.equal((await post({ Origin: "http://localhost:3230" })).status, 200, "Origin equal to our own host");
+  assert.equal((await post({ Origin: `http://localhost:${srv.port}` })).status, 200, "Origin equal to our own host");
   for (const h of [{ "Sec-Fetch-Site": "same-site" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "https://evil.chopcue.com.ng" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" }]) {
     const r = await post(h);
     assert.equal(r.status, 403, JSON.stringify(h)); assert.equal(JSON.parse(r.body).code, "CROSS_SITE");
@@ -464,13 +465,13 @@ test("state-changing requests from another origin are refused, own pages and pla
   // The dangerous case: a manager's cookie attached to a request that another site triggered.
   const placed = await req("POST", `${API}/orders`, { body: { ...srv.k("9"), items: [{ menuItemId: "fries", qty: 1 }] } });
   const id = placed.body.order.id;
-  const attack = await rawPost(3230, `${API}/orders/${id}/confirm-payment`, { headers: { Cookie: srv.cookie, "Sec-Fetch-Site": "cross-site", Origin: "https://evil.example" } });
+  const attack = await rawPost(srv.port, `${API}/orders/${id}/confirm-payment`, { headers: { Cookie: srv.cookie, "Sec-Fetch-Site": "cross-site", Origin: "https://evil.example" } });
   assert.equal(attack.status, 403);
   assert.equal((await req("GET", `${API}/orders?scope=open`, { cookie: srv.cookie })).body.orders.find((o) => o.id === id).payment.state, "awaiting-collection", "nothing changed");
-  const real = await rawPost(3230, `${API}/orders/${id}/confirm-payment`, { headers: { Cookie: srv.cookie, "Sec-Fetch-Site": "same-origin", Origin: "http://localhost:3230" } });
+  const real = await rawPost(srv.port, `${API}/orders/${id}/confirm-payment`, { headers: { Cookie: srv.cookie, "Sec-Fetch-Site": "same-origin", Origin: `http://localhost:${srv.port}` } });
   assert.equal(real.status, 200, "the same call from our own page works");
   // Reads from other origins stay allowed (links opened from elsewhere).
-  const get = await new Promise((resolve, reject) => http.get({ host: "localhost", port: 3230, path: "/", headers: { "Sec-Fetch-Site": "cross-site" } }, (res) => { res.resume(); resolve(res.statusCode); }).on("error", reject));
+  const get = await new Promise((resolve, reject) => http.get({ host: "localhost", port: srv.port, path: "/", headers: { "Sec-Fetch-Site": "cross-site" } }, (res) => { res.resume(); resolve(res.statusCode); }).on("error", reject));
   assert.equal(get, 200);
 });
 
@@ -478,9 +479,9 @@ test("the configured public address counts as our own origin even if the proxy r
   const s = await startServer(3252, { env: { PUBLIC_BASE_URL: "https://orders.example.com" } });
   try {
     const body = JSON.stringify({ items: [{ menuItemId: "fries", qty: 1 }] });
-    const ok = await rawPost(3252, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", Origin: "https://orders.example.com", Host: "internal-container:3000" }, body });
+    const ok = await rawPost(s.port, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", Origin: "https://orders.example.com", Host: "internal-container:3000" }, body });
     assert.equal(ok.status, 200);
-    const bad = await rawPost(3252, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", Origin: "https://evil.example", Host: "internal-container:3000" }, body });
+    const bad = await rawPost(s.port, `${API}/orders/preview`, { headers: { "Content-Type": "application/json", Origin: "https://evil.example", Host: "internal-container:3000" }, body });
     assert.equal(bad.status, 403);
   } finally { s.stop(); }
 });

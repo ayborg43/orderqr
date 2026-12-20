@@ -74,7 +74,6 @@ import { fileURLToPath } from "node:url";
 import { startServer, cookieOf } from "./helpers.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = Number(process.env.ISO_PORT || 3255);
 const OWNER = { username: "qaowner", password: "iso-owner-pass-1" };
 
 /* ---------- fixture: two tenants, 2 tables each, 3 disjoint items each ---------- */
@@ -227,7 +226,7 @@ async function ensureTenant(spec) {
 
 /* ---------- setup / teardown ---------- */
 before(async () => {
-  srv = await startServer(PORT);
+  srv = await startServer(0);
   BASE = srv.base;
   assert.match(BASE, /^http:\/\/localhost:\d+$/, "this suite is local-only: it must never point at a live host");
   T.A = await ensureTenant(FIX_A);
@@ -242,7 +241,7 @@ after(() => {
       suite: "menu-key isolation T1–T10 + §4 acceptance one-liner",
       spec: "docs/backend/01-menu-key.md §3 (cases) and §4 (M1–M8, acceptance test)",
       specStatus: "patch sketch only — not applied, not verified live; a FAIL row here is the before-column, not a regression",
-      runAt: new Date().toISOString(), node: process.version, port: PORT,
+      runAt: new Date().toISOString(), node: process.version, port: srv.port,
       counts: { pass: count("PASS"), fail: count("FAIL"), inconclusive: count("INCONCLUSIVE"), total: CASES.length },
       cases: CASES,
     };
