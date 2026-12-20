@@ -9,7 +9,7 @@ import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
 
 const SECRET = "recovery-test-secret-recovery-test";
 const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopcue-outbox-"));
-const mails = (dir) => readdirSync(dir).sort().flatMap((f) => { try { return [JSON.parse(readFileSync(path.join(dir, f), "utf8"))]; } catch { return []; } }); // the file exists before its bytes do: skip a partial read and let the caller's poll retry
+const mails = (dir) => readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => { try { return [JSON.parse(readFileSync(path.join(dir, f), "utf8"))]; } catch { return []; } }); // the file exists before its bytes do: skip a partial read and let the caller's poll retry
 const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
 // Changing the email mails a notice to the old address (the demo manager signs up with one); drop it so a test sees only its own mail.
 const settle = async (dir) => { await new Promise((r) => setTimeout(r, 300)); for (const f of readdirSync(dir)) rmSync(path.join(dir, f)); };
