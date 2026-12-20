@@ -16,27 +16,30 @@
       demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
       helpText: 'Hello ChopCue, I have a question about your QR ordering.',
     },
+    // Provisional plans from Shared/chopcue/pricing.md. Same features on every plan; only the table count differs.
+    // Keep prices and tables equal to the billing config on the server, or the page and checkout will disagree.
+    trial: { days: 14, tables: 30 },
     plans: [
       {
-        id: 'free', name: 'Free', price: 0, yearly: null,
-        blurb: 'Try ChopCue with a small dining room.',
-        tables: 5,
-        features: ['Up to 5 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Staff logins'],
-        cta: { label: 'Start free', href: '/signup' },
+        id: 'starter', name: 'Starter', price: 10000, yearly: 100000,
+        blurb: 'For a cafe or a small restaurant.',
+        tables: 10,
+        features: ['Up to 10 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        cta: { label: 'Start free trial', href: '/signup' },
       },
       {
-        id: 'starter', name: 'Starter', price: null, yearly: null, featured: true,
+        id: 'standard', name: 'Standard', price: 15000, yearly: 150000, featured: true,
         blurb: 'For one busy restaurant.',
-        tables: 20,
-        features: ['Everything in Free', 'Up to 20 tables', 'Help from our team to set up your menu'],
-        cta: { label: 'Book a demo', demo: true },
+        tables: 30,
+        features: ['Up to 30 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        cta: { label: 'Start free trial', href: '/signup' },
       },
       {
-        id: 'pro', name: 'Pro', price: null, yearly: null,
+        id: 'large', name: 'Large', price: 30000, yearly: 300000,
         blurb: 'For big rooms and lounges.',
-        tables: 100,
-        features: ['Everything in Starter', 'Up to 100 tables', 'Priority help on WhatsApp'],
-        cta: { label: 'Book a demo', demo: true },
+        tables: 80,
+        features: ['Up to 80 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        cta: { label: 'Start free trial', href: '/signup' },
       },
     ],
   };
@@ -64,7 +67,7 @@
     const v = yearly && p.yearly != null ? p.yearly : p.price;
     if (v === 0) return '<p class="n-plan__price">' + money(0) + '<small>per month · no card needed</small></p>';
     if (v == null) return '<p class="n-plan__price n-plan__price--tbc">' + SITE.currency + '<span class="tbc">price to be confirmed</span><small>Ask us on WhatsApp for the current price</small></p>';
-    return '<p class="n-plan__price">' + money(v) + '<small>per ' + (yearly && p.yearly != null ? 'year' : 'month') + '</small></p>';
+    return '<p class="n-plan__price">' + money(v) + '<small>per ' + (yearly && p.yearly != null ? 'year · 2 months free' : 'month') + '</small></p>';
   }
 
   function render(el, yearly) {
