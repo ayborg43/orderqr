@@ -115,8 +115,8 @@ const tableId = qs.get('table'), tableKey = qs.get('k') || '';
 const TQ = '?table=' + encodeURIComponent(tableId || '') + (tableKey ? '&k=' + encodeURIComponent(tableKey) : '');
 const cartKey = 'cart-' + UI.rid + '-' + tableId;
 let menu = [], cart = [], filter = '', idemKey = null, tableLabel = '', seenStatus = {};
-let lastMenu = '';
 try { cart = JSON.parse(localStorage.getItem(cartKey) || '[]'); } catch { cart = []; }
+let lastMenu = '';
 
 $('#bellIc').innerHTML = icon('bell'); $('#searchIc').innerHTML = icon('search'); $('#bagIc').innerHTML = icon('bag');
 $('#doneTick').innerHTML = icon('check'); $('#statusIc').innerHTML = icon('clock');
