@@ -55,3 +55,22 @@ test("removing the photo, or the dish, takes the photo away", async () => {
   assert.equal((await req("DELETE", `${API}/menu/flat-white`, { cookie })).status, 200);
   assert.equal((await fetch(`${srv.base}${API}/photos/flat-white`)).status, 404);
 });
+
+test("a thumbnail can be added for the menu list and falls back to the full photo", async () => {
+  const thumb = Buffer.concat([JPEG, Buffer.from("thumb")]);
+  const putThumb = (id, body, c = cookie) => fetch(`${srv.base}${API}/menu/${id}/photo?size=thumb`, { method: "PUT", headers: { "Content-Type": "image/jpeg", ...(c ? { Cookie: c } : {}) }, body });
+  const { item } = await (await put("fries", JPEG)).json();
+  assert.equal((await putThumb("fries", thumb, "")).status, 401);
+  assert.equal((await putThumb("fries", Buffer.concat([JPEG, Buffer.alloc(200_000)]))).status, 413);
+  // Before a thumbnail exists the list URL still shows the full photo.
+  const fallback = await fetch(`${srv.base}${API}/photos/fries?size=thumb&v=${item.photo}`);
+  assert.deepEqual(Buffer.from(await fallback.arrayBuffer()), JPEG);
+  assert.equal((await putThumb("fries", thumb)).status, 200);
+  const small = await fetch(`${srv.base}${API}/photos/fries?size=thumb&v=${item.photo}`);
+  assert.deepEqual(Buffer.from(await small.arrayBuffer()), thumb);
+  assert.deepEqual(Buffer.from(await (await fetch(`${srv.base}${API}/photos/fries?v=${item.photo}`)).arrayBuffer()), JPEG); // the dish sheet still gets the full one
+  // A dish without a photo cannot take a thumbnail, and removing the photo removes the thumbnail.
+  assert.equal((await putThumb("burrata", thumb)).status, 409);
+  assert.equal((await req("DELETE", `${API}/menu/fries/photo`, { cookie })).status, 200);
+  assert.equal((await fetch(`${srv.base}${API}/photos/fries?size=thumb`)).status, 404);
+});

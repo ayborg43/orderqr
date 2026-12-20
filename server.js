@@ -184,6 +184,8 @@ const persist = (rest, order) => { if (rest) markRest(rest); if (order) markOrde
    shrinks a photo to at most 960px before uploading, so each is roughly 50–200 KB. A dish's `photo` field holds
    a short version token; the photo URL carries it, so browsers can cache a photo for good. */
 const PHOTO_MAX = 700_000;
+const THUMB_MAX = 120_000; // the admin page also uploads a ~320px copy for the menu list; the full photo is for the dish sheet
+const thumbId = (id) => id + ".t";
 const PHOTO_DIR = path.join(DATA_DIR, "photos");
 function photoType(b) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
@@ -201,7 +203,8 @@ async function getPhoto(slug, id) {
   try { const buf = await readFile(photoFile(slug, id)); return { mime: photoType(buf) || "application/octet-stream", buf }; } catch { return null; }
 }
 // id omitted: every photo of the restaurant. Best effort: a leftover photo is never shown, as no dish points at it.
-async function dropPhotos(slug, id) {
+async function dropPhotos(slug, id, keepThumb = false) {
+  if (id && !keepThumb) await dropPhotos(slug, thumbId(id), true);
   try {
     if (pool) await (id ? pool.query("DELETE FROM photos WHERE slug = $1 AND id = $2", [slug, id]) : pool.query("DELETE FROM photos WHERE slug = $1", [slug]));
     else await rm(id ? photoFile(slug, id) : path.join(PHOTO_DIR, slug), { recursive: true, force: true });
@@ -1260,7 +1263,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   const photoGet = p.match(/^\/photos\/([\w-]+)$/);
   if (photoGet && (req.method === "GET" || req.method === "HEAD")) {
     const item = rest.menu.find((m) => m.id === photoGet[1]);
-    const ph = item?.photo ? await getPhoto(slug, item.id) : null;
+    // ?size=thumb is the small list picture; a dish with no thumbnail yet falls back to the full photo.
+    let ph = null;
+    if (item?.photo && url.searchParams.get("size") === "thumb") ph = await getPhoto(slug, thumbId(item.id));
+    ph ||= item?.photo ? await getPhoto(slug, item.id) : null;
     if (!ph) { res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" }); return res.end("No photo"); }
     const current = url.searchParams.get("v") === item.photo;
     res.writeHead(200, { "Content-Type": ph.mime, "Content-Length": ph.buf.length, "Cache-Control": current ? "public, max-age=31536000, immutable" : "no-cache" });
@@ -1424,10 +1430,19 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       return json(res, 200, { item });
     }
     let buf;
+    if (url.searchParams.get("size") === "thumb") {
+      if (!item.photo) return json(res, 409, { error: "Upload the photo first." });
+      try { buf = await bodyRaw(req, THUMB_MAX); } catch (e) { if (e.status === 413) return json(res, 413, { error: "That thumbnail is too large. Keep it under 120 KB." }); throw e; }
+      const tm = photoType(buf);
+      if (!tm) return json(res, 400, { error: "Upload a JPEG, PNG or WebP photo." });
+      await putPhoto(slug, thumbId(item.id), tm, buf);
+      return json(res, 200, { item });
+    }
     try { buf = await bodyRaw(req, PHOTO_MAX); } catch (e) { if (e.status === 413) return json(res, 413, { error: "That photo is too large. Use one under 700 KB." }); throw e; }
     const mime = photoType(buf);
     if (!mime) return json(res, 400, { error: "Upload a JPEG, PNG or WebP photo." });
     await putPhoto(slug, item.id, mime, buf);
+    await dropPhotos(slug, thumbId(item.id), true); // an old thumbnail would show the previous picture
     item.photo = crypto.randomBytes(6).toString("base64url");
     await persist(rest); broadcast(slug, "menu", item);
     return json(res, 200, { item });
