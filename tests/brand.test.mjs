@@ -6,7 +6,7 @@ import path from "node:path";
 import { startServer, client, DEMO } from "./helpers.mjs";
 
 const SECRET = "brand-test-secret-brand-test-secret";
-const mails = (dir) => readdirSync(dir).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+const mails = (dir) => readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
 const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
 
 test("ChopCue branding: mail sender, mail text, naira invoice and receipt", async () => {
