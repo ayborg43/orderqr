@@ -837,6 +837,7 @@ const restSummary = (rest) => {
     collected: money(paid.reduce((s, o) => s + o.total, 0) + archivedOf(rest.slug).collected), openAssists: rest.assistRequests.filter((r) => !r.done).length,
     billing: billingBrief(rest),
     lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : archivedOf(rest.slug).lastAt,
+    recoveryRequests: (rest.recoveryRequests || []).length,
   };
 };
 async function handleSuperadmin(req, res, url) {
@@ -920,7 +921,11 @@ async function handleSuperadmin(req, res, url) {
   if (!rest) return json(res, 404, { error: "Restaurant not found", code: "NO_RESTAURANT" });
   const sub = rm[2] || "/";
   if (req.method === "GET" && sub === "/") {
-    return json(res, 200, { ...restSummary(rest), settings: rest.settings, orders: rest.orders.slice().reverse().slice(0, 50), tablesList: rest.tables });
+    return json(res, 200, {
+      ...restSummary(rest), settings: rest.settings, orders: rest.orders.slice().reverse().slice(0, 50), tablesList: rest.tables,
+      // For a locked-out manager: who can sign in, and who asked for a reset (reset with POST .../staff/<username>/reset-password).
+      staff: rest.staff.map((a) => ({ username: a.username, role: a.role, hasEmail: !!a.email })), recoveryRequests: rest.recoveryRequests || [],
+    });
   }
   if (req.method === "DELETE" && sub === "/") {
     const b = await bodyJson(req);
@@ -967,6 +972,8 @@ async function handleSuperadmin(req, res, url) {
 async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p.startsWith("/api/superadmin/")) return handleSuperadmin(req, res, url);
+  // Public platform facts the sign-up and login pages need (is email reset on, who to contact).
+  if (req.method === "GET" && p === "/api/platform") return json(res, 200, { passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT });
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
   if (req.method === "GET" && p === "/api/billing/plans") return json(res, 200, { currency: BILL.CURRENCY, paymentsOpen: BCFG.paymentsOpen, trialDays: BCFG.trialDays, trialPlan: BCFG.trialPlan, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG) });
   if (req.method === "POST" && p === "/api/paystack/webhook") return paystackWebhook(req, res);
@@ -993,6 +1000,11 @@ const MAIL_ON = !!process.env.SMTP_URL || !!MAIL_OUTBOX;
 const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const resetBase = (req) => PUBLIC_BASE || (IS_PROD ? "" : `http://${req.headers.host || "localhost"}`);
 const MAIL_FROM = process.env.MAIL_FROM || `ChopCue <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
+/* Who a locked-out manager can contact while email reset is off. Both are optional and public (shown on the login page). */
+const SUPPORT = {
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(process.env.SUPPORT_EMAIL || "").trim()) ? String(process.env.SUPPORT_EMAIL).trim() : "",
+  whatsapp: String(process.env.SUPPORT_WHATSAPP || "").replace(/\D/g, "").slice(0, 15),
+};
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => { const e = String(v ?? "").trim().toLowerCase(); return e.length <= 120 && EMAIL_RE.test(e) ? e : null; };
 const oneLine = (v) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
@@ -1152,7 +1164,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), ordering: BILL.stateOf(BCFG, rest).ordering });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, ordering: BILL.stateOf(BCFG, rest).ordering });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -1186,7 +1198,15 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       if (acct) mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
         `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
     }
-    return json(res, 200, { ok: true, enabled: MAIL_ON && !!resetBase(req) });
+    const enabled = MAIL_ON && !!resetBase(req);
+    if (!enabled && id && !rateHit(`fgtreq:${slug}`, 3, 3600e3)) {
+      // No email on this platform: leave a note the platform operator sees, so they can reset the password by hand.
+      const list = rest.recoveryRequests ||= [];
+      list.push({ at: new Date().toISOString(), who: id.slice(0, 60) });
+      if (list.length > 10) list.splice(0, list.length - 10);
+      await persist(rest);
+    }
+    return json(res, 200, { ok: true, enabled, support: SUPPORT, noted: !enabled });
   }
   if (req.method === "POST" && p === "/auth/reset") {
     if (rateHit(`rst:ip:${ip}`, 20, 3600e3)) return tooMany(res, "Too many attempts. Try again later.", 3600);
