@@ -648,7 +648,12 @@ function cleanDish(b, partial) {
   const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
   if (!partial || has("name")) { const v = String(b.name ?? "").trim(); if (!v || v.length > 80) return { error: "Dish name is required (up to 80 characters)." }; out.name = v; }
   if (!partial || has("desc")) out.desc = String(b.desc ?? "").trim().slice(0, 200);
-  if (!partial || has("price")) { const v = Number(b.price); if (!Number.isFinite(v) || v < 0 || v > 1e7) return { error: "Enter a price between 0 and 10,000,000." }; out.price = money(v); }
+  if (!partial || has("price")) {
+    const v = parseAmount(b.price);
+    if (v === null) return { error: `Price must be a number. ${NUM_HINT}`, field: "price" };
+    if (v < 0 || v > 1e7) return { error: "Enter a price between 0 and 10,000,000.", field: "price" };
+    out.price = money(v);
+  }
   if (!partial || has("category")) { const v = String(b.category ?? "").trim(); if (!v || v.length > 30) return { error: "Category is required (up to 30 characters)." }; out.category = v; }
   if (!partial || has("station")) { if (!STATIONS.includes(b.station)) return { error: `Station must be one of: ${STATIONS.join(", ")}.` }; out.station = b.station; }
   if (!partial || has("dietary")) out.dietary = (Array.isArray(b.dietary) ? b.dietary : []).filter((d) => DIETARY.includes(d)).filter((d, i, a) => a.indexOf(d) === i);
@@ -656,6 +661,16 @@ function cleanDish(b, partial) {
   return { value: out };
 }
 const pct = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+/* Strict number from a form box. Accepts a finite number, or text like 2500, 2,500.50 or 4,500 (commas only as thousands
+   separators). Anything else ("N2500", "₦2000", "abc", "7,5", "10%", empty) is refused instead of quietly becoming 0. */
+const NUM_TEXT = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+function parseAmount(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return NUM_TEXT.test(t) ? Number(t.replace(/,/g, "")) : null;
+}
+const NUM_HINT = "Enter numbers only, for example 2500 or 4,500.";
 
 async function createRestaurant(req, res) {
   const ip = clientIp(req);
@@ -706,21 +721,22 @@ const CURRENCY = "NGN"; // every amount in the product is Nigerian naira
 const docMoney = (n) => Number(n).toLocaleString("en-NG", { style: "currency", currency: CURRENCY, minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function docLocked(res, msg) {
   res.writeHead(403, { "Content-Type": "text/html" });
-  res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available yet</title><style>body{margin:0;background:#faf7e9;color:#1a221d;font:16px/1.5 system-ui,sans-serif}main{max-width:32rem;margin:14vh auto;padding:0 1.25rem}h1{letter-spacing:-.02em}</style><main><h1>Not available yet</h1><p>${htmlEsc(msg)}</p></main>`);
+  res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt or invoice not available</title><style>body{margin:0;background:#faf7e9;color:#1a221d;font:16px/1.5 system-ui,sans-serif}main{max-width:32rem;margin:14vh auto;padding:0 1.25rem}h1{letter-spacing:-.02em}</style><main><h1>Not available</h1><p>${htmlEsc(msg)}</p></main>`);
 }
 function docPage(rest, o, kind) {
-  const isReceipt = kind === "receipt";
+  const isReceipt = kind === "receipt", void_ = o.payment?.state === "void";
+  const contact = [rest.settings?.address, rest.settings?.phone].filter(Boolean).map(htmlEsc).join(" · ");
   const rows = (o.items || []).map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
   const sur = (o.surcharges || []).map((s) => `<tr><td colspan="2">${htmlEsc(s.name)}</td><td class="n">${docMoney(s.amount)}</td></tr>`).join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${isReceipt ? "RECEIPT" : "INVOICE"} ${htmlEsc(o.id)} — ${htmlEsc(rest.name)}</title>
-<style>body{margin:0;background:#fff;color:#1a221d;font:15px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:2rem auto;padding:0 1.25rem}h1{letter-spacing:.08em;margin:.2rem 0}.paid{display:inline-block;border:2px solid #0e3727;color:#0e3727;font-weight:800;letter-spacing:.1em;padding:.15rem .6rem;border-radius:.4rem;transform:rotate(-3deg)}table{width:100%;border-collapse:collapse;margin:1rem 0}td,th{padding:.4rem .2rem;border-bottom:1px solid #e5e0cf;text-align:left;vertical-align:top}.n{text-align:right;white-space:nowrap}.tot td{font-weight:800;font-size:1.05rem;border-top:2px solid #1a221d}button{padding:.6rem 1.2rem;border-radius:999px;border:0;background:#0e3727;color:#fff;font-weight:700;cursor:pointer}@media print{button{display:none}}</style>
-<main><p>${htmlEsc(rest.name)}</p><h1>${isReceipt ? "RECEIPT" : "INVOICE"}</h1>
-<p>Order <b>${htmlEsc(o.id)}</b> · ${htmlEsc(o.tableLabel)}<br>Ordered ${docTime(o.createdAt)}<br><span class="paid">PAID</span></p>
+<title>${void_ ? "VOID " : ""}${isReceipt ? "RECEIPT" : "INVOICE"} ${htmlEsc(o.id)} — ${htmlEsc(rest.name)}</title>
+<style>body{margin:0;background:#fff;color:#1a221d;font:15px/1.5 system-ui,sans-serif}main{max-width:36rem;margin:2rem auto;padding:0 1.25rem}h1{letter-spacing:.08em;margin:.2rem 0}.void{border-color:#a32020;color:#a32020}.paid{display:inline-block;border:2px solid #0e3727;color:#0e3727;font-weight:800;letter-spacing:.1em;padding:.15rem .6rem;border-radius:.4rem;transform:rotate(-3deg)}table{width:100%;border-collapse:collapse;margin:1rem 0}td,th{padding:.4rem .2rem;border-bottom:1px solid #e5e0cf;text-align:left;vertical-align:top}.n{text-align:right;white-space:nowrap}.tot td{font-weight:800;font-size:1.05rem;border-top:2px solid #1a221d}button{padding:.6rem 1.2rem;border-radius:999px;border:0;background:#0e3727;color:#fff;font-weight:700;cursor:pointer}@media print{button{display:none}}</style>
+<main><p>${htmlEsc(rest.name)}${contact ? `<br><small>${contact}</small>` : ""}</p><h1>${isReceipt ? "RECEIPT" : "INVOICE"}</h1>
+<p>Order <b>${htmlEsc(o.id)}</b> · ${htmlEsc(o.tableLabel)}<br>Ordered ${docTime(o.createdAt)}<br>${void_ ? `<span class="paid void">VOID</span>` : `<span class="paid">PAID</span>`}</p>
 <table><tr><th>Item</th><th class="n">Each</th><th class="n">Total</th></tr>${rows}
 <tr><td colspan="2">Subtotal</td><td class="n">${docMoney(o.subtotal)}</td></tr>${sur}
-<tr class="tot"><td colspan="2">Total ${isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr></table>
-${isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.payment.confirmedAt ? "on " + docTime(o.payment.confirmedAt) : ""}. Thank you.</p>` : `<p>Payment for this order has been collected in person and confirmed. This invoice records the amount paid.</p>`}
+<tr class="tot"><td colspan="2">Total ${void_ ? "(void)" : isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr></table>
+${void_ ? `<p><b>This order was cancelled${o.payment.voidedAt ? " on " + docTime(o.payment.voidedAt) : ""} after payment, and the payment is void. Nothing is owed on this document.</b></p>` : isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.payment.confirmedAt ? "on " + docTime(o.payment.confirmedAt) : ""}. Thank you.</p>` : `<p>Payment for this order has been collected in person and confirmed. This invoice records the amount paid.</p>`}
 <button onclick="window.print()">Print / save as PDF</button></main>`;
 }
 
@@ -936,7 +952,7 @@ async function handleSuperadmin(req, res, url) {
   if (req.method === "POST" && confirm) {
     const o = rest.orders.find((x) => x.id === confirm[1]);
     if (!o) return orderGone(res, rest, confirm[1]);
-    if (o.status === "Cancelled") return json(res, 400, { error: "A cancelled order cannot be marked paid" });
+    if (o.status === "Cancelled") return json(res, 400, { error: "This order was cancelled, so there is nothing to collect.", code: "ORDER_CANCELLED" });
     if (o.payment.state !== "paid") {
       o.payment = { state: "paid", method: "manual", confirmedAt: new Date().toISOString(), confirmedBy: `superadmin:${sa.username}` };
       await persist(rest, o); broadcast(rest.slug, "order", o);
@@ -1147,7 +1163,7 @@ const publicOrder = (o) => ({
   id: o.id, tableId: o.tableId, tableLabel: o.tableLabel, status: o.status, createdAt: o.createdAt,
   items: (o.items || []).map((i) => ({ name: i.name, qty: i.qty, unitPrice: i.unitPrice, lineTotal: i.lineTotal, note: i.note, modifiers: (i.modifiers || []).map((m) => ({ group: m.group, name: m.name })) })),
   subtotal: o.subtotal, surcharges: o.surcharges, total: o.total,
-  payment: { state: o.payment?.state, confirmedAt: o.payment?.confirmedAt }, token: o.token,
+  payment: { state: o.payment?.state, confirmedAt: o.payment?.confirmedAt }, cancelled: o.status === "Cancelled", token: o.token,
 });
 function guestOrders(rest, tableId) {
   const s = currentSession(rest, tableId);
@@ -1347,11 +1363,18 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     return o ? json(res, 200, { order: o }) : json(res, 404, { error: "Order not found" });
   }
   if (req.method === "PATCH" && orderMatch) {
-    if (!staffOnly()) return;
+    const staff = staffOnly(); if (!staff) return;
     const o = rest.orders.find((x) => x.id === orderMatch[1]);
     if (!o) return orderGone(res, rest, orderMatch[1]);
     const b = await bodyJson(req);
     if (!STATUSES.includes(b.status)) return json(res, 400, { error: "Invalid status" });
+    if (o.payment?.state === "void") return json(res, 409, { error: "This order was voided and cannot be reopened.", code: "ORDER_VOID" });
+    if (b.status === "Cancelled" && o.payment?.state === "paid") {
+      // Money was already collected. Cancelling it silently would leave the receipt saying PAID, so a manager must void it on purpose.
+      if (staff.role !== "manager") return json(res, 403, { error: "This order is already paid. Ask a manager to void it (refund the guest first).", code: "PAID_ORDER" });
+      if (b.voidPaid !== true) return json(res, 409, { error: "This order is already paid. Cancel it only if you have refunded the guest: confirm to void it.", code: "PAID_ORDER", needs: "voidPaid" });
+      o.payment = { ...o.payment, state: "void", voidedAt: new Date().toISOString(), voidedBy: staff.username };
+    }
     o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString() }); touchSession(rest, o);
     await persist(rest, o); broadcast(slug, "order", o);
     return json(res, 200, { order: o });
@@ -1363,7 +1386,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const staff = staffOnly(); if (!staff) return;
     const o = rest.orders.find((x) => x.id === confirmMatch[1]);
     if (!o) return orderGone(res, rest, confirmMatch[1]);
-    if (o.status === "Cancelled") return json(res, 400, { error: "A cancelled order cannot be marked paid" });
+    if (o.status === "Cancelled") return json(res, 400, { error: "This order was cancelled, so there is nothing to collect.", code: "ORDER_CANCELLED" });
     if (o.payment.state !== "paid") {
       o.payment = { state: "paid", method: "manual", confirmedAt: new Date().toISOString(), confirmedBy: staff.username }; touchSession(rest, o);
       await persist(rest, o); broadcast(slug, "order", o);
@@ -1375,7 +1398,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "GET" && docMatch) {
     const o = rest.orders.find((x) => x.id === docMatch[1]) || await archivedOrder(rest, docMatch[1]);
     if (!o || !o.token || !safeEq(String(url.searchParams.get("t") || ""), o.token)) return docLocked(res, "This link isn’t valid. Open it from your order on the menu page.");
-    if (o.payment.state !== "paid") return docLocked(res, "Available once your waiter has collected payment and staff confirm it here.");
+    if (o.payment.state !== "paid" && o.payment.state !== "void") return docLocked(res, "Available once your waiter has collected payment and staff confirm it here.");
     res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "private, no-store" });
     return res.end(docPage(rest, o, docMatch[2]));
   }
@@ -1501,11 +1524,22 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       if (n.length < 2 || n.length > 60) return json(res, 400, { error: "Restaurant name must be 2–60 characters." });
       rest.name = n;
     }
-    if (b.cardSurchargePct !== undefined && !pct(b.cardSurchargePct)) return json(res, 400, { error: "Service charge must be between 0 and 100." });
-    if (b.holidaySurchargePct !== undefined && !pct(b.holidaySurchargePct)) return json(res, 400, { error: "Holiday surcharge must be between 0 and 100." });
+    const svc = b.cardSurchargePct === undefined ? undefined : parseAmount(b.cardSurchargePct);
+    const hol = b.holidaySurchargePct === undefined ? undefined : parseAmount(b.holidaySurchargePct);
+    if (b.cardSurchargePct !== undefined && svc === null) return json(res, 400, { error: `Service charge must be a number. ${NUM_HINT}`, field: "cardSurchargePct" });
+    if (b.holidaySurchargePct !== undefined && hol === null) return json(res, 400, { error: `Holiday surcharge must be a number. ${NUM_HINT}`, field: "holidaySurchargePct" });
+    if (svc !== undefined && !pct(svc)) return json(res, 400, { error: "Service charge must be between 0 and 100.", field: "cardSurchargePct" });
+    if (hol !== undefined && !pct(hol)) return json(res, 400, { error: "Holiday surcharge must be between 0 and 100.", field: "holidaySurchargePct" });
+    for (const [key, max, label] of [["address", 160, "Address"], ["phone", 30, "Phone"]]) {
+      if (b[key] === undefined) continue;
+      const v = String(b[key]).replace(/\s+/g, " ").trim();
+      if (v.length > max) return json(res, 400, { error: `${label} can be up to ${max} characters.`, field: key });
+      if (key === "phone" && v && !/^[+\d][\d\s().-]{3,}$/.test(v)) return json(res, 400, { error: "Phone can only have digits, spaces, + ( ) - and .", field: key });
+      st[key] = v;
+    }
     if (typeof b.holidayMode === "boolean") st.holidayMode = b.holidayMode;
-    if (b.cardSurchargePct !== undefined) st.cardSurchargePct = b.cardSurchargePct;
-    if (b.holidaySurchargePct !== undefined) st.holidaySurchargePct = b.holidaySurchargePct;
+    if (svc !== undefined) st.cardSurchargePct = svc;
+    if (hol !== undefined) st.holidaySurchargePct = hol;
     await persist(rest); broadcast(slug, "settings", st); return json(res, 200, { settings: st, restaurant: rest.name });
   }
 
