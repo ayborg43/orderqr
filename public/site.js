@@ -58,7 +58,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // [data-wa="demo|help"] links open WhatsApp; hidden when no number is set.
-  // [data-demo] links are "Book a demo": WhatsApp if available, else the sign-up page.
+  // [data-demo] links are "Book a demo": WhatsApp if available, else the read-only demo page.
   function hydrateLinks() {
     document.querySelectorAll('[data-wa]').forEach((a) => {
       const url = wa(a.dataset.wa === 'demo' ? SITE.whatsapp.demoText : SITE.whatsapp.helpText);
@@ -66,7 +66,7 @@
     });
     document.querySelectorAll('[data-demo]').forEach((a) => {
       const url = wa(SITE.whatsapp.demoText);
-      if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.href = '/signup';
+      if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.href = '/demo.html';
     });
   }
 
