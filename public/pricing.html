@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ChopCue">
 <meta property="og:title" content="Pricing · ChopCue">
-<meta property="og:description" content="ChopCue is free for restaurants: no monthly fee, no setup fee, no per-order fee, and no payment integration.">
+<meta property="og:description" content="Simple Naira pricing for ChopCue QR table ordering. Start free with up to 5 tables, then pick a plan when your restaurant grows.">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
 <meta property="og:image:type" content="image/png">
@@ -17,25 +17,17 @@
 <meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
 <meta name="twitter:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
 <meta property="og:url" content="https://chopcue.com.ng/pricing">
-<meta name="description" content="ChopCue is free for restaurants: the guest menu, kitchen display and admin dashboard at no charge. No monthly fee, no setup fee, no payment integration.">
+<meta name="description" content="ChopCue pricing in Naira: start free with up to 5 tables, then pick Starter or Pro as your restaurant grows. Book a demo on WhatsApp.">
 <title>Pricing · ChopCue</title>
 <link rel="canonical" href="https://chopcue.com.ng/pricing">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/app.css?v=11">
+<link rel="stylesheet" href="/app.css?v=12">
 <style>
 /* Pricing page only. Everything else comes from /app.css; this block uses literal
    colour/radius values so the card cannot lose its box if a utility class changes. */
 .n-intro h1{font-size:clamp(2.1rem,4.2vw,3rem);letter-spacing:-.03em;margin:0 0 14px;max-width:20ch}
-.n-plans{margin-top:26px}
-.n-plan{display:flex;flex-direction:column;gap:12px;max-width:560px;padding:26px 24px;background:#fff;border:1px solid #dce2da;border-radius:14px}
-.n-plan h3{font-size:24px;margin:4px 0 0}
-.n-plan__price{margin:2px 0 0;font-family:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;font-weight:800;font-size:44px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.n-plan__price small{display:block;margin-top:10px;font-family:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;font-weight:600;font-size:14px;letter-spacing:0;line-height:1.4;color:#5b665f}
-.n-plan ul{margin:8px 0 0;padding:0 0 0 1.2em;font-size:15.5px;line-height:1.55}
-.n-plan ul li+li{margin-top:8px}
-.n-plan .n-btn{margin-top:6px;align-self:flex-start}
 .n-note{margin-top:16px;font-size:14px;color:#5b665f}
 /* The nav link for the page you are on. */
 .n-links a[aria-current="page"]{color:#0e3727;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
@@ -81,33 +73,22 @@
 <section class="n-sec n-intro">
   <div class="n-in n-in--narrow">
     <p class="n-kicker">Pricing</p>
-    <h1>Free for restaurants. No monthly fee.</h1>
-    <p class="n-sub">ChopCue is open to any restaurant at no charge. Your own menu, tables and QR codes, the kitchen display and the admin dashboard — all free, with no payment integration to set up and no card required.</p>
+    <h1>Simple pricing in Naira. Start free.</h1>
+    <p class="n-sub">Set up your restaurant today with up to 5 tables, no card needed. When you grow, pick the plan that fits. Not sure which one? Book a demo and we will show you.</p>
+    <div class="n-cta"><a class="n-btn n-btn--green lg" href="/signup" data-demo>Book a demo</a><a class="n-btn n-btn--outline lg" href="#" data-wa="help">Chat on WhatsApp</a></div>
+    <div class="n-switch" id="billingSwitch" role="group" aria-label="Billing period" hidden><button type="button" data-term="month" aria-pressed="true">Monthly</button><button type="button" data-term="year" aria-pressed="false">Yearly</button></div>
   </div>
 </section>
 
-<!-- ===================== THE PLAN ===================== -->
+<!-- ===================== PLANS (rendered from /site.js) ===================== -->
 <section class="n-sec n-sec--white" id="plan">
   <div class="n-in">
-    <p class="n-kicker">The only plan</p>
-    <h2>What ChopCue costs</h2>
-    <div class="n-plans">
-      <article class="n-plan">
-        <span class="badge plain">Free</span>
-        <h3>Free plan</h3>
-        <p class="n-plan__price">₦0<small>per month, forever · no card required · no trial to expire</small></p>
-        <ul>
-          <li>Your own menu, prices and dish photos</li>
-          <li>A printable QR card for every table</li>
-          <li>Kitchen display, tickets split by Grill, Kitchen, Drinks and Dessert</li>
-          <li>Admin dashboard: sold-out switches, tables, service charge and receipts</li>
-          <li>Staff logins for managers and the kitchen</li>
-          <li>Guests order in their phone browser: no app, no account</li>
-        </ul>
-        <a class="n-btn n-btn--dark" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
-      </article>
+    <p class="n-kicker">Plans</p>
+    <h2>Pick a plan</h2>
+    <div class="n-plans" id="plans" aria-live="polite">
+      <noscript><p>Free: up to 5 tables, ₦0. For Starter and Pro, <a href="/signup">create your restaurant</a> or contact us.</p></noscript>
     </div>
-    <p class="n-note">No setup fee, no per-order fee, no commission on your orders. ChopCue takes no money from you or from your guests. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
+    <p class="n-note">Prices are in Naira. Your menu, orders and tables stay yours on every plan. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
   </div>
 </section>
 
@@ -115,10 +96,9 @@
 <section class="n-sec">
   <div class="n-in n-in--narrow">
     <p class="n-kicker">No surprises</p>
-    <h2>How it works</h2>
-    <p>You create a restaurant, add your dishes and tables, print the QR cards, and open the kitchen display. That is the whole setup — there is nothing to pay and nothing to configure for payments.</p>
-    <p><b>No payment integration is needed.</b> There is no card or online payment inside ChopCue, so you do not connect Paystack or anything else. A waiter collects payment in person, staff mark the order as collected in the app, and only after that can the guest open the invoice and receipt.</p>
-    <p>If ChopCue ever starts charging, we tell you the price before it applies, and you may stop using the service rather than pay. That promise is in <a href="/terms">the Terms</a>.</p>
+    <h2>How ChopCue works</h2>
+    <p>You create a restaurant, add your dishes and tables, print the QR cards, and open the kitchen display. Guests scan, order, and the waiter collects payment at the counter. Staff mark the order as collected in the app.</p>
+    <p>Starting is free. You only choose a paid plan when you need more tables than the Free plan allows.</p>
   </div>
 </section>
 
@@ -128,13 +108,12 @@
     <p class="n-kicker">Got a question?</p>
     <h2>Questions about the price</h2>
     <div class="n-faq">
-      <details><summary>Is ChopCue really free?<span data-ic="plus"></span></summary><p>Yes. The whole product for one restaurant costs ₦0: the guest menu your diners scan, a printable QR card per table, the kitchen display split by station, and the admin dashboard your managers use. There is no monthly fee and no setup fee.</p></details>
-      <details><summary>Do I need a card or a payment integration?<span data-ic="plus"></span></summary><p>No. There is nothing to pay, so no card is needed and no payment integration (Paystack or otherwise) has to be connected. Nothing will be charged automatically.</p></details>
-      <details><summary>Do guests pay through ChopCue?<span data-ic="plus"></span></summary><p>No. ChopCue takes no card or online payment. A waiter collects payment in person and staff confirm it in the app; the guest can then open that order&rsquo;s invoice and receipt.</p></details>
-      <details><summary>Do you take a cut of my orders?<span data-ic="plus"></span></summary><p>No. There is no commission and no per-order fee; a restaurant keeps what it sells.</p></details>
-      <details><summary>What do I need before I start?<span data-ic="plus"></span></summary><p>Your dishes and prices (you can start from the sample menu and edit it), the tables in your restaurant and their numbers, and a tablet, monitor or phone for the kitchen screen.</p></details>
-      <details><summary>Can I stop using ChopCue?<span data-ic="plus"></span></summary><p>Yes. A restaurant can stop at any time and ask us to delete its account; that is in <a href="/terms">the Terms</a>.</p></details>
-      <details><summary>Will it stay free?<span data-ic="plus"></span></summary><p>ChopCue is free while we grow. If that ever changes, we tell you the price before it applies, and you can stop using the service rather than pay. <a href="/terms">The Terms</a> say the same.</p></details>
+      <details><summary>Can I really start for free?<span data-ic="plus"></span></summary><p>Yes. The Free plan covers up to 5 tables, with your own menu, QR cards, kitchen display and admin dashboard. No card is needed.</p></details>
+      <details><summary>What happens if I have more than 5 tables?<span data-ic="plus"></span></summary><p>Pick Starter or Pro. Ask us on WhatsApp and we will help you choose.</p></details>
+      <details><summary>Do guests pay through ChopCue?<span data-ic="plus"></span></summary><p>Not today. Guests pay at the counter, the way they do now, and your staff confirm it in the app.</p></details>
+      <details><summary>Do I need to download anything?<span data-ic="plus"></span></summary><p>No. Your guests use the camera and browser on their phone. You use ChopCue in a browser on any phone, tablet or computer.</p></details>
+      <details><summary>Can I stop at any time?<span data-ic="plus"></span></summary><p>Yes. A restaurant can stop at any time and ask us to delete its account. That is in <a href="/terms">the Terms</a>.</p></details>
+      <details><summary>How do I pay for a paid plan?<span data-ic="plus"></span></summary><p>Talk to us on WhatsApp and we will take you through it.</p></details>
     </div>
   </div>
 </section>
@@ -142,12 +121,12 @@
 <!-- ===================== CTA ===================== -->
 <section class="n-cta-band">
   <div class="n-in">
-    <h2>Set your restaurant up for free</h2>
-    <p>Create a restaurant in a few minutes: your menu, your tables, your kitchen display.</p>
-    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free, no card</li><li><span data-ic="checkCircle"></span> Set up in minutes</li><li><span data-ic="checkCircle"></span> Guest, kitchen &amp; admin included</li><li><span data-ic="checkCircle"></span> Pay-at-counter ordering</li></ul>
+    <h2>Ready to get orders flowing to your kitchen?</h2>
+    <p>See ChopCue on your own menu in a short demo, or start free today.</p>
+    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free to start, no card</li><li><span data-ic="checkCircle"></span> Prices in Naira</li><li><span data-ic="checkCircle"></span> Set up in minutes</li></ul>
     <div class="n-cta">
-      <a class="n-btn n-btn--green lg" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
-      <a class="n-btn n-btn--ghostlight lg" href="/#how">How it works</a>
+      <a class="n-btn n-btn--green lg" href="/signup" data-demo>Book a demo <span data-ic="arrow"></span></a>
+      <a class="n-btn n-btn--ghostlight lg" href="/signup">Start free</a>
     </div>
   </div>
 </section>
@@ -160,17 +139,19 @@
       <div class="n-foot__brand">
         <a class="n-logo light" href="/"><span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span><span>ChopCue<small>QR ordering for restaurants</small></span></a>
         <p>QR ordering for any number of restaurants: guest ordering, kitchen display and admin for each. Each restaurant runs its own menu, tables and staff logins.</p>
-        <span class="badge plain">Free · waiter-collected payment</span>
+        <span class="badge plain">Free to start · pay at the counter</span>
       </div>
       <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/#how">How it works</a><a href="/#sync">Screens</a></nav>
       <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/signup">Kitchen display</a><a href="/signup">Admin dashboard</a><a href="/signup">Table cards</a><a href="/signup">Surcharges</a></nav>
       <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your restaurant</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#faq">FAQ</a></nav>
     </div>
-    <div class="n-foot__base"><span>© ChopCue. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></span><span>Free for restaurants. Waiters collect payment in person.</span></div>
+    <div class="n-foot__base"><span>© ChopCue. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></span><span>Free to start. Waiters collect payment in person.</span></div>
   </div>
 </footer>
 
-<script src="/ui.js?v=11"></script>
+<a class="wa-fab" href="#" data-wa="help" aria-label="Chat with ChopCue on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg><span>WhatsApp</span></a>
+<script src="/ui.js?v=12"></script>
+<script src="/site.js?v=1" defer></script>
 <script>
 const { $, $$, icon } = UI;
 // Fill icon placeholders with the shared icon set.
