@@ -114,7 +114,7 @@ const tableId = qs.get('table'), tableKey = qs.get('k') || '';
 // Every guest call carries the table id and the secret key that was printed in the table's QR code.
 const TQ = '?table=' + encodeURIComponent(tableId || '') + (tableKey ? '&k=' + encodeURIComponent(tableKey) : '');
 const cartKey = 'cart-' + UI.rid + '-' + tableId;
-let menu = [], cart = [], filter = '', idemKey = null, tableLabel = '', seenStatus = {};
+let menu = [], cart = [], filter = '', idemKey = null, tableLabel = '', seenStatus = {}, lastMenu = '';
 try { cart = JSON.parse(localStorage.getItem(cartKey) || '[]'); } catch { cart = []; }
 
 $('#bellIc').innerHTML = icon('bell'); $('#searchIc').innerHTML = icon('search'); $('#bagIc').innerHTML = icon('bag');
@@ -140,15 +140,15 @@ async function load() {
   tableLabel = table.label; setPlaque(table.label);
   await loadMenu(); renderCart(); loadOrders();
 }
-let lastMenu = '';
 async function loadMenu() {
   const { ok, data: m } = await UI.api(UI.R('/menu'));
   if (!ok || !m.items) return; // offline or a server hiccup: keep what the guest already sees
-  const sig = JSON.stringify(m.items);
+  const sig = JSON.stringify([m.items, m.ordering]);
   if (sig === lastMenu) return; // nothing changed: do not redraw under the guest's finger
   lastMenu = sig;
   $('#restName').textContent = m.restaurant; document.title = 'Order — ' + m.restaurant;
-  menu = m.items; $('#tools').hidden = !menu.length; renderFilters(); renderMenu();
+  menu = m.items; renderFilters();
+  $('#tools').hidden = !menu.length; renderMenu();
   // A dish the restaurant has since deleted must not stay in the basket: it would block every order.
   const stale = cart.filter(c => !menu.some(x => x.id === c.menuItemId));
   if (stale.length) {
