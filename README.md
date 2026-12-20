@@ -66,6 +66,37 @@ starts empty — there is no demo restaurant and there are no default logins.
   `MAIL_FROM` (`ChopCue <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
   ask their manager or the operator instead. Kitchen logins have no email: the manager sets a new
   kitchen password in admin. The super admin can still reset any staff password.
+  **Email setup (`SMTP_URL`).** The value is a standard URL: `smtp(s)://USER:PASSWORD@HOST:PORT`. Put special
+  characters in the user or password in percent-encoding (`@` is `%40`, `:` is `%3A`, `/` is `%2F`, `$` is `%24`).
+  - Port 465, implicit TLS: `smtps://USER:PASSWORD@smtp.example.com:465` (the usual choice).
+  - Port 587, STARTTLS: `smtp://USER:PASSWORD@smtp.example.com:587`. Add `?requireTLS=true` so it never falls back to
+    plain text: `smtp://USER:PASSWORD@smtp.example.com:587?requireTLS=true`.
+  - Set `PUBLIC_BASE_URL=https://chopcue.com.ng` (links in the email) and, if your provider insists the sender is a
+    verified address, `MAIL_FROM='ChopCue <no-reply@chopcue.com.ng>'` (that is also the default). In Dokploy put these
+    in the Environment tab; `SMTP_URL` holds a password, so never commit it.
+  - A wrong host or password is logged as a `mail failed` line and the guest still gets the same reply (so the
+    form never reveals whether an account exists); look in the app logs if no mail arrives.
+  - **Resend** (chosen provider option): host `smtp.resend.com`, user is the literal word `resend`, password is a Resend
+    API key (`re_...`, create one under API Keys with "Sending access"). Use
+    `SMTP_URL=smtps://resend:re_YOURKEY@smtp.resend.com:465` (implicit TLS; port 587 with `smtp://` and `?requireTLS=true`
+    also works). Then verify the domain: Resend dashboard, Domains, Add `chopcue.com.ng`, and add the DNS records it lists at
+    your DNS host: a DKIM `TXT` record (`resend._domainkey`) and the SPF records (an `MX` and a `TXT` on its `send` subdomain).
+    Wait until the domain shows "Verified" before relying on mail; unverified, Resend only delivers from its test sender.
+    `MAIL_FROM` must then be an address on that domain: `MAIL_FROM='ChopCue <no-reply@chopcue.com.ng>'`.
+  - **Brevo**: host `smtp-relay.brevo.com`, port 587 (STARTTLS) or 465 (TLS). The user is the **SMTP login** shown on
+    Brevo's SMTP & API page (not your account email and not the host name) and the password is an **SMTP key** (not an API
+    key). Use `SMTP_URL=smtp://LOGIN:SMTPKEY@smtp-relay.brevo.com:587?requireTLS=true`, percent-encoding any `@` in the
+    login as `%40`. Authenticate the domain under Senders, Domains & Dedicated IPs: add `chopcue.com.ng`, then at your DNS
+    host add the Brevo verification `TXT` code, the DKIM record(s) Brevo shows (one `TXT` or two `CNAME`, depending on the
+    account) and a DMARC `TXT` (`_dmarc`, for example `v=DMARC1; p=none; rua=mailto:you@chopcue.com.ng`). DNS changes can take
+    up to 24 to 48 hours. A "sender is not valid" error from Brevo means the domain or sender is not authenticated yet.
+  - DNS records are shown by the provider for your account; copy them exactly, do not guess them. Both providers also
+    want an SPF/DKIM pass before Gmail and Yahoo accept bulk-looking mail, which is why the domain step is not optional.
+  - **Check it locally** with a catcher such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`),
+    then `SMTP_URL=smtp://127.0.0.1:1025 PUBLIC_BASE_URL=http://localhost:3000 npm start`, add an email under
+    "Your account", use "Forgot your password?" and read the mail at http://localhost:8025.
+    `tests/smtp-recovery.test.mjs` does the same against a built-in SMTP server (with AUTH and an encoded password)
+    and follows the emailed link to a new password.
 - **No default accounts.** Every login is created at signup for that restaurant only.
   The pre-launch demo tenant (`the-corner-table`) is deleted automatically on boot.
 - **Payments.** There is no payment in the app: a waiter collects the money in
@@ -157,6 +188,29 @@ starts empty — there is no demo restaurant and there are no default logins.
   default 700: set it to about 70% of the container's memory limit). The JSON file store never archives.
 - **Staff order lists are paged.** The kitchen loads only unfinished orders; admin loads
   unfinished orders plus the last 24 hours and has a "Load older orders" button.
+
+## Plans and billing (Paystack)
+
+Pricing is **provisional** (see `/Users/ayokhm/OpenBot/Shared/chopcue/pricing.md`), so every number is config, not code. Defaults: Starter ₦10,000/month (up to 10 tables), Standard ₦15,000 (30), Large ₦30,000 (80); a year costs 10 months. Same features on every plan. New restaurants get a 14-day trial on the Standard limits, no card.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `PAYSTACK_SECRET_KEY` | unset | Unset = online payment off (trial and superadmin controls still work). Use an `sk_test_` key. An `sk_live_` key is refused unless `PAYSTACK_ALLOW_LIVE=1`. |
+| `BILLING_PLANS` | built-in three | JSON `[{"id","name","tables","monthly","annual"}]` in naira. `annual` defaults to 10 × monthly. |
+| `TRIAL_DAYS` / `TRIAL_PLAN` | 14 / `standard` | Trial length and the plan whose table limit it uses. |
+| `GRACE_DAYS` | 7 | Days after the paid period ends when guests can still order. |
+| `RETENTION_DAYS` | 90 | How long data is kept after a lapse. **Reported only; nothing is deleted yet.** |
+| `BILLING_ENFORCE` | on | `0` turns off locking and the table cap. |
+
+**Life cycle:** trial → (pay) active → period ends → 7 days grace → locked. When locked, guests get "ordering paused" (`403 ORDERING_PAUSED`; `GET /api/r/<slug>/` and `/menu` return `ordering:false`). The manager's admin, menu and orders stay open and nothing is deleted. Paying turns ordering back on at once. Tables over the plan limit are refused with `402 PLAN_LIMIT`. Restaurants that existed before billing get a fresh trial the first time the new version boots.
+
+**Paying:** the manager opens `/r/<slug>/billing`, picks a plan (monthly or annual) and is sent to Paystack's hosted page (card or bank transfer; card details never touch this server). One payment covers one period. Auto-renewal is not built; reminders go by email 7 and 2 days before the trial ends and 3 days before renewal, and when grace starts and ends.
+
+**Webhook:** in the Paystack dashboard (Settings → API Keys & Webhooks) set the webhook URL to `https://chopcue.com.ng/api/paystack/webhook`. Calls are checked with HMAC-SHA512 of the raw body (`x-paystack-signature`) and a payment counts once per reference, so retries and the return page cannot double-pay. The amount, currency and reference must match a checkout this server started. The keys go in the environment only.
+
+**Superadmin:** `/superadmin/billing` lists every restaurant with its status and can change the plan, extend a trial, mark a restaurant paid (manual payment) or give a free pass. API: `GET/POST /api/superadmin/restaurants/<slug>/billing`. The overview also shows status counts.
+
+**Testing without keys:** `npm test` runs a mock Paystack server (`PAYSTACK_API_BASE`, ignored in production) and signs webhooks itself, so nothing real is called.
 
 ## Legal pages
 

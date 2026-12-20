@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { startServer } from "./helpers.mjs";
+import { startServer, freePort } from "./helpers.mjs";
 
 const CANONICAL = "https://chopcue.com.ng";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -42,7 +42,7 @@ function assertWellFormed(xml) {
 test("GET /sitemap.xml: 200, valid XML, absolute canonical URLs, public pages only", async () => {
   const s = await startServer(3240, { env: { PUBLIC_BASE_URL: CANONICAL } });
   try {
-    const r = await get(3240, "/sitemap.xml");
+    const r = await get(s.port, "/sitemap.xml");
     assert.equal(r.status, 200, "route not registered — this is the live 404 reproduced locally");
     assert.match(r.type, /^application\/xml/, "Content-Type must be application/xml");
     assert.match(r.cache, /max-age=\d+/, "sensible Cache-Control required");
@@ -70,7 +70,7 @@ test("GET /sitemap.xml: 200, valid XML, absolute canonical URLs, public pages on
     assert.ok(!urls.some((u) => u.includes("/r/")), "restaurant pages are noindex and must not be listed");
 
     // The route matches the path, not the query.
-    const q = await get(3240, "/sitemap.xml?utm_source=test");
+    const q = await get(s.port, "/sitemap.xml?utm_source=test");
     assert.equal(q.status, 200);
     assert.deepEqual(locs(q.body), urls);
   } finally { s.stop(); }
@@ -78,16 +78,17 @@ test("GET /sitemap.xml: 200, valid XML, absolute canonical URLs, public pages on
 
 test("an empty database still returns a valid sitemap, never a 500", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "orderqr-sitemap-"));
+  const port = await freePort();
   const proc = spawn("node", ["server.js"], {
-    env: { ...process.env, PORT: "3241", DATA_DIR: dir, PUBLIC_BASE_URL: CANONICAL }, stdio: "ignore",
+    env: { ...process.env, PORT: String(port), DATA_DIR: dir, PUBLIC_BASE_URL: CANONICAL }, stdio: "ignore",
   });
   try {
     let up = false;
     for (let i = 0; i < 60 && !up; i++) {
-      try { up = (await fetch("http://localhost:3241/health")).ok; } catch { await new Promise((r) => setTimeout(r, 150)); }
+      try { up = (await fetch(`http://localhost:${port}/health`)).ok; } catch { await new Promise((r) => setTimeout(r, 150)); }
     }
     assert.ok(up, "server did not start");
-    const r = await get(3241, "/sitemap.xml");   // fresh DATA_DIR, no signup: zero restaurants
+    const r = await get(port, "/sitemap.xml");   // fresh DATA_DIR, no signup: zero restaurants
     assert.equal(r.status, 200);
     assert.match(r.type, /^application\/xml/);
     assertWellFormed(r.body);

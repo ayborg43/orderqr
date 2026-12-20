@@ -5,7 +5,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
+import { startServer, client, cookieOf, freePort, DEMO } from "./helpers.mjs";
 
 const SECRET = "recovery-test-secret-recovery-test";
 const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopcue-outbox-"));
@@ -210,7 +210,8 @@ test("super admin with only a hash (no second factor) and with the old plaintext
 });
 
 test("a malformed second-factor secret or password hash stops the server instead of weakening sign-in", async () => {
-  for (const [env, port] of [[{ SUPERADMIN_TOTP_SECRET: "not base32!" }, 3274], [{ SUPERADMIN_PASSWORD_HASH: "plaintext" }, 3275]]) {
+  for (const env of [{ SUPERADMIN_TOTP_SECRET: "not base32!" }, { SUPERADMIN_PASSWORD_HASH: "plaintext" }]) {
+    const port = await freePort();
     const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: mkdtempSync(path.join(tmpdir(), "chopcue-bad-")), SUPERADMIN_USER: "owner", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = ""; proc.stderr.on("data", (d) => { out += d; }); proc.stdout.on("data", (d) => { out += d; });
     const code = await new Promise((r) => { proc.on("exit", r); setTimeout(() => { proc.kill(); r("still running"); }, 8000); });
