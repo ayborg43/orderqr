@@ -44,15 +44,14 @@ test("every internal page link on the homepage resolves", async () => {
   assert.deepEqual(bad, [], "dead internal links on the homepage");
 });
 
-test("the pricing page's price line is still a labelled placeholder, not an invented figure", async () => {
+test("the pricing page takes its figures from one PRICING object, in naira, with no placeholders left", async () => {
   const html = readFileSync(pub("pricing.html"), "utf8");
-  const line = (html.match(/class="n-plan__price"[\s\S]{0,400}?<\/p>/) || [])[0] || "";
-  assert.ok(line.length > 0, "could not find the .n-plan__price line in pricing.html");
-  const placeholders = [...line.matchAll(/\{\{[A-Z_]+\}\}/g)].map((m) => m[0]);
-  if (placeholders.length === 0) {
-    // Once finance fills the numbers in, the page must show a Naira figure.
-    assert.match(line, /₦\s?\d[\d,]*/, "price line shows neither a placeholder nor a Naira figure");
-  } else {
-    assert.ok(placeholders.includes("{{PILOT_PRICE_PER_MONTH}}"), "price placeholder lost its label: " + placeholders.join(", "));
-  }
+  assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/, "an unfilled {{PLACEHOLDER}} is still on the page");
+  const obj = (html.match(/const PRICING = \{[\s\S]*?\n\};/) || [])[0] || "";
+  assert.ok(obj, "could not find the PRICING object in pricing.html");
+  const monthly = [...obj.matchAll(/monthly:\s*(\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(monthly.length >= 1 && monthly.every((n) => n > 0), "every plan needs a monthly price");
+  assert.match(html, /class="n-plan__price">\$\{naira\(/, "the price line is built from the PRICING object");
+  assert.match(html, /const naira = .*₦/, "prices are shown in naira");
+  assert.doesNotMatch(html, /forever|₦0\b|no payment integration/i, "the old free-forever claim is gone");
 });

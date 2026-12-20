@@ -8,7 +8,6 @@ import { startServer, client, cookieOf } from "./helpers.mjs";
 // slug. Nothing of A may be read, changed or confirmed, and A's own state must be byte-for-byte
 // unchanged afterwards. (The menu read has its own suite: tests/menu-key-isolation.test.mjs.)
 
-const PORT = 3260;
 const SA = "lekki-island-kitchen", SB = "maitama-grill";
 const A = { name: "Lekki Island Kitchen", username: "adaora", password: "cross-tenant-a1", kitchenPassword: "cross-kitchen-a1", email: "a@lekki.example", sampleMenu: true, tables: 3 };
 const B = { name: "Maitama Grill", username: "bello", password: "cross-tenant-b2", kitchenPassword: "cross-kitchen-b2", email: "b@maitama.example", sampleMenu: false, tables: 3 };
@@ -18,7 +17,7 @@ const gk = (slug, id, key) => ({ tableId: id, k: key });
 let aItem, bItem, aOrder, bOrder, aAssist, aSettings, aMenuLen, aName;
 
 before(async () => {
-  srv = await startServer(PORT, { env: { SIGNUP_PER_HOUR: "100" } });
+  srv = await startServer(0, { env: { SIGNUP_PER_HOUR: "100" } });
   req = client(srv.base);
   const a = await req("POST", "/api/restaurants", { body: A }); assert.equal(a.status, 201); assert.equal(a.body.slug, SA); ckA = cookieOf(a.cookie);
   const b = await req("POST", "/api/restaurants", { body: B }); assert.equal(b.status, 201); assert.equal(b.body.slug, SB); ckB = cookieOf(b.cookie);

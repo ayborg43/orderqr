@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
 <meta name="robots" content="noindex, nofollow">
-<title>Order · Chopdesk</title>
+<title>Order · ChopCue</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css?v=11">
@@ -39,6 +39,7 @@
       <button class="chip" type="button" data-f="spicy" aria-pressed="false">Spicy</button>
     </div>
   </div>
+  <div id="pausedBox" hidden></div>
   <div id="menu"><div class="g-empty muted">Loading the menu…</div></div>
   <section class="g-orders" id="myOrders" aria-label="Your orders"></section>
   <p class="legal__agree" style="text-align:center;margin-top:28px">By ordering you accept the <a href="/terms" target="_blank" rel="noopener">Terms</a>. See how we handle data in the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
@@ -116,7 +117,7 @@ const tableId = qs.get('table'), tableKey = qs.get('k') || '';
 // Every guest call carries the table id and the secret key that was printed in the table's QR code.
 const TQ = '?table=' + encodeURIComponent(tableId || '') + (tableKey ? '&k=' + encodeURIComponent(tableKey) : '');
 const cartKey = 'cart-' + UI.rid + '-' + tableId;
-let menu = [], cart = [], filter = '', idemKey = null, tableLabel = '', seenStatus = {};
+let paused = false, menu = [], cart = [], filter = '', idemKey = null, tableLabel = '', seenStatus = {};
 try { cart = JSON.parse(localStorage.getItem(cartKey) || '[]'); } catch { cart = []; }
 
 $('#bellIc').innerHTML = icon('bell'); $('#searchIc').innerHTML = icon('search'); $('#bagIc').innerHTML = icon('bag');
@@ -142,10 +143,17 @@ async function load() {
   tableLabel = table.label; setPlaque(table.label);
   await loadMenu(); renderCart(); loadOrders();
 }
+// The restaurant's plan has lapsed: guests can read the menu but cannot send an order.
+function setPaused(on) {
+  const was = paused; paused = !!on;
+  const box = $('#pausedBox'); box.hidden = !paused;
+  box.innerHTML = paused ? `<div class="g-paused" role="status">${icon('alert')}<div><strong>Ordering is paused</strong><p>This restaurant is not taking phone orders right now. You can still look at the menu. Please tell a waiter what you would like.</p></div></div>` : '';
+  if (was !== paused) { if (menu.length) renderMenu(); renderCart(); }
+}
 async function loadMenu() {
   const { data: m } = await UI.api(UI.R('/menu'));
   $('#restName').textContent = m.restaurant; document.title = 'Order — ' + m.restaurant;
-  menu = m.items; $('#tools').hidden = !menu.length; renderMenu();
+  menu = m.items; $('#tools').hidden = !menu.length; setPaused(m.ordering === false); renderMenu();
   // A dish the restaurant has since deleted must not stay in the basket: it would block every order.
   const stale = cart.filter(c => !menu.some(x => x.id === c.menuItemId));
   if (stale.length) {
@@ -156,15 +164,15 @@ async function loadMenu() {
 
 const photoUrl = (i) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?v=' + encodeURIComponent(i.photo);
 function dishRow(i) {
-  const out = !i.available;
-  return `<article class="dish ${out ? 'out' : ''}" data-id="${esc(i.id)}">
+  const out = !i.available, noAdd = out || paused;
+  return `<article class="dish ${out ? 'out' : ''} ${paused ? 'paused' : ''}" data-id="${esc(i.id)}">
     <div>
       <h3 class="dish__name">${esc(i.name)}</h3>
       <p class="dish__desc">${esc(i.desc)}</p>
       <div class="dish__meta"><span class="price">${fmt(i.price)}</span>${out ? '<span class="badge soldout plain">Sold out</span>' : ''}${i.dietary.map(dietTag).join('')}</div>
     </div>
     <div class="dish__thumb ${i.photo ? 'has-photo' : glaze(i.category)}">${i.photo ? `<img src="${esc(photoUrl(i))}" alt="" loading="lazy" decoding="async">` : `<span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0])}</span>`}
-      ${out ? '' : `<button class="dish__add" type="button" aria-label="Customise and add ${esc(i.name)}">${icon('plus')}</button>`}</div>
+      ${noAdd ? '' : `<button class="dish__add" type="button" aria-label="Customise and add ${esc(i.name)}">${icon('plus')}</button>`}</div>
   </article>`;
 }
 function renderMenu() {
@@ -195,7 +203,7 @@ $('#catNavIn').addEventListener('click', e => {
   document.getElementById(a.dataset.nav)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 $('#menu').addEventListener('click', e => {
-  const row = e.target.closest('.dish'); if (!row || row.classList.contains('out')) return; openItem(row.dataset.id);
+  const row = e.target.closest('.dish'); if (!row || row.classList.contains('out') || paused) return; openItem(row.dataset.id);
 });
 $('#search').addEventListener('input', renderMenu);
 $('#filters').addEventListener('click', e => {
@@ -250,7 +258,7 @@ window.openItem = (id) => {
 const saveCart = () => { try { localStorage.setItem(cartKey, JSON.stringify(cart)); } catch {} };
 function renderCart() {
   const n = cart.reduce((s, c) => s + c.qty, 0);
-  $('#cartbar').hidden = !n;
+  $('#cartbar').hidden = !n || paused;
   $('#cartCount').textContent = n;
   // Subtotal from the menu as loaded; any service charge is added and shown at checkout.
   const sub = cart.reduce((s, c) => {
@@ -283,6 +291,10 @@ async function openPay() {
   const { ok, data } = await send(UI.R('/orders/preview'), 'POST', { items: cart });
   if (!ok) {
     // A dish that is sold out or gone is dropped for the guest, and the rest of the basket is priced again.
+    if (data.code === 'ORDERING_PAUSED') {
+      if ($('#payDlg').open) $('#payDlg').close(); idemKey = null; setPaused(true);
+      toast('Ordering is paused here right now. Please ask a waiter.', 'err'); return;
+    }
     if (await dropUnavailable(data)) return cart.length ? openPay() : ($('#payDlg').open && $('#payDlg').close());
     return payFallback(data.error || 'We couldn’t price your basket.');
   }
@@ -318,6 +330,10 @@ $('#payNow').onclick = async () => {
   const { ok, status, data } = res;
   btn.disabled = false; btn.innerHTML = label;
   if (!ok) {
+    if (data.code === 'ORDERING_PAUSED') {
+      $('#payDlg').close(); idemKey = null; setPaused(true);
+      toast('Ordering is paused here right now. Please ask a waiter.', 'err'); return;
+    }
     if (await dropUnavailable(data)) return cart.length ? openPay() : $('#payDlg').close();
     $('#payAlert').innerHTML = `<div class="inline-err" role="alert">${icon('alert')}<span>${esc(data.error || 'Could not place your order')}</span></div>`;
     // Keep the key after a server or network failure: the order may have been saved, and a retry must not order twice.

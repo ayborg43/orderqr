@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Chopdesk",
-  "short_name": "Chopdesk",
-  "description": "QR ordering for restaurants. Each restaurant gets its own menu, tables, QR codes and staff logins. Guests scan and order from their phones, and orders land on the kitchen display.",
+  "name": "ChopCue",
+  "short_name": "ChopCue",
+  "description": "QR table ordering for Nigerian restaurants. A QR code on every table, guests order from their phone and pay at the counter. No app to download.",
   "lang": "en-NG",
   "dir": "ltr",
   "start_url": "/",
