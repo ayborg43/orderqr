@@ -130,14 +130,21 @@ function setPlaque(label) {
 }
 
 UI.info.then(r => { $('#restName').textContent = r.name; $('#pageH1').textContent = r.name + ' menu'; document.title = 'Order — ' + r.name; });
+/* The QR code (or its secret key) does not match a table. Show that once and stop every request that would only fail again. */
+let keyBad = false, liveSource = null;
+function showBadTable() {
+  keyBad = true; if (liveSource) liveSource.close();
+  $('#tablePlaque').hidden = true; $('#tableLabel').hidden = true; $('#tools').hidden = true; $('#myOrders').innerHTML = '';
+  $('#cartbar').hidden = true; $('#statusbar').hidden = true; $('#callStaff').hidden = true;
+  $('#menu').innerHTML = `<div class="table-error" role="alert"><div class="plaque"><span class="plaque__label">Table</span><span class="plaque__num">?</span></div><h2>This QR code doesn’t match a table</h2><p class="muted">Please ask a member of staff for help, or re-scan the code printed on your table.</p></div>`;
+}
 async function load() {
   const { ok: tableOk, data: t } = await UI.api(UI.R('/table') + TQ);
   const table = tableOk ? t.table : null;
   if (!table) {
     // Say it once, in the card: no plaque in the header and no toast on top of it.
     $('#tablePlaque').hidden = true; $('#tableLabel').hidden = true;
-    $('#menu').innerHTML = `<div class="table-error" role="alert"><div class="plaque"><span class="plaque__label">Table</span><span class="plaque__num">?</span></div><h2>This QR code doesn’t match a table</h2><p class="muted">Please ask a member of staff for help, or re-scan the code printed on your table.</p></div>`;
-    $('#callStaff').hidden = true; return;
+    showBadTable(); return;
   }
   tableLabel = table.label; setPlaque(table.label);
   await loadMenu(); renderCart(); loadOrders();
@@ -188,6 +195,7 @@ function dishRow(i) {
   </article>`;
 }
 function renderMenu() {
+  if (keyBad) return; // the table error card owns this area
   const q = $('#search').value.trim().toLowerCase();
   const cats = [...new Set(menu.map(i => i.category))];
   if (!menu.length) {
@@ -352,6 +360,7 @@ $('#payNow').onclick = async () => {
       $('#payDlg').close(); idemKey = null; setPaused(true);
       toast('Ordering is paused here right now. Please ask a waiter.', 'err'); return;
     }
+    if (data.code === 'TABLE_KEY_INVALID') { $('#payDlg').close(); return showBadTable(); }
     if (await dropUnavailable(data)) return cart.length ? openPay() : $('#payDlg').close();
     $('#payAlert').innerHTML = `<div class="inline-err" role="alert">${icon('alert')}<span>${esc(data.error || 'Could not place your order')}</span></div>`;
     // Keep the key after a server or network failure: the order may have been saved, and a retry must not order twice.
@@ -409,12 +418,12 @@ function orderCard(o) {
 }
 let loadingOrders = false, reloadOrders = false;
 async function loadOrders() {
-  if (!tableId) return;
+  if (!tableId || keyBad) return;
   if (loadingOrders) { reloadOrders = true; return; } // never overlap; run once more afterwards
   loadingOrders = true;
   try {
     const { ok, data } = await UI.api(UI.R('/orders') + TQ);
-    if (!ok) return; // keep what is on screen if the request failed
+    if (!ok) { if (data && data.code === 'TABLE_KEY_INVALID') showBadTable(); return; } // otherwise keep what is on screen
     const paid = data.orders || [];
     for (const o of paid) {
       if (seenStatus[o.id] && seenStatus[o.id] !== o.status && o.status === 'Ready') toast(`<strong>Order ${esc(o.id)} is ready</strong><br>It’s on its way to your table.`, 'ok');
@@ -448,12 +457,12 @@ $('#callStaff').onclick = async () => {
 let live = false;
 function connectLive() {
   if (!tableId || !window.EventSource) return;
-  const es = new EventSource(UI.R('/table-events') + TQ);
+  const es = liveSource = new EventSource(UI.R('/table-events') + TQ);
   es.addEventListener('ready', () => { live = true; loadOrders(); });
   es.addEventListener('order', () => loadOrders());
   es.onerror = () => { live = false; }; // the browser reconnects by itself
 }
-setInterval(() => { if (!document.hidden && !live) loadOrders(); }, 5000);
+setInterval(() => { if (!document.hidden && !live && !keyBad) loadOrders(); }, 5000);
 setInterval(() => { if (!document.hidden) loadOrders(); }, 30000);
 // Phones freeze timers and connections in the background: catch up as soon as the page is back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadOrders(); });
