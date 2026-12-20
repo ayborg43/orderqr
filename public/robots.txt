@@ -9,4 +9,4 @@ Disallow: /r/
 Disallow: /api/
 Disallow: /superadmin
 Disallow: /qr
-Sitemap: https://chopdesk.propertypadi.com/sitemap.xml
+Sitemap: https://chopcue.com.ng/sitemap.xml

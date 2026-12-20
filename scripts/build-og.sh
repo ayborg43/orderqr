@@ -6,7 +6,7 @@
 #
 # Needs chromium (or google-chrome / chromium-browser); CHROME=... overrides the lookup.
 # Sources of truth — do not hand-edit the PNGs, they are build output:
-#   assets/og/chopdesk-default.html, assets/og/chopdesk-signup.html -> public/og/*.png   (1200x630)
+#   assets/og/chopcue-default.html, assets/og/chopcue-signup.html -> public/og/*.png   (1200x630)
 #   public/favicon.svg                                             -> public/icons/icon-192.png, icon-512.png
 #   assets/brand/icon-maskable.svg                                 -> public/icons/icon-512-maskable.png
 set -eu
@@ -42,8 +42,8 @@ shot() { # $1=url $2=width $3=height $4=out
 }
 
 # The HTML sources are laid out at their final size, so the window is the capture.
-shot "file://$ROOT/assets/og/chopdesk-default.html" 1200 630 "$ROOT/public/og/chopdesk-default.png"
-shot "file://$ROOT/assets/og/chopdesk-signup.html"  1200 630 "$ROOT/public/og/chopdesk-signup.png"
+shot "file://$ROOT/assets/og/chopcue-default.html" 1200 630 "$ROOT/public/og/chopcue-default.png"
+shot "file://$ROOT/assets/og/chopcue-signup.html"  1200 630 "$ROOT/public/og/chopcue-signup.png"
 
 # Icons: the SVG scaled into an exact box on a page, so it is rasterised at the size we need.
 icon() { # $1=svg $2=size $3=out

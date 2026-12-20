@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
-<title>Restaurant · Chopdesk</title>
+<title>Restaurant · ChopCue</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -15,7 +15,7 @@
   <div class="n-nav__in">
     <a class="n-logo" href="/">
       <span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span>
-      <span>Chopdesk<small>QR ordering for restaurants</small></span>
+      <span>ChopCue<small>QR ordering for restaurants</small></span>
     </a>
   </div>
 </header>
@@ -42,7 +42,7 @@
 <script>
 const { $, esc } = UI;
 UI.info.then((r) => {
-  document.title = r.name + ' · Chopdesk';
+  document.title = r.name + ' · ChopCue';
   $('#name').textContent = r.name;
   $('#kitchenLink').href = '/r/' + r.slug + '/kitchen';
   $('#adminLink').href = '/r/' + r.slug + '/admin';
