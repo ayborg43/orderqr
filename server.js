@@ -1320,7 +1320,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   // A guest proves they scanned the table by presenting its key; only id and label come back.
   if (req.method === "GET" && p === "/table") {
     const t = tableFor(rest, url.searchParams.get("table"), url.searchParams.get("k"));
-    return t ? json(res, 200, { table: { id: t.id, label: t.label } }) : json(res, 404, { error: "This QR code doesn’t match a table." });
+    return t ? json(res, 200, { table: { id: t.id, label: t.label } }) : json(res, 404, { error: "This QR code doesn’t match a table.", code: "TABLE_KEY_INVALID" });
   }
 
   if (req.method === "POST" && p === "/orders/preview") {
@@ -1332,7 +1332,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && p === "/orders") {
     const b = await bodyJson(req);
     const table = tableFor(rest, b.tableId, b.k);
-    if (!table) return json(res, 400, { error: "Invalid table. Please scan the QR code on your table again." });
+    if (!table) return json(res, 400, { error: "Invalid table. Please scan the QR code on your table again.", code: "TABLE_KEY_INVALID" });
     if (!BILL.stateOf(BCFG, rest).ordering) return json(res, 403, { error: "Ordering is temporarily unavailable here. Please ask a waiter.", code: "ORDERING_PAUSED" });
     if (b.idempotencyKey) {
       const dup = rest.orders.find((o) => o.idempotencyKey === b.idempotencyKey && o.tableId === table.id);
@@ -1363,7 +1363,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (tableId) {
       // Guest view: only this table's current visit, and only after proving the QR was scanned.
       const t = tableFor(rest, tableId, url.searchParams.get("k"));
-      if (!t) return json(res, 400, { error: "Invalid table" });
+      if (!t) return json(res, 400, { error: "Invalid table", code: "TABLE_KEY_INVALID" });
       return json(res, 200, { orders: guestOrders(rest, t.id) });
     }
     // Staff view, paged so the screens never download every order ever placed:
@@ -1443,7 +1443,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && p === "/assist") {
     const b = await bodyJson(req);
     const table = tableFor(rest, b.tableId, b.k);
-    if (!table) return json(res, 400, { error: "Invalid table" });
+    if (!table) return json(res, 400, { error: "Invalid table", code: "TABLE_KEY_INVALID" });
     const openReq = rest.assistRequests.find((r) => r.tableId === table.id && !r.done);
     if (openReq) return json(res, 200, { request: openReq, already: true }); // one open call per table
     if (rateHit(`as:${slug}:${ip}`, 20, 3600e3)) return tooMany(res, "Staff have been called several times already. Please wave to a team member.", 300);
@@ -1594,7 +1594,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   // Guest live feed for one table: pushes {id,status} whenever one of its orders changes.
   if (req.method === "GET" && p === "/table-events") {
     const table = tableFor(rest, url.searchParams.get("table"), url.searchParams.get("k"));
-    if (!table) return json(res, 400, { error: "Invalid table" });
+    if (!table) return json(res, 400, { error: "Invalid table", code: "TABLE_KEY_INVALID" });
     const key = `${slug}|${table.id}`;
     if (!tableClients.has(key)) tableClients.set(key, new Set());
     const set = tableClients.get(key);
