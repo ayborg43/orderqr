@@ -2,7 +2,7 @@
    Edit these three values and both pages update. */
 (() => {
   const LEGAL = {
-    operator: 'Chopdesk',          // the company or person that runs the platform
+    operator: 'ChopCue',          // the company or person that runs the platform
     email: '',                     // REQUIRED before launch: the address people write to about privacy and these terms
     updated: '9 December 2026',    // bump when either document changes
   };
