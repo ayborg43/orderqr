@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
-<title>Super admin · Chopdesk</title>
+<title>Super admin · ChopCue</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css?v=11">
+<link rel="stylesheet" href="/app.css?v=12">
 </head>
 <body>
 <header class="a-head"><div class="a-head__in">
-  <div class="a-brand"><span>Chopdesk</span><small>Super admin — whole platform</small></div>
+  <div class="a-brand"><span>ChopCue</span><small>Super admin — whole platform</small></div>
   <span class="spacer"></span>
   <button class="bar-burger" type="button" id="navBtn" aria-expanded="false" aria-controls="navDrawer" aria-label="Open menu"><span class="bar-burger__bars" aria-hidden="true"></span></button>
   <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
@@ -27,7 +27,7 @@
 
 <main class="wrap" id="loginWrap">
   <form class="auth-card" id="loginForm" style="margin:10vh auto">
-    <span class="auth-card__brand">Chopdesk platform</span>
+    <span class="auth-card__brand">ChopCue platform</span>
     <h2>Super admin sign in</h2>
     <p class="auth-card__msg">Platform operator only. Restaurant staff use the <a href="/login">staff login</a>.</p>
     <label class="field"><span>Username</span><input type="text" id="u" autocomplete="username" required></label>
@@ -54,7 +54,7 @@
   </section>
 </main>
 
-<script src="/ui.js?v=11"></script>
+<script src="/ui.js?v=12"></script>
 <script>
 const { $, esc, fmt, icon, api, send } = UI;
 const SA = (p) => '/api/superadmin' + p;

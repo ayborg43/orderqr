@@ -561,7 +561,7 @@ test("page basics for assistive technology: language, landmarks, headings, skip 
   const home = await page("/");
   assert.match(home, /<main id="main">/); assert.match(home, /<\/main>\s*<footer/); assert.match(home, /class="skip" href="#main"/);
   assert.ok(!/<h4>/.test(home), "footer headings follow the page outline");
-  assert.ok(!/aria-label="Chopdesk home"/.test(home) && !/aria-label="Chopdesk home"/.test(await page("/signup")), "the logo link is named by its visible text");
+  assert.ok(!/aria-label="ChopCue home"/.test(home) && !/aria-label="ChopCue home"/.test(await page("/signup")), "the logo link is named by its visible text");
   assert.match(home, /class="n-quotes"[^>]*tabindex="0"/, "the scrolling quotes can be reached by keyboard");
   assert.match(await page(`/r/${REST}/guest`), /<h1 class="sr"/);
   assert.match(await page(`/r/${REST}/admin`), /<h1 class="sr"/);

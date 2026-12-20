@@ -14,7 +14,7 @@ import { readFileSync, existsSync } from "node:fs";
 
 const pub = (f) => new URL(`../public/${f}`, import.meta.url);
 const PAGES = ["index", "signup", "login", "pricing", "terms", "privacy"];
-const HOST = "https://chopdesk.propertypadi.com";
+const HOST = "https://chopcue.com.ng";
 
 const meta = (html, key) => {
   const out = [];

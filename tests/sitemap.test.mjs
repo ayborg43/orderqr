@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { startServer } from "./helpers.mjs";
 
-const CANONICAL = "https://chopdesk.propertypadi.com";
+const CANONICAL = "https://chopcue.com.ng";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PUBLIC = path.join(ROOT, "public");
 

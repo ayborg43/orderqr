@@ -1,0 +1,100 @@
+/* ChopCue marketing config and renderer. Used by the landing and pricing pages.
+   ONE place to change numbers, plans and contact details: edit SITE below, nothing else.
+
+   OWNER TO CONFIRM before this goes live (see the PR description):
+     - whatsapp.number : international format, digits only, no "+" (e.g. 2348012345678). Empty hides the WhatsApp buttons.
+     - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
+     - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
+     - plans[].tables  : keep equal to the backend limits (PLAN_TABLES_* in billing config) once billing is on. */
+(() => {
+  const SITE = {
+    brand: 'ChopCue',
+    domain: 'chopcue.com.ng',
+    currency: '₦',
+    whatsapp: {
+      number: '',
+      demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
+      helpText: 'Hello ChopCue, I have a question about your QR ordering.',
+    },
+    plans: [
+      {
+        id: 'free', name: 'Free', price: 0, yearly: null,
+        blurb: 'Try ChopCue with a small dining room.',
+        tables: 5,
+        features: ['Up to 5 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Staff logins'],
+        cta: { label: 'Start free', href: '/signup' },
+      },
+      {
+        id: 'starter', name: 'Starter', price: null, yearly: null, featured: true,
+        blurb: 'For one busy restaurant.',
+        tables: 20,
+        features: ['Everything in Free', 'Up to 20 tables', 'Help from our team to set up your menu'],
+        cta: { label: 'Book a demo', demo: true },
+      },
+      {
+        id: 'pro', name: 'Pro', price: null, yearly: null,
+        blurb: 'For big rooms and lounges.',
+        tables: 100,
+        features: ['Everything in Starter', 'Up to 100 tables', 'Priority help on WhatsApp'],
+        cta: { label: 'Book a demo', demo: true },
+      },
+    ],
+  };
+  window.CHOPCUE = SITE;
+
+  const wa = (text) => SITE.whatsapp.number
+    ? 'https://wa.me/' + SITE.whatsapp.number + '?text=' + encodeURIComponent(text) : '';
+  const money = (n) => SITE.currency + Number(n).toLocaleString('en-NG');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // [data-wa="demo|help"] links open WhatsApp; hidden when no number is set.
+  // [data-demo] links are "Book a demo": WhatsApp if available, else the sign-up page.
+  function hydrateLinks() {
+    document.querySelectorAll('[data-wa]').forEach((a) => {
+      const url = wa(a.dataset.wa === 'demo' ? SITE.whatsapp.demoText : SITE.whatsapp.helpText);
+      if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.hidden = true;
+    });
+    document.querySelectorAll('[data-demo]').forEach((a) => {
+      const url = wa(SITE.whatsapp.demoText);
+      if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else a.href = '/signup';
+    });
+  }
+
+  function priceHtml(p, yearly) {
+    const v = yearly && p.yearly != null ? p.yearly : p.price;
+    if (v === 0) return '<p class="n-plan__price">' + money(0) + '<small>per month · no card needed</small></p>';
+    if (v == null) return '<p class="n-plan__price n-plan__price--tbc">' + SITE.currency + '<span class="tbc">price to be confirmed</span><small>Ask us on WhatsApp for the current price</small></p>';
+    return '<p class="n-plan__price">' + money(v) + '<small>per ' + (yearly && p.yearly != null ? 'year' : 'month') + '</small></p>';
+  }
+
+  function render(el, yearly) {
+    el.innerHTML = SITE.plans.map((p) => {
+      const href = p.cta.demo ? '#' : p.cta.href;
+      return '<article class="n-plan' + (p.featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
+        (p.featured ? '<span class="n-plan__tag">Most restaurants start here</span>' : '') +
+        '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(p.blurb) + '</p>' +
+        priceHtml(p, yearly) +
+        '<ul>' + p.features.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul>' +
+        '<a class="n-btn ' + (p.featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + href + '"' + (p.cta.demo ? ' data-demo' : '') + '>' + esc(p.cta.label) + '</a>' +
+        '</article>';
+    }).join('');
+    hydrateLinks();
+  }
+
+  function pricing() {
+    const el = document.getElementById('plans');
+    if (!el) return;
+    const hasYearly = SITE.plans.some((p) => p.yearly != null);
+    const sw = document.getElementById('billingSwitch');
+    if (sw) sw.hidden = !hasYearly;
+    render(el, false);
+    if (hasYearly && sw) sw.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-term]'); if (!b) return;
+      sw.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      render(el, b.dataset.term === 'year');
+    });
+  }
+
+  const start = () => { hydrateLinks(); pricing(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

@@ -40,13 +40,13 @@ const encodes = async (query, expectedUrl, cookie = srv.cookie) => {
 };
 
 before(async () => {
-  srv = await startServer(PORT, { env: { PUBLIC_BASE_URL: "https://chopdesk.propertypadi.com" } });
+  srv = await startServer(PORT, { env: { PUBLIC_BASE_URL: "https://chopcue.com.ng" } });
 });
 after(() => srv?.stop());
 
 test("table QR encodes the canonical production guest URL and the table's secret key", async () => {
-  await encodes("r=test-restaurant&table=5", `https://chopdesk.propertypadi.com/r/test-restaurant/guest?table=5&k=${srv.keys["5"]}`);
-  await encodes("r=test-restaurant&table=12", `https://chopdesk.propertypadi.com/r/test-restaurant/guest?table=12&k=${srv.keys["12"]}`);
+  await encodes("r=test-restaurant&table=5", `https://chopcue.com.ng/r/test-restaurant/guest?table=5&k=${srv.keys["5"]}`);
+  await encodes("r=test-restaurant&table=12", `https://chopcue.com.ng/r/test-restaurant/guest?table=12&k=${srv.keys["12"]}`);
 });
 
 test("QR codes are manager-only, and unknown restaurants or tables get none", async () => {
@@ -61,6 +61,6 @@ test("each restaurant's QR points at its own address and only its own manager ca
   assert.equal(c.status, 201);
   const kano = (c.headers.get("set-cookie") || "").split(";")[0];
   const keys = Object.fromEntries((await (await fetch(`${base}/api/r/kano-kitchen/tables`, { headers: { Cookie: kano } })).json()).tables.map((t) => [t.id, t.key]));
-  await encodes("r=kano-kitchen&table=3", `https://chopdesk.propertypadi.com/r/kano-kitchen/guest?table=3&k=${keys["3"]}`, kano);
+  await encodes("r=kano-kitchen&table=3", `https://chopcue.com.ng/r/kano-kitchen/guest?table=3&k=${keys["3"]}`, kano);
   assert.equal((await fetch(`${base}/qr?r=kano-kitchen&table=3`, { headers: { Cookie: srv.cookie } })).status, 401, "another restaurant's manager cannot fetch it");
 });

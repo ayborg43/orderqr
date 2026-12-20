@@ -1,4 +1,4 @@
-# Chopdesk: Spec & Plan (MVP)
+# ChopCue: Spec & Plan (MVP)
 
 ## 1. Scope (agreed)
 
