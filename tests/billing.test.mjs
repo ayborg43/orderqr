@@ -309,7 +309,7 @@ test("reminder emails go out once", async () => {
   const outbox = mkdtempSync(path.join(tmpdir(), "chopcue-bill-mail-"));
   const s = await startServer(3330, { env: { SESSION_SECRET: "billing-test-secret-billing-test", MAIL_OUTBOX_DIR: outbox, PUBLIC_BASE_URL: "https://chopcue.com.ng", TRIAL_DAYS: "1", BILLING_SWEEP_MS: "150" } });
   try {
-    const sent = async () => { await new Promise((r) => setTimeout(r, 900)); return readdirSync(outbox).map((f) => JSON.parse(readFileSync(path.join(outbox, f), "utf8"))).filter((m) => /trial ends/.test(m.subject)); };
+    const sent = async () => { await new Promise((r) => setTimeout(r, 900)); return readdirSync(outbox).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(outbox, f), "utf8"))).filter((m) => /trial ends/.test(m.subject)); };
     const first = await sent();
     assert.equal(first.length, 1, "one reminder for the one trial that is about to end");
     assert.equal(first[0].to, "admin@test.example"); assert.match(first[0].text, /https:\/\/chopcue\.com\.ng\/r\/test-restaurant\/billing/);
