@@ -165,7 +165,7 @@ function renderOrders() {
       <td data-label="Table"><strong>${esc(o.tableLabel)}</strong></td>
       <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
       <td data-label="Total" class="num">${fmt(o.total)}</td>
-      <td data-label="Payment">${o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
+      <td data-label="Payment">${o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
       <td data-label="Status">${statusCell(o)}</td></tr>`).join('')}</tbody></table>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
     : `<div class="empty-row">${allOrders.length ? 'No orders with this status.' : 'No orders yet. Place one as a guest and it will show up here.'}</div>`;
 }
