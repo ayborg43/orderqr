@@ -277,8 +277,11 @@ function renderSummary(reqs) {
 window.doneAssist = async (id) => { await send(UI.R('/assist/') + id + '/done', 'POST'); load(); };
 window.toggleAvail = async (id, available) => { await send(UI.R('/menu/') + id + '/availability', 'PATCH', { available }); load(); };
 async function saveSettings() {
+  const card = $('#cardPct').value.trim() === '' ? 0 : parseNum($('#cardPct').value, { max: 100 });
+  const hol = $('#holPct').value.trim() === '' ? 0 : parseNum($('#holPct').value, { max: 100 });
+  if (Number.isNaN(card) || Number.isNaN(hol)) { $('#savedMsg').innerHTML = `<span class="muted" role="alert" style="color:var(--paprika-deep)">${PCT_MSG}</span>`; return; }
   const btn = $('#saveBtn'); btn.disabled = true;
-  const { ok, data } = await send(UI.R('/settings'), 'PATCH', { restaurantName: $('#restNameInput').value, cardSurchargePct: parseFloat($('#cardPct').value) || 0, holidaySurchargePct: parseFloat($('#holPct').value) || 0, holidayMode: $('#holMode').checked });
+  const { ok, data } = await send(UI.R('/settings'), 'PATCH', { restaurantName: $('#restNameInput').value, cardSurchargePct: card, holidaySurchargePct: hol, holidayMode: $('#holMode').checked });
   btn.disabled = false; settingsDirty = !ok;
   $('#savedMsg').innerHTML = ok ? `<span class="saved">${icon('check')}Saved</span>` : `<span class="muted" style="color:var(--paprika-deep)">${esc(data.error || 'Could not save — try again.')}</span>`;
   if (ok && data.restaurant) { $('#restName').textContent = data.restaurant; document.title = 'Admin — ' + data.restaurant; }
@@ -340,9 +343,19 @@ function openDish(id) {
 }
 $('#addDish').onclick = () => openDish(null);
 $('#menuAdmin').addEventListener('click', e => { const b = e.target.closest('[data-edit]'); if (b) openDish(b.dataset.edit); });
+// Plain-number check for money and percentages. Accepts 2500, 4,500, 2500.50; rejects N2500, ₦2500, abc and empty with a clear message.
+function parseNum(raw, { max = Infinity } = {}) {
+  const t = String(raw).trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+  const n = Number(t); return n <= max ? n : NaN;
+}
+const PRICE_MSG = 'Type the price as a plain number, like 2500 or 4,500. Do not type ₦ or N.';
+const PCT_MSG = 'Type a percentage between 0 and 100, like 7.5. Leave 0 for none.';
 $('#dishForm').onsubmit = async (e) => {
   e.preventDefault();
-  const body = { name: $('#dName').value, desc: $('#dDesc').value, price: parseFloat($('#dPrice').value.replace(/,/g, '')), category: $('#dCat').value, station: $('#dStation').value, dietary: $$('#dDiet input:checked').map(c => c.value) };
+  const price = parseNum($('#dPrice').value);
+  if (Number.isNaN(price) || price <= 0) { $('#dishErr').innerHTML = icon('alert') + '<span>' + PRICE_MSG + '</span>'; $('#dishErr').hidden = false; $('#dPrice').focus(); return; }
+  const body = { name: $('#dName').value, desc: $('#dDesc').value, price, category: $('#dCat').value, station: $('#dStation').value, dietary: $$('#dDiet input:checked').map(c => c.value) };
   const btn = $('#dishSave'); btn.disabled = true;
   const { ok, data } = editingId ? await send(UI.R('/menu/') + editingId, 'PATCH', body) : await send(UI.R('/menu'), 'POST', body);
   if (!ok) { btn.disabled = false; $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not save the dish.') + '</span>'; $('#dishErr').hidden = false; return; }
