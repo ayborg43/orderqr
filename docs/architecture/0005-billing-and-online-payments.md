@@ -1,55 +1,38 @@
 # 0005: Billing and online payments (Paystack)
 
-Status: part 1 (subscriptions) implemented behind `BILLING_ENABLED` (off by default). Part 2 (guest payments) is design only.
-Supersedes the "no money" stance of 0004 only when the flag is on. With the flag off nothing changes.
+Status: restaurant subscriptions are built. Online payment opens only with `BILLING_ENABLED=1` plus a Paystack key. Guest payments (part 2) are design only.
 
-## 1. Restaurant subscriptions (built)
+## 1. Restaurant plans (built)
 
-**Plans.** `free` (5 tables), `starter` (20), `pro` (100). Limits are env-tunable. Paid plans map to Paystack plan codes (`PAYSTACK_PLAN_STARTER`, `PAYSTACK_PLAN_PRO`) created by hand in the dashboard. Amounts are kobo on Paystack's side; the app never sets prices.
+**Plans** (config, `BILLING_PLANS`; keep equal to `public/site.js`): Starter 10 tables ₦10,000/month, Standard 30 tables ₦15,000, Large 80 tables ₦30,000. Yearly is 10 months. No free plan.
 
-**Lifecycle** (state in `rest.billing`, one JSONB doc per restaurant, no new tables):
+**Lifecycle** (state in `rest.billing`, inside the restaurant's JSONB row):
 
-| State | How it starts | Access |
+| Status | When | Guests can order |
 |---|---|---|
-| trialing | New restaurant, `BILLING_TRIAL_DAYS` (14), no card, starter limits | paid limits |
-| active | `charge.success` or `subscription.create` for a known plan | paid limits |
-| past_due | `invoice.payment_failed` | paid limits for `BILLING_GRACE_DAYS` (7) |
-| lapsed / canceled | Grace over, trial over, or cancel | free limits |
-| comp | Super admin grant (bank-transfer payers) | granted plan until expiry |
+| trial | 14 days from sign-up, no card, Standard limits (30 tables) | yes |
+| active | a paid period is running | yes |
+| grace | trial or paid period ended, 7 days | yes |
+| locked | grace over and payment is open | no (manager still signs in, nothing is deleted, data kept 90 days) |
+| pilot | trial ended while online payment is still closed | yes |
+| exempt | super admin switch | yes |
 
-Paystack does not retry failed subscription charges (status becomes `attention`), so the grace window is ours.
+**Payment is closed by default.** `paymentsOpen = BILLING_ENABLED=1 AND a usable key`. While closed, nothing can lock, no reminders go out, checkout and the webhook answer 503, and the screens read `paymentsOpen:false` to show "online payment opens soon". The table cap and trial are always on. A `sk_live_` key is ignored unless `PAYSTACK_ALLOW_LIVE=1`. The first boot with payment open gives restaurants whose trial already ended one final week.
 
-**Downgrade is soft.** Nothing is deleted or hidden. An over-limit restaurant keeps all tables and guests keep ordering. Only adding tables returns `402 PLAN_LIMIT`. Hard-locking tables above the limit is an owner decision (open question 1).
+**Table cap.** `POST /tables` returns 402 `PLAN_LIMIT` at the plan limit. Sign-up refuses more than the trial limit. Existing restaurants above their limit keep everything and just cannot add tables.
 
-**Checkout.** Manager calls `POST /api/r/:slug/billing/checkout {plan}`. Server calls Paystack Initialize Transaction with `plan`, the manager email and metadata (slug), and returns `authorization_url`. Checking out charges at once, so remaining trial days are lost. `POST /billing/verify {reference}` confirms on return. Cancel uses `POST /subscription/disable`; manage-card link uses `GET /subscription/:code/manage/link`.
+**Checkout.** The app, not Paystack, owns the price. `POST /api/r/:slug/billing/checkout {plan, interval}` stores a pending record (plan, interval, amount in kobo), calls Initialize Transaction with that amount, and returns the hosted `authorization_url`. A plan is refused if the restaurant has more tables than it allows.
 
-**Webhook** `POST /api/billing/webhook`:
-- Raw body is read as bytes. Signature is checked in constant time. Supported: legacy `x-paystack-signature` (HMAC SHA512 of body, secret key) and `Paystack-Signature: t=..,v1=..` (HMAC SHA512 of `t.body`, `whsec_` secret, 300 s tolerance).
-- Idempotent: sha256 of the raw body is kept in `rest.billing.seen` (last 100). Paystack resends are not idempotent, so this matters.
-- Handlers set absolute values, never increments. Events for an older subscription are ignored.
-- A charge counts only if currency is NGN and the plan is known by Paystack `plan_code` or by an open checkout reference. A plan named only in metadata is never trusted.
-- Unplaceable events return 409 so Paystack retries; unused events return 200.
-- Failure on first `invoice.payment_failed` emails the manager.
+**Webhook** `POST /api/paystack/webhook`: the raw body is checked with HMAC SHA512 and the secret key (`x-paystack-signature`, constant-time). Only `charge.success` counts, and only for a pending checkout this server started, with the same reference, amount and NGN. It is idempotent on the reference, so the webhook, the return-page verify and Paystack resends count once. Other events get 200 so Paystack stops retrying. Paystack retries failures every 3 minutes four times, then hourly for 72 hours.
 
-**Super admin.** `GET /api/superadmin/billing` (paying, trialing, past due, comp, free, MRR in NGN, config problems, per-restaurant rows). `POST /api/superadmin/restaurants/:slug/billing/grant {plan, days}` for manual comps (refused when a live Paystack subscription exists).
+**Reminders.** An hourly sweep emails managers once per stage: trial 7 days and 2 days, renewal 3 days, grace, locked. A new payment re-arms them.
 
-**Deploy note.** The Dockerfile now copies `billing.js`; without it production would crash on import.
+**Super admin.** `/superadmin/billing` and `/api/superadmin/restaurants/:slug/billing`: set plan, extend trial, mark paid (bank transfer), exempt. Every action is audited.
+
+**Status API for screens.** `GET /api/billing/plans` (public), `GET /api/r/:slug/billing` (manager): status, plan, limits, days left, `paymentsOpen`, `ordering`, payments. `GET /api/r/:slug/` and `/menu` carry `ordering`.
 
 ## 2. Guest online payment (design only)
+Pay at the counter stays the default. Per-restaurant Paystack subaccount (`ACCT_...`), order gets a platform fee column, `POST /orders/:id/pay` initializes with `subaccount`, flat `transaction_charge` (kobo) and `bearer`. Payment is confirmed by `charge.success` plus verify, never by the browser redirect. The money rule in ADR 0004 must be rewritten to include the fee. Subaccount creation: the docs table names the bank field `bank_code`, while the sample request shows `settlement_bank`. Send `bank_code` and confirm in test mode.
 
-Default stays pay-at-counter. Online payment is optional per restaurant.
-
-1. Restaurant onboarding creates a Paystack subaccount (`business_name`, bank, `account_number`, `percentage_charge`) and stores only the `ACCT_...` code on the restaurant. Docs show `settlement_bank` in the example but the parameter table says `bank_code`: test both in test mode before coding.
-2. Add `platformFee` (kobo) and `payment {provider, reference, status}` to the order. ADR 0004's totals rule must be rewritten to include the fee; totals stay priced server-side.
-3. `POST /api/r/:slug/orders/:id/pay` initializes a transaction with `amount` (server total), `subaccount`, flat `transaction_charge` (platform fee, goes to the main account) and `bearer`.
-4. Confirmation only by `charge.success` webhook plus `verify`, never by the browser redirect. Reuse the same signature and dedupe code. Order moves `awaiting-collection` to `paid` through the existing transition.
-5. Refunds, chargebacks and fee disclosure to guests need owner policy before launch.
-
-## Open decisions for the owner
-1. Soft limit vs hard lock of tables above the free limit.
-2. Prices and table limits per plan.
-3. Platform fee level and who bears the Paystack fee (`bearer`).
-4. Trial length and whether trial needs a card.
-
-## Out of scope
-Frontend billing screens (admin "Billing" tab, super admin view). API is ready; frontend owns `public/*.html`.
+## Decisions for the owner
+Platform fee and who pays Paystack's fee; whether to hard-lock tables above the limit; legal wording on Terms and Privacy.
