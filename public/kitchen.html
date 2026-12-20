@@ -140,7 +140,13 @@ function render() {
 }
 window.setStatus = async (id, status) => { await send(UI.R('/orders/') + id, 'PATCH', { status }); load(); };
 window.confirmPay = async (id) => { await send(UI.R('/orders/') + encodeURIComponent(id) + '/confirm-payment', 'POST'); load(); };
-window.cancelOrder = async (id) => { if (confirm('Cancel this order because the kitchen cannot fulfil it? The guest will be told.')) setStatus(id, 'Cancelled'); };
+window.cancelOrder = async (id) => {
+  if (!confirm('Cancel this order because the kitchen cannot fulfil it? The guest will be told.')) return;
+  const { ok, data } = await send(UI.R('/orders/') + id, 'PATCH', { status: 'Cancelled' });
+  // A paid order can only be voided by a manager (after refunding the guest): say so instead of failing silently.
+  if (!ok) alert(data?.code === 'PAID_ORDER' ? data.error : 'Could not cancel the order. Try again.');
+  load();
+};
 $('#stations').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; station = b.dataset.s; render(); });
 
 function setConn(cls, txt) { $('#connWrap').className = 'k-live ' + cls; $('#conn').textContent = txt; }
