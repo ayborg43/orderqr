@@ -189,6 +189,29 @@ starts empty — there is no demo restaurant and there are no default logins.
 - **Staff order lists are paged.** The kitchen loads only unfinished orders; admin loads
   unfinished orders plus the last 24 hours and has a "Load older orders" button.
 
+## Plans and billing (Paystack)
+
+Pricing is **provisional** (see `/Users/ayokhm/OpenBot/Shared/chopcue/pricing.md`), so every number is config, not code. Defaults: Starter ₦10,000/month (up to 10 tables), Standard ₦15,000 (30), Large ₦30,000 (80); a year costs 10 months. Same features on every plan. New restaurants get a 14-day trial on the Standard limits, no card.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `PAYSTACK_SECRET_KEY` | unset | Unset = online payment off (trial and superadmin controls still work). Use an `sk_test_` key. An `sk_live_` key is refused unless `PAYSTACK_ALLOW_LIVE=1`. |
+| `BILLING_PLANS` | built-in three | JSON `[{"id","name","tables","monthly","annual"}]` in naira. `annual` defaults to 10 × monthly. |
+| `TRIAL_DAYS` / `TRIAL_PLAN` | 14 / `standard` | Trial length and the plan whose table limit it uses. |
+| `GRACE_DAYS` | 7 | Days after the paid period ends when guests can still order. |
+| `RETENTION_DAYS` | 90 | How long data is kept after a lapse. **Reported only; nothing is deleted yet.** |
+| `BILLING_ENFORCE` | on | `0` turns off locking and the table cap. |
+
+**Life cycle:** trial → (pay) active → period ends → 7 days grace → locked. When locked, guests get "ordering paused" (`403 ORDERING_PAUSED`; `GET /api/r/<slug>/` and `/menu` return `ordering:false`). The manager's admin, menu and orders stay open and nothing is deleted. Paying turns ordering back on at once. Tables over the plan limit are refused with `402 PLAN_LIMIT`. Restaurants that existed before billing get a fresh trial the first time the new version boots.
+
+**Paying:** the manager opens `/r/<slug>/billing`, picks a plan (monthly or annual) and is sent to Paystack's hosted page (card or bank transfer; card details never touch this server). One payment covers one period. Auto-renewal is not built; reminders go by email 7 and 2 days before the trial ends and 3 days before renewal, and when grace starts and ends.
+
+**Webhook:** in the Paystack dashboard (Settings → API Keys & Webhooks) set the webhook URL to `https://chopcue.com.ng/api/paystack/webhook`. Calls are checked with HMAC-SHA512 of the raw body (`x-paystack-signature`) and a payment counts once per reference, so retries and the return page cannot double-pay. The amount, currency and reference must match a checkout this server started. The keys go in the environment only.
+
+**Superadmin:** `/superadmin/billing` lists every restaurant with its status and can change the plan, extend a trial, mark a restaurant paid (manual payment) or give a free pass. API: `GET/POST /api/superadmin/restaurants/<slug>/billing`. The overview also shows status counts.
+
+**Testing without keys:** `npm test` runs a mock Paystack server (`PAYSTACK_API_BASE`, ignored in production) and signs webhooks itself, so nothing real is called.
+
 ## Legal pages
 
 `/privacy` (Privacy Policy) and `/terms` (Terms of Service) are public, indexable, and linked from the home

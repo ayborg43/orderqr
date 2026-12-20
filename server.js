@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
+import * as BILL from "./billing.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,9 @@ const PORT = process.env.PORT || 3000;
 const IS_PROD = process.env.NODE_ENV === "production" || !!process.env.VERCEL;
 const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? "/tmp/orderqr-data" : path.join(ROOT, "data"));
 const STORE_FILE = path.join(DATA_DIR, "store.json");
+// Plans, trial, grace and Paystack settings come from the environment (see billing.js); a bad value stops the app at boot.
+const BCFG = BILL.loadConfig(process.env, { isProd: IS_PROD });
+if (BCFG.paystack.blockedLive) console.error("PAYSTACK_SECRET_KEY is a live key but PAYSTACK_ALLOW_LIVE is not 1: payments stay off (test keys only for now).");
 
 /* Multi-restaurant platform. Every restaurant ("tenant") lives under its own
    slug and owns its menu, tables, orders, settings and staff logins. The
@@ -58,11 +62,13 @@ const makeTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 
 // It starts at 0: restaurants opt in. `v: 2` marks settings that use this default.
 const defaultSettings = () => ({ cardSurchargePct: 0, holidaySurchargePct: 10, holidayMode: false, v: 2 });
 function newRestaurant({ slug, name, tables = 10, sampleMenu = true }) {
-  return {
+  const rest = {
     slug, name, createdAt: new Date().toISOString(),
     tables: makeTables(tables), menu: sampleMenu ? clone(seedMenu) : [],
     orders: [], assistRequests: [], settings: defaultSettings(), seq: 1000, staff: [], sessions: {},
   };
+  BILL.ensureBilling(BCFG, rest); // the free trial starts at signup
+  return rest;
 }
 
 /* --- Passwords: scrypt with a per-account salt --- */
@@ -358,6 +364,7 @@ async function loadStore() {
   }
   for (const rest of Object.values(store.restaurants)) {
     rest.sessions ||= {};
+    if (BILL.ensureBilling(BCFG, rest)) markRest(rest); // restaurants from before billing get a fresh trial from this boot
     // The old default silently added a 1.5% "card surcharge" to every order, but the app takes no
     // card payments. Restaurants that still have exactly that default are reset to no charge once.
     if (rest.settings && rest.settings.v !== 2) {
@@ -677,6 +684,8 @@ async function createRestaurant(req, res) {
     tables = Number(b.tables);
     if (!Number.isInteger(tables) || tables < 1 || tables > 60) return json(res, 400, { error: "Enter a whole number from 1 to 60.", field: "tables" });
   }
+  const trialCap = BILL.planById(BCFG, BCFG.trialPlan).tables;
+  if (BCFG.enforce && tables > trialCap) return json(res, 400, { error: `The free trial includes up to ${trialCap} tables. Start with ${trialCap} or fewer; you can add more on a bigger plan.`, field: "tables" });
   const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
   rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
   if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
@@ -799,6 +808,7 @@ function requireSuper(req, res) {
   if (!sa) { json(res, 401, { error: "Super admin sign-in required", code: "AUTH_REQUIRED" }); return null; }
   return sa;
 }
+const billingBrief = (rest) => { const { plan, planName, tables, tableLimit, interval, status, exempt, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering } = BILL.stateOf(BCFG, rest); return { plan, planName, tables, tableLimit, interval, status, exempt, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering }; };
 const restSummary = (rest) => {
   const paid = rest.orders.filter((o) => o.payment?.state === "paid");
   return {
@@ -806,6 +816,7 @@ const restSummary = (rest) => {
     tables: rest.tables.length, menuItems: rest.menu.length, staff: rest.staff.map((a) => ({ username: a.username, role: a.role })),
     orders: rest.orders.length + archivedOf(rest.slug).orders, awaitingCollection: rest.orders.filter((o) => o.payment?.state === "awaiting-collection" && o.status !== "Cancelled").length,
     collected: money(paid.reduce((s, o) => s + o.total, 0) + archivedOf(rest.slug).collected), openAssists: rest.assistRequests.filter((r) => !r.done).length,
+    billing: billingBrief(rest),
     lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : archivedOf(rest.slug).lastAt,
   };
 };
@@ -879,6 +890,7 @@ async function handleSuperadmin(req, res, url) {
         collected: money(restaurants.reduce((s, r) => s + r.collected, 0)),
         awaitingCollection: restaurants.reduce((s, r) => s + r.awaitingCollection, 0),
         openAssists: restaurants.reduce((s, r) => s + r.openAssists, 0),
+        billing: restaurants.reduce((m, r) => { m[r.billing.status] = (m[r.billing.status] || 0) + 1; return m; }, {}),
       },
       system: systemStats(),
     });
@@ -898,6 +910,15 @@ async function handleSuperadmin(req, res, url) {
     for (const k of [...tableClients.keys()]) if (k.startsWith(rest.slug + "|")) { endAll(tableClients.get(k)); tableClients.delete(k); }
     await saveStore();
     return json(res, 200, { ok: true, deleted: rest.slug });
+  }
+  if (sub === "/billing") {
+    if (req.method === "GET") return json(res, 200, { billing: billingBrief(rest), payments: rest.billing.payments.slice(-20).reverse(), log: rest.billing.log.slice(-20).reverse(), plans: BILL.publicPlans(BCFG), paystack: BCFG.paystack.mode });
+    if (req.method === "POST") {
+      const r = BILL.adminAction(BCFG, rest, await bodyJson(req), `superadmin:${sa.username}`);
+      if (r.error) return json(res, 400, { error: r.error, field: r.field });
+      await persist(rest);
+      return json(res, 200, { ok: true, billing: billingBrief(rest) });
+    }
   }
   const reset = sub.match(/^\/staff\/([^/]+)\/reset-password$/);
   if (req.method === "POST" && reset) {
@@ -928,6 +949,8 @@ async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p.startsWith("/api/superadmin/")) return handleSuperadmin(req, res, url);
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
+  if (req.method === "GET" && p === "/api/billing/plans") return json(res, 200, { currency: BILL.CURRENCY, trialDays: BCFG.trialDays, trialPlan: BCFG.trialPlan, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG) });
+  if (req.method === "POST" && p === "/api/paystack/webhook") return paystackWebhook(req, res);
   if (req.method === "GET" && p === "/api/restaurants/check") {
     const slug = String(url.searchParams.get("slug") || "").toLowerCase();
     const problem = slugProblem(slug);
@@ -1003,6 +1026,69 @@ function superResetValid(token) {
 }
 const passwordProblem = (pw) => (typeof pw !== "string" || pw.length < 8 || pw.length > 200 ? "Password must be at least 8 characters." : null);
 
+/* --- Billing: plan, trial, grace, lock; Paystack checkout and webhook (rules live in billing.js) ---
+   Each restaurant has `rest.billing`. A restaurant pays per period through Paystack's hosted page (card or bank
+   transfer); only a signature-verified webhook, or a verified return visit, can extend the period, and only for a
+   checkout this server started, at the price it asked. A lapsed restaurant keeps a 7-day grace, then guests cannot place
+   orders; the manager can still sign in, see data and pay. Nothing is deleted. */
+const restByHook = (slug) => (Object.prototype.hasOwnProperty.call(store.restaurants, slug) ? store.restaurants[slug] : null);
+const managerEmails = (rest) => rest.staff.filter((a) => a.role === "manager" && a.email).map((a) => a.email);
+const billingUrl = (rest) => (PUBLIC_BASE ? `${PUBLIC_BASE}/r/${rest.slug}/billing` : "");
+const naira = (kobo) => (kobo / 100).toLocaleString("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const fmtDay = (isoStr) => new Date(isoStr).toLocaleDateString("en-NG", { timeZone: APP_TZ, day: "numeric", month: "short", year: "numeric" });
+
+/* Turn a successful Paystack charge into a paid period, once. Returns "applied", "duplicate" or "ignored". */
+async function settleCharge(rest, data, by) {
+  const ref = data?.reference;
+  if (!ref) return "ignored";
+  if (rest.billing.payments.some((x) => x.reference === ref)) return "duplicate";
+  const pend = BILL.matchesPending(rest, data);
+  if (!pend) return "ignored"; // not a checkout we started, a wrong amount or currency, or not successful
+  const r = BILL.applyPayment(BCFG, rest, { reference: ref, plan: pend.plan, interval: pend.interval, amountKobo: pend.amountKobo, by });
+  if (r.duplicate) return "duplicate";
+  if (r.error) return "ignored";
+  await persist(rest);
+  const to = pend.email || managerEmails(rest)[0];
+  if (to) mailLater(to, `Payment received for ${oneLine(rest.name)}`, `Hello,\n\nWe received ${naira(pend.amountKobo)} for the ${BILL.planById(BCFG, pend.plan)?.name || pend.plan} plan (${pend.interval}) on ChopCue. Your restaurant is covered until ${fmtDay(r.paidUntil)}.\n\nReference: ${ref}\n`);
+  return "applied";
+}
+async function paystackWebhook(req, res) {
+  if (!BCFG.paystack.secret) return json(res, 503, { error: "Payments are not set up." });
+  const ip = clientIp(req);
+  const raw = await bodyRaw(req, 256 * 1024); // the signature covers the exact bytes, so the body is read raw
+  if (!BILL.verifyWebhook(BCFG.paystack.secret, raw, req.headers["x-paystack-signature"])) { if (rateHit(`hookbad:${ip}`, 60, 60e3)) return tooMany(res, "Too many bad requests."); return json(res, 401, { error: "Bad signature" }); }
+  let ev; try { ev = JSON.parse(raw.toString("utf8")); } catch { return json(res, 400, { error: "Bad JSON" }); }
+  // Anything but a successful charge is acknowledged and ignored: Paystack retries on non-2xx, so never 4xx a valid signed event.
+  let result = "ignored";
+  if (ev?.event === "charge.success") {
+    const rest = restByHook(String(ev.data?.metadata?.slug || ""));
+    if (rest) result = await settleCharge(rest, ev.data, "paystack-webhook");
+    console.log(JSON.stringify({ t: new Date().toISOString(), level: "info", msg: "paystack charge.success", ref: ev.data?.reference, result }));
+  }
+  return json(res, 200, { ok: true, result });
+}
+const REMINDER_TEXT = {
+  "trial-7d": (r, st) => ["Your ChopCue trial ends in a week", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan any time before then so guests can keep ordering.`],
+  "trial-2d": (r, st) => ["Your ChopCue trial ends in 2 days", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan so guests can keep ordering.`],
+  "renew-3d": (r, st) => ["Your ChopCue plan renews in 3 days", `${oneLine(r.name)} is paid until ${fmtDay(st.endsAt)}. Renew before then so guests can keep ordering.`],
+  grace: (r, st) => ["Action needed: ChopCue ordering will pause", `The plan for ${oneLine(r.name)} ended. Guests can keep ordering until ${fmtDay(st.graceEndsAt)}; after that ordering is paused (you can still sign in, and nothing is deleted). Pick a plan to continue.`],
+  locked: (r, st) => ["ChopCue ordering is paused", `Guest ordering for ${oneLine(r.name)} is paused because no plan is active. Your menu, orders and settings are kept until ${fmtDay(st.dataKeptUntil)}. Sign in and pick a plan to turn ordering back on.`],
+};
+async function billingSweep() {
+  let changed = false;
+  for (const rest of Object.values(store.restaurants)) {
+    if (!rest.billing) continue;
+    const st = BILL.stateOf(BCFG, rest);
+    for (const kind of BILL.dueReminders(BCFG, rest)) {
+      rest.billing.notified[kind] = new Date().toISOString(); changed = true; markRest(rest);
+      const [subject, body] = REMINDER_TEXT[kind](rest, st), link = billingUrl(rest);
+      for (const to of managerEmails(rest)) mailLater(to, subject, `Hello,\n\n${body}\n${link ? `\nPlans and payment: ${link}\n` : ""}`);
+    }
+  }
+  if (changed) await saveStore().catch(() => {});
+}
+if (!process.env.VERCEL) setInterval(() => { billingSweep().catch(() => {}); }, parseInt(process.env.BILLING_SWEEP_MS, 10) || 3600e3).unref();
+
 /* --- Guests: sessions, secret table keys, public order view --- */
 const SESSION_IDLE_MS = 2 * 3600e3, SESSION_MAX_MS = 12 * 3600e3;
 const FINAL = new Set(["Served", "Cancelled"]);
@@ -1044,7 +1130,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req) });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), ordering: BILL.stateOf(BCFG, rest).ordering });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -1139,7 +1225,43 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   }
 
   // --- guest-facing reads ---
-  if (req.method === "GET" && p === "/menu") return json(res, 200, { restaurant: rest.name, slug, items: rest.menu, settings: rest.settings });
+  // --- billing (manager): plan, status, checkout ---
+  if (p === "/billing" || p.startsWith("/billing/")) {
+    const staff = staffOnly(["manager"]); if (!staff) return;
+    const bill = () => ({ ...BILL.stateOf(BCFG, rest), currency: BILL.CURRENCY, trialDays: BCFG.trialDays, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG), paystack: BCFG.paystack.mode, payments: rest.billing.payments.slice(-10).reverse().map(({ reference, plan, interval, amountKobo, at, until, source }) => ({ reference, plan, interval, amountKobo, at, until, source })) });
+    if (req.method === "GET" && p === "/billing") return json(res, 200, bill());
+    if (req.method === "POST" && p === "/billing/checkout") {
+      const b = await bodyJson(req), q = BILL.quote(BCFG, rest, b.plan, b.interval);
+      if (q.error) return json(res, 400, { error: q.error, field: q.field, code: q.code });
+      if (!BCFG.paystack.secret) return json(res, 503, { error: "Online payment is not switched on yet. Contact support to pay by bank transfer.", code: "PAYMENTS_OFF" });
+      if (rateHit(`chk:${slug}`, 10, 3600e3)) return tooMany(res, "Too many payment attempts. Try again later.", 3600);
+      const acct = rest.staff.find((a) => a.username === staff.username);
+      if (!acct?.email) return json(res, 400, { error: "Add your email under “Your account” first: Paystack sends the receipt there.", code: "NO_EMAIL" });
+      const reference = BILL.addPending(rest, q, acct.email);
+      await persist(rest);
+      try {
+        const init = await BILL.paystackInit(BCFG, { email: acct.email, amountKobo: q.amountKobo, reference, callbackUrl: `${resetBase(req)}/r/${slug}/billing`, metadata: { slug, plan: q.plan.id, interval: q.interval } });
+        return json(res, 200, { authorizationUrl: init.authorization_url, reference });
+      } catch (e) {
+        delete rest.billing.pending[reference]; await persist(rest);
+        console.error(JSON.stringify({ t: new Date().toISOString(), level: "error", msg: "paystack initialize failed", slug, error: e.message }));
+        return json(res, 502, { error: "Could not start the payment. Please try again in a moment.", code: "PAYSTACK" });
+      }
+    }
+    // The page Paystack sends the manager back to calls this, so the plan turns on at once even if the webhook is late.
+    if (req.method === "GET" && p === "/billing/verify") {
+      const ref = String(url.searchParams.get("reference") || "").slice(0, 120);
+      if (!rest.billing.payments.some((x) => x.reference === ref)) {
+        if (!rest.billing.pending[ref]) return json(res, 404, { error: "We don’t know that payment." });
+        let data; try { data = await BILL.paystackVerify(BCFG, ref); } catch { return json(res, 502, { error: "Could not check the payment just now. It will apply automatically once Paystack confirms it.", code: "PAYSTACK" }); }
+        const r = await settleCharge(rest, data, `verify:${staff.username}`);
+        if (r === "ignored" && data?.status !== "success") return json(res, 200, { ...bill(), result: data?.status || "pending" });
+      }
+      return json(res, 200, { ...bill(), result: "paid" });
+    }
+    return json(res, 404, { error: "Not found" });
+  }
+  if (req.method === "GET" && p === "/menu") return json(res, 200, { restaurant: rest.name, slug, items: rest.menu, settings: rest.settings, ordering: BILL.stateOf(BCFG, rest).ordering });
   // Dish photos are public like the menu. The URL carries the photo's version, so a match is cached for good.
   const photoGet = p.match(/^\/photos\/([\w-]+)$/);
   if (photoGet && (req.method === "GET" || req.method === "HEAD")) {
@@ -1166,6 +1288,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const b = await bodyJson(req);
     const table = tableFor(rest, b.tableId, b.k);
     if (!table) return json(res, 400, { error: "Invalid table. Please scan the QR code on your table again." });
+    if (!BILL.stateOf(BCFG, rest).ordering) return json(res, 403, { error: "Ordering is temporarily unavailable here. Please ask a waiter.", code: "ORDERING_PAUSED" });
     if (b.idempotencyKey) {
       const dup = rest.orders.find((o) => o.idempotencyKey === b.idempotencyKey && o.tableId === table.id);
       if (dup) return json(res, 200, { order: publicOrder(dup), duplicate: true });
@@ -1340,6 +1463,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && p === "/tables") {
     if (!staffOnly(["manager"])) return;
     if (rest.tables.length >= 100) return json(res, 400, { error: "A restaurant can have up to 100 tables." });
+    { const st = BILL.stateOf(BCFG, rest); if (!st.canAddTable) return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.tableLimit} tables. Choose a bigger plan to add more.`, code: "PLAN_LIMIT", tableLimit: st.tableLimit }); }
     const b = await bodyJson(req);
     const nextId = String(rest.tables.reduce((mx, t) => Math.max(mx, parseInt(t.id, 10) || 0), 0) + 1);
     const label = String(b.label || "").trim().slice(0, 30) || `Table ${nextId}`;
@@ -1432,7 +1556,7 @@ async function serveStatic(req, res, url) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405, { Allow: "GET, HEAD" }); return res.end(); }
   const p = url.pathname;
   let file;
-  const rm = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin|reset))?\/?$/);
+  const rm = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin|reset|billing))?\/?$/);
   if (rm) {
     if (!Object.prototype.hasOwnProperty.call(store.restaurants, rm[1])) return notFoundPage(res, "Restaurant");
     file = `${rm[2] || "restaurant"}.html`;
@@ -1440,6 +1564,8 @@ async function serveStatic(req, res, url) {
     file = "favicon.svg";
   } else if (p === "/superadmin/reset") {
     file = "superadmin-reset.html";
+  } else if (p === "/superadmin/billing") {
+    file = "superadmin-billing.html";
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
     // Only /signup, /login, /pricing, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
@@ -1473,7 +1599,7 @@ function securityHeaders(req, res, url) {
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   if (req.headers["x-forwarded-proto"] === "https") res.setHeader("Strict-Transport-Security", "max-age=15552000");
   // Restaurant pages (their links carry table keys), staff screens and the API are not for search engines.
-  if (url.pathname.startsWith("/r/") || url.pathname.startsWith("/api/") || url.pathname === "/superadmin" || url.pathname === "/superadmin/reset" || url.pathname === "/qr") res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (url.pathname.startsWith("/r/") || url.pathname.startsWith("/api/") || url.pathname === "/superadmin" || url.pathname === "/superadmin/reset" || url.pathname === "/superadmin/billing" || url.pathname === "/qr") res.setHeader("X-Robots-Tag", "noindex, nofollow");
 }
 
 // One JSON line per request on stdout (collected by Docker/Dokploy). The query string is never logged: it carries

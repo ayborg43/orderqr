@@ -34,6 +34,13 @@ services:
       # Outgoing email for password-reset links. Blank = the feature is off.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-ChopCue <no-reply@chopcue.com.ng>}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      BILLING_PLANS: ${BILLING_PLANS:-}
+      TRIAL_DAYS: ${TRIAL_DAYS:-}
+      TRIAL_PLAN: ${TRIAL_PLAN:-}
+      GRACE_DAYS: ${GRACE_DAYS:-}
+      RETENTION_DAYS: ${RETENTION_DAYS:-}
+      BILLING_ENFORCE: ${BILLING_ENFORCE:-}
       # Finished, paid orders leave memory (they stay in Postgres) after this many days; 0 = never.
       ARCHIVE_AFTER_DAYS: ${ARCHIVE_AFTER_DAYS:-14}
       MEMORY_WARN_MB: ${MEMORY_WARN_MB:-700}

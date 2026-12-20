@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<title>Plan and billing · ChopCue</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css?v=11">
+</head>
+<body class="home">
+<!-- Deliberately plain: frontendDeveloper restyles this page. Keep the ids, the script is what matters. -->
+<main class="n-in signup">
+  <p><a href="./admin">&larr; Back to admin</a></p>
+  <h1>Plan and billing</h1>
+  <div class="hub__card" id="status" aria-live="polite">Loading…</div>
+  <p class="inline-err" id="err" role="alert" hidden></p>
+  <div class="hub__card" id="plans" hidden>
+    <h2>Choose a plan</h2>
+    <p class="hint">Every plan has the same features. Plans differ only by how many tables you have. Pay for a year and get 2 months free.</p>
+    <div id="list"></div>
+  </div>
+  <div class="hub__card" id="history" hidden><h2>Payments</h2><div id="pays"></div></div>
+</main>
+<script src="/ui.js"></script>
+<script>
+const { $, esc, send, api } = UI;
+const naira = (n) => '₦' + Number(n).toLocaleString('en-NG');
+const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function fail(m) { $('#err').textContent = m; $('#err').hidden = !m; }
+function headline(b) {
+  const plan = (b.plans.find((p) => p.id === b.plan) || {}).name || b.plan;
+  if (b.status === 'exempt') return 'Your plan is free of charge. Nothing to pay.';
+  if (b.status === 'trial') return 'Free trial: ' + b.daysLeft + ' day(s) left (ends ' + day(b.endsAt) + '). Up to ' + b.tableLimit + ' tables.';
+  if (b.status === 'active') return plan + ' plan, paid until ' + day(b.endsAt) + '. Up to ' + b.tableLimit + ' tables.';
+  if (b.status === 'grace') return 'Your plan ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pay to keep ordering on.';
+  return 'Guest ordering is paused. Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pay and ordering comes back at once.';
+}
+function render(b) {
+  $('#status').innerHTML = '<p><strong>' + esc(headline(b)) + '</strong></p><p class="hint">Status: ' + esc(b.status) + ' · Tables in use: ' + b.tables + ' of ' + b.tableLimit + '</p>';
+  $('#list').innerHTML = b.plans.map((p) => '<div class="field"><strong>' + esc(p.name) + '</strong> · up to ' + p.tables + ' tables<br>' +
+    '<button class="btn" data-plan="' + esc(p.id) + '" data-int="monthly"' + (p.tables < b.tables ? ' disabled' : '') + '>' + naira(p.monthly) + ' / month</button> ' +
+    '<button class="btn" data-plan="' + esc(p.id) + '" data-int="annual"' + (p.tables < b.tables ? ' disabled' : '') + '>' + naira(p.annual) + ' / year</button>' +
+    (p.tables < b.tables ? '<span class="hint"> You have more tables than this plan allows.</span>' : '') + '</div>').join('');
+  $('#plans').hidden = b.status === 'exempt';
+  $('#pays').innerHTML = b.payments.length ? '<ul>' + b.payments.map((x) => '<li>' + esc(day(x.at)) + ' · ' + esc(x.plan) + ' ' + esc(x.interval) + ' · ' + naira(x.amountKobo / 100) + ' · ' + esc(x.source === 'manual' ? 'added by ChopCue' : x.reference) + '</li>').join('') + '</ul>' : '';
+  $('#history').hidden = !b.payments.length;
+  if (b.paystack === 'off') fail('Online payment is not switched on yet. Contact ChopCue to pay.');
+}
+async function load(path) {
+  const { ok, data } = await api(UI.R(path || '/billing'));
+  if (!ok) { $('#status').textContent = data.error || 'Please sign in as the manager.'; if (data.error && /sign/i.test(data.error)) location.href = '/login?r=' + encodeURIComponent(UI.rid); return; }
+  render(data); return data;
+}
+$('#list').onclick = async (e) => {
+  const b = e.target.closest('button[data-plan]'); if (!b) return;
+  fail(''); b.disabled = true;
+  const { ok, data } = await send(UI.R('/billing/checkout'), 'POST', { plan: b.dataset.plan, interval: b.dataset.int });
+  if (ok && data.authorizationUrl) return void (location.href = data.authorizationUrl);
+  b.disabled = false; fail(data.error || 'Could not start the payment. Try again.');
+};
+// Back from Paystack: confirm the payment with the server (the webhook may also have done it already).
+const ref = new URLSearchParams(location.search).get('reference') || new URLSearchParams(location.search).get('trxref');
+(async () => {
+  if (ref) {
+    history.replaceState(null, '', location.pathname);
+    const d = await load('/billing/verify?reference=' + encodeURIComponent(ref));
+    if (d && d.result && d.result !== 'paid') fail('The payment is not complete yet (' + d.result + '). If money left your account it will apply by itself within minutes.');
+  } else await load();
+})();
+</script>
+</body>
+</html>

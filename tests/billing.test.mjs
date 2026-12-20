@@ -1,0 +1,318 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import crypto from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import * as B from "../billing.js";
+import { startServer, client, DEMO } from "./helpers.mjs";
+
+const DAY = B.DAY;
+const cfg = (env = {}) => B.loadConfig({ ...env });
+const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const rest = { slug: "kano", tables: Array.from({ length: tables }, (_, i) => ({ id: String(i + 1) })) }; B.ensureBilling(c, rest, now); return rest; };
+
+/* ---- rules (pure, explicit clock) ---- */
+test("plans are config-driven and a bad config stops loudly", () => {
+  const c = cfg();
+  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
+  assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
+  const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
+  assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
+  assert.equal(custom.trialDays, 30);
+  assert.throws(() => cfg({ BILLING_PLANS: "nope" }), /not valid JSON/);
+  assert.throws(() => cfg({ BILLING_PLANS: JSON.stringify([{ id: "A", tables: 1, monthly: 1000 }]) }), /bad or repeated/);
+  assert.throws(() => cfg({ TRIAL_PLAN: "ghost" }), /not one of the plans/);
+  assert.throws(() => cfg({ TRIAL_DAYS: "-1" }), /TRIAL_DAYS/);
+});
+
+test("a live Paystack key is refused unless explicitly allowed (test mode only)", () => {
+  assert.equal(cfg({ PAYSTACK_SECRET_KEY: "sk_test_abc" }).paystack.mode, "test");
+  const live = cfg({ PAYSTACK_SECRET_KEY: "sk_live_abc" });
+  assert.equal(live.paystack.mode, "blocked-live-key"); assert.equal(live.paystack.secret, "");
+  assert.equal(cfg({ PAYSTACK_SECRET_KEY: "sk_live_abc", PAYSTACK_ALLOW_LIVE: "1" }).paystack.mode, "live");
+  assert.equal(cfg().paystack.mode, "off");
+  assert.equal(B.loadConfig({ PAYSTACK_API_BASE: "http://x" }, { isProd: true }).paystack.base, "https://api.paystack.co", "the API base override is ignored in production");
+});
+
+test("trial, then 7 days of grace, then locked; data window reported", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), rest = mk(c, 5, t0);
+  let st = B.stateOf(c, rest, t0 + 1 * DAY);
+  assert.deepEqual([st.status, st.plan, st.tableLimit, st.ordering, st.daysLeft], ["trial", "standard", 30, true, 13]);
+  st = B.stateOf(c, rest, t0 + 14 * DAY + 1);
+  assert.deepEqual([st.status, st.ordering], ["grace", true], "ordering keeps working during grace");
+  st = B.stateOf(c, rest, t0 + 21 * DAY + 1);
+  assert.deepEqual([st.status, st.ordering], ["locked", false]);
+  assert.equal(st.dataKeptUntil, new Date(t0 + 14 * DAY + 7 * DAY + 90 * DAY).toISOString());
+  assert.equal(B.stateOf(cfg({ BILLING_ENFORCE: "0" }), rest, t0 + 99 * DAY).ordering, true, "enforcement can be switched off");
+  rest.billing.exempt = true;
+  assert.equal(B.stateOf(c, rest, t0 + 999 * DAY).status, "exempt");
+});
+
+test("the plan has to fit the tables the restaurant already has", () => {
+  const c = cfg(), rest = mk(c, 25);
+  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 10 tables and you have 25/);
+  assert.equal(B.quote(c, rest, "standard", "annual").amountKobo, 15000000);
+  assert.equal(B.quote(c, rest, "standard", "monthly").amountKobo, 1500000);
+  assert.ok(B.quote(c, rest, "gold", "monthly").error); assert.ok(B.quote(c, rest, "large", "weekly").error);
+  assert.equal(B.stateOf(c, mk(c, 30)).canAddTable, false, "at the cap, no more tables");
+  assert.equal(B.stateOf(c, mk(c, 29)).canAddTable, true);
+});
+
+test("a payment counts once, extends the same plan and restarts a different one", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-31T10:00:00Z"), rest = mk(c, 5, t0);
+  const pay = (ref, plan, interval, now) => B.applyPayment(c, rest, { reference: ref, plan, interval, amountKobo: 1, now });
+  assert.equal(pay("r1", "standard", "monthly", t0 + DAY).paidUntil, "2026-02-28T10:00:00.000Z" === "x" ? "" : B.addMonths(t0 + DAY, 1).toISOString());
+  assert.equal(B.addMonths(Date.parse("2026-01-31T00:00:00Z"), 1).toISOString(), "2026-02-28T00:00:00.000Z", "month end is clamped");
+  const first = rest.billing.paidUntil;
+  assert.equal(pay("r1", "standard", "monthly", t0 + 2 * DAY).duplicate, true, "same reference again does nothing");
+  assert.equal(rest.billing.paidUntil, first); assert.equal(rest.billing.payments.length, 1);
+  pay("r2", "standard", "monthly", t0 + 3 * DAY);
+  assert.equal(rest.billing.paidUntil, B.addMonths(Date.parse(first), 1).toISOString(), "renewing early stacks on the end date");
+  pay("r3", "large", "annual", t0 + 4 * DAY);
+  assert.equal(rest.billing.plan, "large");
+  assert.equal(rest.billing.paidUntil, B.addMonths(t0 + 4 * DAY, 12).toISOString(), "a different plan starts at the payment date");
+  assert.equal(B.stateOf(c, rest, t0 + 5 * DAY).status, "active");
+});
+
+test("super admin actions: plan, extend trial, mark paid, exempt; each is audited", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T00:00:00Z"), rest = mk(c, 5, t0);
+  assert.ok(B.adminAction(c, rest, { action: "extend-trial", days: 0 }, "sa", t0).error);
+  assert.ok(B.adminAction(c, rest, { action: "set-plan", plan: "ghost" }, "sa", t0).error);
+  assert.ok(B.adminAction(c, rest, { action: "nope" }, "sa", t0).error);
+  B.adminAction(c, rest, { action: "extend-trial", days: 10 }, "sa", t0);
+  assert.equal(rest.billing.trialEndsAt, new Date(t0 + 24 * DAY).toISOString());
+  assert.equal(B.adminAction(c, rest, { action: "mark-paid", plan: "starter", interval: "monthly" }, "sa", t0).ok, true);
+  assert.equal(rest.billing.plan, "starter"); assert.equal(rest.billing.payments[0].source, "manual");
+  assert.ok(B.adminAction(c, mk(c, 25), { action: "mark-paid", plan: "starter", interval: "monthly" }, "sa", t0).error, "cannot mark a plan paid that the tables do not fit");
+  B.adminAction(c, rest, { action: "set-exempt", exempt: true }, "sa", t0);
+  assert.equal(B.stateOf(c, rest, t0 + 999 * DAY).status, "exempt");
+  assert.ok(rest.billing.log.length >= 4 && rest.billing.log.every((l) => l.by && l.at && l.action));
+});
+
+test("reminders fire once per stage and re-arm after a payment", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T00:00:00Z"), rest = mk(c, 5, t0);
+  assert.deepEqual(B.dueReminders(c, rest, t0 + DAY), []);
+  assert.deepEqual(B.dueReminders(c, rest, t0 + 8 * DAY), ["trial-7d"]);
+  rest.billing.notified["trial-7d"] = "x";
+  assert.deepEqual(B.dueReminders(c, rest, t0 + 8 * DAY), []);
+  assert.deepEqual(B.dueReminders(c, rest, t0 + 13 * DAY), ["trial-2d"]);
+  assert.deepEqual(B.dueReminders(c, rest, t0 + 15 * DAY), ["grace"]);
+  assert.deepEqual(B.dueReminders(c, rest, t0 + 25 * DAY), ["locked"]);
+});
+
+test("webhook signatures: HMAC-SHA512 of the raw body, constant time, wrong or missing = rejected", () => {
+  const body = Buffer.from('{"event":"charge.success"}');
+  const sig = crypto.createHmac("sha512", "sk_test_k").update(body).digest("hex");
+  assert.equal(B.verifyWebhook("sk_test_k", body, sig), true);
+  assert.equal(B.verifyWebhook("sk_test_k", body, sig.toUpperCase()), true);
+  assert.equal(B.verifyWebhook("sk_test_k", Buffer.from('{"event":"charge.success" }'), sig), false, "a changed byte fails");
+  assert.equal(B.verifyWebhook("sk_test_other", body, sig), false);
+  assert.equal(B.verifyWebhook("sk_test_k", body, ""), false);
+  assert.equal(B.verifyWebhook("", body, sig), false);
+});
+
+/* ---- the running server, with a mock Paystack ---- */
+const KEY = "sk_test_mockmockmock";
+function mockPaystack() {
+  const calls = [], outcomes = new Map();
+  const srv = http.createServer((req, res) => {
+    let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
+      const send = (code, o) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(o)); };
+      if (req.headers.authorization !== `Bearer ${KEY}`) return send(401, { status: false, message: "Invalid key" });
+      if (req.url === "/transaction/initialize") {
+        const b = JSON.parse(raw); calls.push(b);
+        return send(200, { status: true, data: { authorization_url: `https://checkout.paystack.test/${b.reference}`, reference: b.reference } });
+      }
+      const v = req.url.match(/^\/transaction\/verify\/(.+)$/);
+      if (v) {
+        const ref = decodeURIComponent(v[1]), init = calls.find((c) => c.reference === ref);
+        if (!init) return send(404, { status: false, message: "Transaction reference not found" });
+        const status = outcomes.get(ref) || "success";
+        return send(200, { status: true, data: { reference: ref, status, amount: init.amount, currency: init.currency, metadata: init.metadata } });
+      }
+      send(404, { status: false });
+    });
+  });
+  return new Promise((r) => srv.listen(0, "127.0.0.1", () => r({ base: `http://127.0.0.1:${srv.address().port}`, calls, outcomes, close: () => srv.close() })));
+}
+const hook = (s, body, { key = KEY, sig } = {}) => {
+  const raw = JSON.stringify(body);
+  return fetch(`${s.base}/api/paystack/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "x-paystack-signature": sig ?? crypto.createHmac("sha512", key).update(raw).digest("hex") }, body: raw });
+};
+const charge = (reference, amount, extra = {}) => ({ event: "charge.success", data: { reference, amount, currency: "NGN", status: "success", metadata: { slug: DEMO }, ...extra } });
+const env = (ps, extra = {}) => ({ SESSION_SECRET: "billing-test-secret-billing-test", PAYSTACK_SECRET_KEY: KEY, PAYSTACK_API_BASE: ps.base, PUBLIC_BASE_URL: "https://chopcue.com.ng", ...extra });
+
+test("checkout → signed webhook activates the plan once; forged, wrong-amount and replayed events change nothing", async () => {
+  const ps = await mockPaystack(), s = await startServer(3320, { env: env(ps) });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`;
+    const info = (await api("GET", `${base}/billing`, { cookie: s.cookie })).body;
+    assert.deepEqual([info.status, info.plan, info.tableLimit, info.paystack], ["trial", "standard", 30, "test"]);
+    assert.equal((await api("GET", `${base}/billing`)).status, 401, "managers only");
+    assert.equal((await api("POST", `${base}/billing/checkout`, { body: { plan: "standard", interval: "monthly" } })).status, 401);
+    assert.equal((await api("POST", `${base}/billing/checkout`, { cookie: s.cookie, body: { plan: "gold", interval: "monthly" } })).status, 400);
+
+    const co = await api("POST", `${base}/billing/checkout`, { cookie: s.cookie, body: { plan: "standard", interval: "annual" } });
+    assert.equal(co.status, 200, JSON.stringify(co.body));
+    const ref = co.body.reference;
+    assert.match(co.body.authorizationUrl, new RegExp(ref));
+    assert.deepEqual([ps.calls[0].amount, ps.calls[0].currency, ps.calls[0].email, ps.calls[0].metadata.slug], [15000000, "NGN", "admin@test.example", DEMO], "150,000 naira in kobo, NGN, receipt email, tenant");
+    assert.equal(ps.calls[0].callback_url, `https://chopcue.com.ng/r/${DEMO}/billing`);
+
+    // Forged: no signature, wrong signature, signed with another key.
+    assert.equal((await hook(s, charge(ref, 15000000), { sig: "" })).status, 401);
+    assert.equal((await hook(s, charge(ref, 15000000), { sig: "abc" })).status, 401);
+    assert.equal((await hook(s, charge(ref, 15000000), { key: "sk_test_other" })).status, 401);
+    // Signed but wrong amount, unknown reference, other tenant, failed status: acknowledged, nothing granted.
+    for (const ev of [charge(ref, 100), charge("cc_unknown", 15000000), charge(ref, 15000000, { metadata: { slug: "nobody" } }), charge(ref, 15000000, { status: "failed" }), { event: "transfer.success", data: {} }]) {
+      const r = await hook(s, ev); assert.equal(r.status, 200); assert.equal((await r.json()).result, "ignored");
+    }
+    assert.equal((await api("GET", `${base}/billing`, { cookie: s.cookie })).body.status, "trial");
+
+    const ok = await hook(s, charge(ref, 15000000)); assert.equal((await ok.json()).result, "applied");
+    let st = (await api("GET", `${base}/billing`, { cookie: s.cookie })).body;
+    assert.deepEqual([st.status, st.plan, st.interval], ["active", "standard", "annual"]);
+    assert.equal(st.payments[0].reference, ref); assert.equal(st.payments[0].amountKobo, 15000000);
+    const until = st.paidUntil;
+    const again = await hook(s, charge(ref, 15000000)); assert.equal((await again.json()).result, "duplicate");
+    st = (await api("GET", `${base}/billing`, { cookie: s.cookie })).body;
+    assert.equal(st.paidUntil, until, "a Paystack retry does not extend again"); assert.equal(st.payments.length, 1);
+  } finally { s.stop(); ps.close(); }
+});
+
+test("return page verifies with Paystack and activates; pending and failed payments do not", async () => {
+  const ps = await mockPaystack(), s = await startServer(3321, { env: env(ps) });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
+    const ref = (await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "standard", interval: "monthly" } })).body.reference;
+    assert.equal((await api("GET", `${base}/billing/verify?reference=cc_nope`, as)).status, 404);
+    ps.outcomes.set(ref, "abandoned");
+    let v = await api("GET", `${base}/billing/verify?reference=${ref}`, as);
+    assert.equal(v.status, 200, JSON.stringify(v.body)); assert.equal(v.body.status, "trial"); assert.equal(v.body.result, "abandoned");
+    ps.outcomes.set(ref, "success");
+    v = await api("GET", `${base}/billing/verify?reference=${ref}`, as);
+    assert.deepEqual([v.body.status, v.body.plan, v.body.result], ["active", "standard", "paid"]);
+    const until = v.body.paidUntil;
+    v = await api("GET", `${base}/billing/verify?reference=${ref}`, as);
+    assert.equal(v.body.paidUntil, until, "visiting the return page twice does not double-pay");
+    assert.equal((await (await hook(s, charge(ref, 1500000))).json()).result, "duplicate", "the webhook after the return page is a duplicate");
+  } finally { s.stop(); ps.close(); }
+});
+
+test("starter is refused when the restaurant already has more tables than it allows; no payments without keys", async () => {
+  const ps = await mockPaystack(), s = await startServer(3322, { env: env(ps) });
+  const off = await startServer(3323, { env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
+    for (let i = 0; i < 0; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
+    // 12 tables exist: starter (10) must be refused, standard accepted.
+    const r = await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "starter", interval: "monthly" } });
+    assert.equal(r.status, 400); assert.equal(r.body.code, "TOO_MANY_TABLES"); assert.equal(ps.calls.length, 0, "Paystack was never called");
+    // No Paystack key at all: clear 503, trial still works.
+    const o = client(off.base);
+    const c = await o("POST", `/api/r/${DEMO}/billing/checkout`, { cookie: off.cookie, body: { plan: "standard", interval: "monthly" } });
+    assert.equal(c.status, 503); assert.equal(c.body.code, "PAYMENTS_OFF");
+    assert.equal((await o("GET", `/api/r/${DEMO}/billing`, { cookie: off.cookie })).body.paystack, "off");
+    assert.equal((await fetch(`${off.base}/api/paystack/webhook`, { method: "POST", body: "{}" })).status, 503, "webhook is off without a key");
+  } finally { s.stop(); off.stop(); ps.close(); }
+});
+
+test("table cap: plan limit blocks adding tables; signup beyond the trial limit is refused", async () => {
+  const small = JSON.stringify([{ id: "tiny", name: "Tiny", tables: 12, monthly: 5000 }, { id: "bigger", name: "Bigger", tables: 14, monthly: 9000 }]);
+  const s = await startServer(3324, { env: { SESSION_SECRET: "billing-test-secret-billing-test", BILLING_PLANS: small, TRIAL_PLAN: "tiny" } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
+    const full = await api("POST", `${base}/tables`, { ...as, body: {} });
+    assert.equal(full.status, 402); assert.equal(full.body.code, "PLAN_LIMIT"); assert.equal(full.body.tableLimit, 12);
+    assert.equal((await api("GET", `${base}/tables`, as)).body.tables.length, 12, "nothing was added");
+    const tooMany = await api("POST", "/api/restaurants", { body: { name: "Big Place", slug: "big-place", username: "bigmgr", password: "password123", email: "b@x.example", tables: 13 } });
+    assert.equal(tooMany.status, 400); assert.equal(tooMany.body.field, "tables"); assert.match(tooMany.body.error, /up to 12 tables/);
+    const ok = await api("POST", "/api/restaurants", { body: { name: "Fits Place", slug: "fits-place", username: "fitsmgr", password: "password123", email: "f@x.example", tables: 12 } });
+    assert.equal(ok.status, 201);
+    const plans = await api("GET", "/api/billing/plans");
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ["tiny", "bigger"]); assert.equal(plans.body.currency, "NGN");
+  } finally { s.stop(); }
+});
+
+test("expiry: grace keeps ordering, then guest ordering pauses while the manager keeps access and data; paying turns it back on", async () => {
+  const ps = await mockPaystack();
+  const dir = mkdtempSync(path.join(tmpdir(), "chopcue-bill-"));
+  // GRACE_DAYS=0 and TRIAL_DAYS=0: the trial is already over at signup, so the restaurant is locked at once.
+  const s = await startServer(3325, { dir, env: env(ps, { TRIAL_DAYS: "0", GRACE_DAYS: "0" }) });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
+    assert.equal((await api("GET", `${base}/`)).body.ordering, false);
+    assert.equal((await api("GET", `${base}/menu`)).body.ordering, false);
+    const blocked = await api("POST", `${base}/orders`, { body: { ...s.k("1"), items: [{ menuItemId: "fries", qty: 1 }] } });
+    assert.equal(blocked.status, 403); assert.equal(blocked.body.code, "ORDERING_PAUSED"); assert.match(blocked.body.error, /ask a waiter/);
+    // Manager keeps everything: login, menu, tables, billing, orders.
+    assert.equal((await api("GET", `${base}/tables`, as)).status, 200);
+    assert.equal((await api("GET", `${base}/orders?scope=open`, as)).status, 200);
+    const st = (await api("GET", `${base}/billing`, as)).body;
+    assert.deepEqual([st.status, st.ordering], ["locked", false]); assert.ok(st.dataKeptUntil);
+    assert.equal((await api("GET", `${base}/menu`)).body.items.length > 0, true, "menu data is intact");
+
+    const ref = (await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "standard", interval: "monthly" } })).body.reference;
+    await hook(s, charge(ref, 1500000));
+    assert.equal((await api("GET", `${base}/`)).body.ordering, true);
+    const placed = await api("POST", `${base}/orders`, { body: { ...s.k("1"), items: [{ menuItemId: "fries", qty: 1 }] } });
+    assert.equal(placed.status, 201, JSON.stringify(placed.body));
+
+    // The paid period survives a restart.
+    s.stop(); await new Promise((r) => setTimeout(r, 400));
+    const s2 = await startServer(3326, { dir, env: env(ps, { TRIAL_DAYS: "0", GRACE_DAYS: "0" }) });
+    try {
+      const again = client(s2.base);
+      const login = await again("POST", `${base}/auth/login`, { body: { username: "admin", password: "admin123" } });
+      const st2 = (await again("GET", `${base}/billing`, { cookie: login.cookie.split(";")[0] })).body;
+      assert.deepEqual([st2.status, st2.plan, st2.interval, st2.payments.length], ["active", "standard", "monthly", 1]);
+    } finally { s2.stop(); }
+  } finally { s.stop(); ps.close(); }
+});
+
+test("an upgraded store without billing data gets a fresh trial at boot", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "chopcue-bill-old-"));
+  const s = await startServer(3327, { dir, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  s.stop(); await new Promise((r) => setTimeout(r, 400));
+  const file = path.join(dir, "store.json"), store = JSON.parse(readFileSync(file, "utf8"));
+  delete store.restaurants[DEMO].billing; (await import("node:fs")).writeFileSync(file, JSON.stringify(store));
+  const s2 = await startServer(3328, { dir, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  try {
+    const api = client(s2.base);
+    const login = await api("POST", `/api/r/${DEMO}/auth/login`, { body: { username: "admin", password: "admin123" } });
+    const st = (await api("GET", `/api/r/${DEMO}/billing`, { cookie: login.cookie.split(";")[0] })).body;
+    assert.deepEqual([st.status, st.daysLeft], ["trial", 14]);
+  } finally { s2.stop(); }
+});
+
+test("super admin sees plan status and can change plan, extend trial, mark paid, exempt", async () => {
+  const s = await startServer(3329, { env: { SESSION_SECRET: "billing-test-secret-billing-test", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", TRIAL_DAYS: "0", GRACE_DAYS: "0" } });
+  try {
+    const api = client(s.base);
+    const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
+    const ov = (await api("GET", "/api/superadmin/overview", sa)).body;
+    assert.equal(ov.restaurants.find((r) => r.slug === DEMO).billing.status, "locked");
+    assert.deepEqual(ov.totals.billing, { locked: 1 });
+    const url = `/api/superadmin/restaurants/${DEMO}/billing`;
+    assert.equal((await api("GET", url)).status, 401, "super admin only");
+    assert.equal((await api("POST", url, { ...sa, body: { action: "extend-trial", days: 0 } })).status, 400);
+    assert.equal((await api("POST", url, { ...sa, body: { action: "extend-trial", days: 20 } })).body.billing.status, "trial");
+    assert.equal((await api("POST", url, { ...sa, body: { action: "mark-paid", plan: "standard", interval: "monthly" } })).body.billing.status, "active");
+    assert.equal((await api("POST", url, { ...sa, body: { action: "set-exempt", exempt: true } })).body.billing.status, "exempt");
+    const detail = (await api("GET", url, sa)).body;
+    assert.equal(detail.payments[0].source, "manual"); assert.ok(detail.log.some((l) => l.action === "set-exempt" && l.by === "superadmin:owner"));
+  } finally { s.stop(); }
+});
+
+test("reminder emails go out once", async () => {
+  const outbox = mkdtempSync(path.join(tmpdir(), "chopcue-bill-mail-"));
+  const s = await startServer(3330, { env: { SESSION_SECRET: "billing-test-secret-billing-test", MAIL_OUTBOX_DIR: outbox, PUBLIC_BASE_URL: "https://chopcue.com.ng", TRIAL_DAYS: "1", BILLING_SWEEP_MS: "150" } });
+  try {
+    const sent = async () => { await new Promise((r) => setTimeout(r, 900)); return readdirSync(outbox).map((f) => JSON.parse(readFileSync(path.join(outbox, f), "utf8"))).filter((m) => /trial ends/.test(m.subject)); };
+    const first = await sent();
+    assert.equal(first.length, 1, "one reminder for the one trial that is about to end");
+    assert.equal(first[0].to, "admin@test.example"); assert.match(first[0].text, /https:\/\/chopcue\.com\.ng\/r\/test-restaurant\/billing/);
+    assert.equal((await sent()).length, 1, "the next sweeps do not repeat it");
+  } finally { s.stop(); }
+});

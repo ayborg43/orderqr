@@ -1,0 +1,240 @@
+/* Billing: plans, trial, grace, lock, and the Paystack client. Pure logic, no server state, so tests can drive it
+   with an explicit clock. server.js owns storage and routes; this file owns the rules.
+
+   Everything a human might want to change is configuration (env), not code:
+     BILLING_PLANS     JSON array [{id,name,tables,monthly,annual}] in naira. Default: Starter/Standard/Large.
+     TRIAL_DAYS        free trial length (default 14), TRIAL_PLAN the plan whose limits apply during it (default standard)
+     GRACE_DAYS        days ordering keeps working after the paid/trial period ends (default 7)
+     RETENTION_DAYS    how long data is kept after ordering is locked (default 90); reported, never deleted by this code
+     BILLING_ENFORCE   "0" turns off the lock and the table cap (plans and statuses are still tracked)
+     PAYSTACK_SECRET_KEY, PAYSTACK_ALLOW_LIVE, PAYSTACK_API_BASE (non-production only, for tests)
+
+   Money is naira in config and in the restaurant record; Paystack wants kobo (x100), converted at the edge. */
+import crypto from "node:crypto";
+
+export const DAY = 86400e3;
+export const CURRENCY = "NGN";
+
+export const DEFAULT_PLANS = [
+  { id: "starter", name: "Starter", tables: 10, monthly: 10000, annual: 100000 },
+  { id: "standard", name: "Standard", tables: 30, monthly: 15000, annual: 150000 },
+  { id: "large", name: "Large", tables: 80, monthly: 30000, annual: 300000 },
+];
+
+function posInt(v, name, { min = 0, max = 1e9, fallback } = {}) {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+  return n;
+}
+
+export function parsePlans(raw) {
+  let list = DEFAULT_PLANS;
+  if (raw) {
+    try { list = JSON.parse(raw); } catch { throw new Error("BILLING_PLANS is not valid JSON"); }
+    if (!Array.isArray(list) || !list.length || list.length > 10) throw new Error("BILLING_PLANS must be a list of 1 to 10 plans");
+  }
+  const seen = new Set();
+  return list.map((p) => {
+    const id = String(p?.id ?? "");
+    if (!/^[a-z0-9-]{2,24}$/.test(id) || seen.has(id)) throw new Error(`BILLING_PLANS: bad or repeated plan id "${id}"`);
+    seen.add(id);
+    const monthly = posInt(p.monthly, `plan ${id} monthly`, { min: 100, max: 1e8 });
+    return {
+      id, name: String(p.name || id).slice(0, 40),
+      tables: posInt(p.tables, `plan ${id} tables`, { min: 1, max: 1000 }),
+      monthly, annual: posInt(p.annual, `plan ${id} annual`, { min: 100, max: 1e9, fallback: monthly * 10 }),
+    };
+  });
+}
+
+export function loadConfig(env = process.env, { isProd = false } = {}) {
+  const plans = parsePlans(env.BILLING_PLANS);
+  const trialPlan = String(env.TRIAL_PLAN || "standard");
+  if (!plans.some((p) => p.id === trialPlan)) throw new Error(`TRIAL_PLAN "${trialPlan}" is not one of the plans`);
+  const key = String(env.PAYSTACK_SECRET_KEY || "").trim();
+  const live = key.startsWith("sk_live_");
+  const blockedLive = live && env.PAYSTACK_ALLOW_LIVE !== "1"; // test mode only until the owner says otherwise
+  return {
+    plans, trialPlan,
+    trialDays: posInt(env.TRIAL_DAYS, "TRIAL_DAYS", { min: 0, max: 365, fallback: 14 }),
+    graceDays: posInt(env.GRACE_DAYS, "GRACE_DAYS", { min: 0, max: 90, fallback: 7 }),
+    retentionDays: posInt(env.RETENTION_DAYS, "RETENTION_DAYS", { min: 0, max: 3650, fallback: 90 }),
+    enforce: env.BILLING_ENFORCE !== "0",
+    paystack: {
+      secret: blockedLive ? "" : key, blockedLive,
+      base: (!isProd && env.PAYSTACK_API_BASE) || "https://api.paystack.co",
+      mode: !key ? "off" : blockedLive ? "blocked-live-key" : live ? "live" : "test",
+    },
+  };
+}
+
+export const planById = (cfg, id) => cfg.plans.find((p) => p.id === id) || null;
+export const publicPlans = (cfg) => cfg.plans.map((p) => ({ ...p }));
+
+/* Calendar months, clamped to the end of a short month (31 Jan + 1 month = 28/29 Feb). */
+export function addMonths(date, n) {
+  const d = new Date(date), day = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d;
+}
+const iso = (ms) => new Date(ms).toISOString();
+const ms = (v) => (v ? Date.parse(v) || 0 : 0);
+
+/* A restaurant without a billing record (created before billing existed, or just now) starts its trial now. */
+export function ensureBilling(cfg, rest, now = Date.now()) {
+  if (rest.billing && typeof rest.billing === "object") {
+    rest.billing.payments ||= []; rest.billing.pending ||= {}; rest.billing.log ||= []; rest.billing.notified ||= {};
+    return false;
+  }
+  rest.billing = {
+    plan: cfg.trialPlan, interval: null, trialEndsAt: iso(now + cfg.trialDays * DAY), paidUntil: null, exempt: false,
+    payments: [], pending: {}, log: [{ at: iso(now), by: "system", action: "trial-started", days: cfg.trialDays }], notified: {},
+  };
+  return true;
+}
+
+/* Where a restaurant stands right now. status: trial | active | grace | locked | exempt. */
+export function stateOf(cfg, rest, now = Date.now()) {
+  const b = rest.billing;
+  const plan = planById(cfg, b.plan) || planById(cfg, cfg.trialPlan);
+  const trialEnds = ms(b.trialEndsAt), paidUntil = ms(b.paidUntil);
+  const endsAt = Math.max(trialEnds, paidUntil), graceEnds = endsAt + cfg.graceDays * DAY;
+  let status;
+  if (b.exempt) status = "exempt";
+  else if (now < endsAt) status = paidUntil > now ? "active" : "trial";
+  else if (now < graceEnds) status = "grace";
+  else status = "locked";
+  const locked = cfg.enforce && status === "locked";
+  const tableCount = (rest.tables || []).length;
+  return {
+    plan: plan.id, planName: plan.name, tableLimit: plan.tables, tables: tableCount,
+    interval: b.interval || null, status, exempt: !!b.exempt,
+    trialEndsAt: b.trialEndsAt || null, paidUntil: b.paidUntil || null,
+    endsAt: endsAt ? iso(endsAt) : null, graceEndsAt: endsAt ? iso(graceEnds) : null,
+    daysLeft: status === "trial" || status === "active" ? Math.max(0, Math.ceil((endsAt - now) / DAY)) : status === "grace" ? Math.max(0, Math.ceil((graceEnds - now) / DAY)) : 0,
+    ordering: !locked,
+    canAddTable: !cfg.enforce || b.exempt || tableCount < plan.tables,
+    dataKeptUntil: status === "locked" || status === "grace" ? iso(graceEnds + cfg.retentionDays * DAY) : null,
+  };
+}
+
+/* What a checkout would charge, or why it cannot. The plan must fit the tables the restaurant already has. */
+export function quote(cfg, rest, planId, interval) {
+  const plan = planById(cfg, planId);
+  if (!plan) return { error: "Choose one of the listed plans.", field: "plan" };
+  if (interval !== "monthly" && interval !== "annual") return { error: "Choose monthly or annual billing.", field: "interval" };
+  const tables = (rest.tables || []).length;
+  if (tables > plan.tables) return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. Remove tables or choose a bigger plan.`, field: "plan", code: "TOO_MANY_TABLES" };
+  const amount = interval === "annual" ? plan.annual : plan.monthly;
+  return { plan, interval, months: interval === "annual" ? 12 : 1, amount, amountKobo: amount * 100 };
+}
+
+const newRef = (slug) => `cc_${slug.slice(0, 20)}_${crypto.randomBytes(8).toString("hex")}`;
+
+/* Remember a checkout we started, so a webhook can only grant what we asked for, at the price we asked. */
+export function addPending(rest, q, email, now = Date.now()) {
+  const b = rest.billing;
+  for (const [ref, p] of Object.entries(b.pending)) if (now - ms(p.at) > 7 * DAY) delete b.pending[ref];
+  const keys = Object.keys(b.pending);
+  if (keys.length >= 20) delete b.pending[keys.sort((a, c) => ms(b.pending[a].at) - ms(b.pending[c].at))[0]];
+  const reference = newRef(rest.slug);
+  b.pending[reference] = { plan: q.plan.id, interval: q.interval, amountKobo: q.amountKobo, email, at: iso(now) };
+  return reference;
+}
+
+/* Grant a paid period. Idempotent on the reference: the webhook, the return page and a Paystack retry may all
+   arrive for the same payment, and it counts once. Same plan extends the current period; a different plan (or a
+   lapsed/trial restaurant) starts now, and any unused time on the old plan is not carried over. */
+export function applyPayment(cfg, rest, { reference, plan: planId, interval, amountKobo, source = "paystack", by = "paystack", now = Date.now() }) {
+  const b = rest.billing;
+  if (b.payments.some((p) => p.reference === reference)) return { duplicate: true };
+  const plan = planById(cfg, planId);
+  if (!plan || (interval !== "monthly" && interval !== "annual")) return { error: "unknown plan or interval" };
+  const paidUntil = ms(b.paidUntil);
+  const extend = b.plan === plan.id && b.interval === interval && paidUntil > now;
+  const from = extend ? paidUntil : now;
+  const until = addMonths(from, interval === "annual" ? 12 : 1);
+  b.plan = plan.id; b.interval = interval; b.paidUntil = until.toISOString();
+  b.payments.push({ reference, plan: plan.id, interval, amountKobo: amountKobo ?? null, at: iso(now), source, from: iso(from), until: b.paidUntil });
+  if (b.payments.length > 200) b.payments.splice(0, b.payments.length - 200);
+  delete b.pending[reference];
+  b.notified = {}; // a fresh period re-arms the reminders
+  audit(rest, by, "payment", { reference, plan: plan.id, interval, until: b.paidUntil }, now);
+  return { duplicate: false, paidUntil: b.paidUntil };
+}
+
+export function audit(rest, by, action, detail = {}, now = Date.now()) {
+  const log = rest.billing.log; log.push({ at: iso(now), by, action, ...detail });
+  if (log.length > 100) log.splice(0, log.length - 100);
+}
+
+/* Super admin controls. Each returns { error } or { ok }. */
+export function adminAction(cfg, rest, body, by, now = Date.now()) {
+  const b = rest.billing, a = String(body.action || "");
+  if (a === "set-plan") {
+    const plan = planById(cfg, body.plan);
+    if (!plan) return { error: "Unknown plan." };
+    b.plan = plan.id; audit(rest, by, a, { plan: plan.id }, now); return { ok: true };
+  }
+  if (a === "extend-trial") {
+    const days = Number(body.days);
+    if (!Number.isInteger(days) || days < 1 || days > 365) return { error: "Days must be a whole number from 1 to 365." };
+    const base = Math.max(ms(b.trialEndsAt), now);
+    b.trialEndsAt = iso(base + days * DAY); b.notified = {}; audit(rest, by, a, { days, trialEndsAt: b.trialEndsAt }, now); return { ok: true };
+  }
+  if (a === "mark-paid") {
+    const q = quote(cfg, rest, body.plan || b.plan, body.interval || "monthly");
+    if (q.error) return q;
+    const r = applyPayment(cfg, rest, { reference: `manual_${now}_${crypto.randomBytes(3).toString("hex")}`, plan: q.plan.id, interval: q.interval, amountKobo: q.amountKobo, source: "manual", by, now });
+    if (body.note) audit(rest, by, "note", { note: String(body.note).slice(0, 200) }, now);
+    return r.error ? r : { ok: true, paidUntil: r.paidUntil };
+  }
+  if (a === "set-exempt") { b.exempt = body.exempt === true; audit(rest, by, a, { exempt: b.exempt }, now); return { ok: true }; }
+  return { error: "Unknown action." };
+}
+
+/* Reminder emails still owed, by kind. The caller sends them and records them in billing.notified. */
+export function dueReminders(cfg, rest, now = Date.now()) {
+  const b = rest.billing, st = stateOf(cfg, rest, now), due = [];
+  if (st.exempt) return due;
+  const left = ms(st.endsAt) - now;
+  const on = (k) => !b.notified[k];
+  if (st.status === "trial" && cfg.trialDays >= 7 && left <= 7 * DAY && on("trial-7d")) due.push("trial-7d");
+  if (st.status === "trial" && left <= 2 * DAY && on("trial-2d")) due.push("trial-2d");
+  if (st.status === "active" && left <= 3 * DAY && on("renew-3d")) due.push("renew-3d");
+  if (st.status === "grace" && on("grace")) due.push("grace");
+  if (st.status === "locked" && on("locked")) due.push("locked");
+  return due;
+}
+
+/* --- Paystack --- */
+export function signWebhook(secret, rawBody) { return crypto.createHmac("sha512", secret).update(rawBody).digest("hex"); }
+export function verifyWebhook(secret, rawBody, signature) {
+  if (!secret || !signature) return false;
+  const want = Buffer.from(signWebhook(secret, rawBody)), got = Buffer.from(String(signature).toLowerCase());
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
+async function paystack(cfg, method, path, body) {
+  if (!cfg.paystack.secret) throw Object.assign(new Error("Payments are not set up yet."), { status: 503, code: "PAYMENTS_OFF" });
+  const r = await fetch(cfg.paystack.base + path, {
+    method, signal: AbortSignal.timeout(15000),
+    headers: { Authorization: `Bearer ${cfg.paystack.secret}`, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.status === false) throw Object.assign(new Error(j.message || `Paystack answered ${r.status}`), { status: 502, code: "PAYSTACK" });
+  return j.data;
+}
+export const paystackInit = (cfg, { email, amountKobo, reference, callbackUrl, metadata }) =>
+  paystack(cfg, "POST", "/transaction/initialize", { email, amount: amountKobo, currency: CURRENCY, reference, callback_url: callbackUrl, metadata });
+export const paystackVerify = (cfg, reference) => paystack(cfg, "GET", `/transaction/verify/${encodeURIComponent(reference)}`);
+
+/* Does a Paystack charge match a checkout we started? Returns the pending record or null. */
+export function matchesPending(rest, data) {
+  const p = rest.billing?.pending?.[data?.reference];
+  return p && data.status === "success" && data.currency === CURRENCY && Number(data.amount) === p.amountKobo ? p : null;
+}

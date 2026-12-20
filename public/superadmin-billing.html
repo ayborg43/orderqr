@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<title>Billing admin · ChopCue</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css?v=11">
+</head>
+<body class="home">
+<!-- Deliberately plain: frontendDeveloper restyles this page. -->
+<main class="n-in">
+  <p><a href="/superadmin">&larr; Superadmin</a></p>
+  <h1>Plans and payments</h1>
+  <p class="inline-err" id="err" role="alert" hidden></p>
+  <div class="hub__card"><div id="totals"></div><div id="rows" style="overflow-x:auto"></div></div>
+</main>
+<script src="/ui.js"></script>
+<script>
+const { $, esc, send, api } = UI;
+const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function fail(m) { $('#err').textContent = m; $('#err').hidden = !m; }
+async function load() {
+  const { ok, data } = await api('/api/superadmin/overview');
+  if (!ok) { location.href = '/superadmin'; return; }
+  $('#totals').innerHTML = '<p>' + Object.entries(data.totals.billing || {}).map(([k, v]) => esc(k) + ': <strong>' + v + '</strong>').join(' · ') + '</p>';
+  $('#rows').innerHTML = '<table><thead><tr><th>Restaurant</th><th>Status</th><th>Plan</th><th>Tables</th><th>Ends</th><th>Actions</th></tr></thead><tbody>' + data.restaurants.map((r) => {
+    const b = r.billing || {};
+    return '<tr data-slug="' + esc(r.slug) + '"><td>' + esc(r.name) + '<br><small>' + esc(r.slug) + '</small></td><td>' + esc(b.status) + '</td><td>' + esc(b.plan) + '</td><td>' + esc(b.tables) + '/' + esc(b.tableLimit) + '</td><td>' + esc(day(b.endsAt)) + '</td><td>' +
+      '<button class="btn" data-a="extend-trial">Extend trial</button> <button class="btn" data-a="mark-paid">Mark paid</button> <button class="btn" data-a="set-plan">Change plan</button> <button class="btn" data-a="set-exempt">' + (b.status === 'exempt' ? 'Remove free pass' : 'Free pass') + '</button></td></tr>';
+  }).join('') + '</tbody></table>';
+}
+$('#rows').onclick = async (e) => {
+  const btn = e.target.closest('button[data-a]'); if (!btn) return;
+  const tr = btn.closest('tr'), slug = tr.dataset.slug, a = btn.dataset.a, body = { action: a };
+  if (a === 'extend-trial') { body.days = Number(prompt('Extend the trial by how many days?', '14')); if (!body.days) return; }
+  if (a === 'mark-paid' || a === 'set-plan') { body.plan = prompt('Plan id (starter, standard, large or your own):', 'standard'); if (!body.plan) return; }
+  if (a === 'mark-paid') { body.interval = prompt('monthly or annual?', 'monthly'); if (!body.interval) return; }
+  if (a === 'set-exempt') body.exempt = btn.textContent.startsWith('Free');
+  fail('');
+  const { ok, data } = await send('/api/superadmin/restaurants/' + encodeURIComponent(slug) + '/billing', 'POST', body);
+  if (!ok) return fail(data.error || 'That did not work.');
+  load();
+};
+load();
+</script>
+</body>
+</html>
