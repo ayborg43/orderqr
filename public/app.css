@@ -84,6 +84,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;back
 /* ---------- Chips, tags, badges ---------- */
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 15px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+/* Diet chips: "All" stays in view while the row scrolls */
+#filters .chip:first-child{position:sticky;left:0;z-index:2}
 .chip:hover{border-color:var(--brand);color:var(--brand-deep)}
 .chip.on,.chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
 .chip .count{font-size:12px;font-weight:700;background:rgba(14,35,25,.09);padding:1px 7px;border-radius:999px;font-variant-numeric:tabular-nums}
@@ -999,6 +1001,3 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .wa-fab:hover{background:#178a45;color:#fff}
 .wa-fab svg{width:22px;height:22px;fill:#fff}
 @media(max-width:480px){.wa-fab span{display:none}.wa-fab{padding:0;width:52px;justify-content:center}}
-
-/* Diet chips: "All" stays in view while the row scrolls */
-#filters .chip:first-child{position:sticky;left:0;z-index:2}
