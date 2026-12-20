@@ -121,6 +121,7 @@ const STATUS_FLOW = ['Received', 'Preparing', 'Ready', 'Served', 'Cancelled'];
 const NEXT = { Received: ['Preparing', 'Start preparing'], Preparing: ['Ready', 'Mark ready'], Ready: ['Served', 'Mark served'] };
 function statusCell(o) {
   const badge = `<span class="badge ${esc(o.status)}">${esc(LABEL[o.status] || o.status)}</span>`;
+  if (o.payment?.state === 'void') return `<div class="stat">${badge} <span class="badge Cancelled" title="This order was paid, then voided by a manager">VOID</span></div>`;
   if (!STATUS_FLOW.includes(o.status)) return badge; // e.g. a legacy failed-payment record
   const next = NEXT[o.status];
   return `<div class="stat">${badge}<div class="stat__act">
@@ -129,10 +130,19 @@ function statusCell(o) {
   </div></div>`;
 }
 async function setOrderStatus(id, to, revert) {
-  if (to === 'Cancelled' && !confirm('Cancel order ' + id + '? The guest will see it as cancelled.')) { revert && revert(); return; }
-  const { ok, status: code } = await send(UI.R('/orders/' + encodeURIComponent(id)), 'PATCH', { status: to });
+  const o = allOrders.find(x => x.id === id);
+  const paid = o?.payment?.state === 'paid';
+  // A paid order was already collected. Cancelling it voids the payment, so a manager must do it on purpose, after refunding the guest.
+  if (to === 'Cancelled' && paid) {
+    if (!confirm(`Void paid order ${id}?\n\nThis order is already PAID (${fmt(o.total)}). Voiding it cancels the order and marks its receipt and invoice VOID. Only continue if you have refunded the guest.\n\nThis cannot be undone.`)) { revert && revert(); return; }
+  } else if (to === 'Cancelled' && !confirm('Cancel order ' + id + '? The guest will see it as cancelled.')) { revert && revert(); return; }
+  let { ok, status: code, data } = await send(UI.R('/orders/' + encodeURIComponent(id)), 'PATCH', paid && to === 'Cancelled' ? { status: to, voidPaid: true } : { status: to });
   if (code === 401) return location.reload();
-  if (!ok) { revert && revert(); alert('Could not change the status. Try again.'); return; }
+  // The order was paid after this list loaded: ask once more, in the same words, before voiding it.
+  if (!ok && data?.code === 'PAID_ORDER' && data.needs === 'voidPaid' && confirm(`${data.error}\n\nVoid order ${id} now? Its receipt will say VOID.`)) {
+    ({ ok, status: code, data } = await send(UI.R('/orders/' + encodeURIComponent(id)), 'PATCH', { status: to, voidPaid: true }));
+  }
+  if (!ok) { revert && revert(); alert(data?.code ? data.error : 'Could not change the status. Try again.'); load(); return; }
   load();
 }
 let ordersStale = false;
@@ -165,7 +175,7 @@ function renderOrders() {
       <td data-label="Table"><strong>${esc(o.tableLabel)}</strong></td>
       <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
       <td data-label="Total" class="num">${fmt(o.total)}</td>
-      <td data-label="Payment">${o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
+      <td data-label="Payment">${o.payment?.state === 'void' ? `<strong>VOID</strong><br><span class="muted">Paid, then cancelled. Refund the guest.</span>` : o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
       <td data-label="Status">${statusCell(o)}</td></tr>`).join('')}</tbody></table>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
     : `<div class="empty-row">${allOrders.length ? 'No orders with this status.' : 'No orders yet. Place one as a guest and it will show up here.'}</div>`;
 }
@@ -182,8 +192,9 @@ $('#ordersBox').addEventListener('click', async e => {
   if (st) { st.disabled = true; setOrderStatus(st.dataset.status, st.dataset.to, () => { st.disabled = false; }); return; }
   const c = e.target.closest('[data-confirm]'); if (!c) return;
   c.disabled = true;
-  const { ok } = await send(UI.R('/orders/' + encodeURIComponent(c.dataset.confirm) + '/confirm-payment'), 'POST');
-  if (ok) load(); else { c.disabled = false; alert('Could not confirm collection. Try again.'); }
+  const { ok, data } = await send(UI.R('/orders/' + encodeURIComponent(c.dataset.confirm) + '/confirm-payment'), 'POST');
+  if (ok) load();
+  else { c.disabled = false; alert(data?.code === 'ORDER_CANCELLED' ? data.error : 'Could not confirm collection. Try again.'); if (data?.code === 'ORDER_CANCELLED') load(); }
 });
 
 function renderMenu(m) {
