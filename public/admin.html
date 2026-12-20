@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
 <meta name="robots" content="noindex, nofollow">
-<title>Admin · Chopdesk</title>
+<title>Admin · ChopCue</title>
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css?v=11">
@@ -18,7 +18,7 @@
     <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
     <div class="bar-drawer" id="navDrawer">
       <span class="bar-drawer__label">Go to</span>
-      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a></nav>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
       <div class="bar-acct">
         <span class="staff-user" id="staffUser"></span>
         <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
@@ -29,6 +29,7 @@
 </header>
 <main class="wrap">
   <h1 class="sr">Admin dashboard</h1>
+  <div id="billBanner"></div>
   <div id="assist"></div>
   <div class="a-summary" id="summary" aria-label="Today at a glance"></div>
 
@@ -108,6 +109,7 @@ const LIMIT = 25, LABEL = { PaymentFailed: 'Payment failed' };
 let menuItems = [];
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'], DIET = [['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten-free', 'Gluten-free'], ['spicy', 'Spicy']];
 UI.initNav();
+$('#billingLink').href = '/r/' + UI.rid + '/billing';
 UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; });
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid; $('#printBtn').innerHTML = icon('printer') + 'Print table cards'; $('#addDish').innerHTML = icon('plus') + 'Add dish'; $('#addTable').innerHTML = icon('plus') + 'Add table';
 $('#printBtn').onclick = () => window.print();
@@ -212,7 +214,32 @@ function renderSettings(s, name) {
   $('#settingsBox').oninput = $('#settingsBox').onchange = () => { settingsDirty = true; $('#savedMsg').innerHTML = ''; };
   $('#saveBtn').onclick = saveSettings;
 }
+
+// Plan banner: only shows when the owner needs to know something (trial running out, plan ended, ordering paused).
+const dayWord = n => n === 1 ? '1 day' : n + ' days';
+const dayLong = iso => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+function billBanner(b) {
+  const go = t => `<a class="btn small yolk" href="/r/${esc(UI.rid)}/billing">${t}</a>`;
+  const box = (cls, ic, html, btn) => `<div class="a-bill ${cls}" role="${cls === 'is-bad' ? 'alert' : 'status'}">${icon(ic)}<p>${html}</p>${btn}</div>`;
+  if (!b || b.exempt || b.status === 'exempt') return '';
+  const left = Number(b.daysLeft);
+  if (b.status === 'trial') {
+    const soon = left <= 7;
+    return box(soon ? 'is-warn' : '', 'clock', `<strong>Free trial: ${left > 0 ? dayWord(left) + ' left' : 'ends today'}.</strong> Pick a plan before it ends so guests can keep ordering.`, go('Choose a plan'));
+  }
+  if (b.status === 'active' && left <= 7) return box('is-warn', 'clock', `<strong>Your plan ends ${left > 0 ? 'in ' + dayWord(left) : 'today'}.</strong> Pay again to keep guest ordering on.`, go('Pay now'));
+  if (b.status === 'grace') return box('is-warn', 'alert', `<strong>Your plan has ended.</strong> Guests can still order until ${esc(dayLong(b.graceEndsAt))}. After that, ordering will pause.`, go('Pay now'));
+  if (b.status === 'locked') return box('is-bad', 'alert', `<strong>Guest ordering is paused.</strong> Your menu and orders are safe${b.dataKeptUntil ? ' and kept until ' + esc(dayLong(b.dataKeptUntil)) : ''}. Pay and ordering comes back at once.`, go('Pay now'));
+  return '';
+}
+async function loadBilling() {
+  try {
+    const r = await fetch(UI.R('/billing'), { credentials: 'same-origin' });
+    $('#billBanner').innerHTML = r.ok ? billBanner(await r.json()) : '';
+  } catch { /* banner is a nice-to-have; stay quiet if it fails */ }
+}
 async function load() {
+  loadBilling();
   const [oRes, { data: m }, { data: t }, { data: a }] = await Promise.all([api(UI.R('/orders?scope=recent&limit=200')), api(UI.R('/menu')), api(UI.R('/tables')), api(UI.R('/assist'))]);
   if (oRes.status === 401) return location.reload();
   const { data: o } = oRes;

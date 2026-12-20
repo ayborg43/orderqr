@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Chopdesk">
-<meta property="og:title" content="Pricing · Chopdesk">
-<meta property="og:description" content="Chopdesk is free for restaurants: no monthly fee, no setup fee, no per-order fee, and no payment integration.">
+<meta property="og:site_name" content="ChopCue">
+<meta property="og:title" content="Pricing · ChopCue">
+<meta property="og:description" content="Simple plans priced by the number of tables, a free trial with no card, and the same features on every plan.">
 <meta name="twitter:card" content="summary_large_image">
-<meta property="og:image" content="https://chopdesk.propertypadi.com/og/chopdesk-default.png">
+<meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Chopdesk — QR table ordering for restaurants">
-<meta name="twitter:image" content="https://chopdesk.propertypadi.com/og/chopdesk-default.png">
-<meta name="twitter:image:alt" content="Chopdesk — QR table ordering for restaurants">
-<meta property="og:url" content="https://chopdesk.propertypadi.com/pricing">
-<meta name="description" content="Chopdesk is free for restaurants: the guest menu, kitchen display and admin dashboard at no charge. No monthly fee, no setup fee, no payment integration.">
-<title>Pricing · Chopdesk</title>
-<link rel="canonical" href="https://chopdesk.propertypadi.com/pricing">
+<meta property="og:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
+<meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
+<meta name="twitter:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
+<meta property="og:url" content="https://chopcue.com.ng/pricing">
+<meta name="description" content="Simple plans for restaurants, priced by the number of tables. Every plan has the same features. Start with a free trial, no card needed.">
+<title>Pricing · ChopCue</title>
+<link rel="canonical" href="https://chopcue.com.ng/pricing">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.json">
@@ -28,14 +28,16 @@
 /* Pricing page only. Everything else comes from /app.css; this block uses literal
    colour/radius values so the card cannot lose its box if a utility class changes. */
 .n-intro h1{font-size:clamp(2.1rem,4.2vw,3rem);letter-spacing:-.03em;margin:0 0 14px;max-width:20ch}
-.n-plans{margin-top:26px}
-.n-plan{display:flex;flex-direction:column;gap:12px;max-width:560px;padding:26px 24px;background:#fff;border:1px solid #dce2da;border-radius:14px}
+.n-plans{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;align-items:stretch}
+.n-plan{display:flex;flex-direction:column;gap:12px;padding:26px 24px;background:#fff;border:1px solid #dce2da;border-radius:14px}
 .n-plan h3{font-size:24px;margin:4px 0 0}
 .n-plan__price{margin:2px 0 0;font-family:'Bricolage Grotesque',ui-sans-serif,system-ui,sans-serif;font-weight:800;font-size:44px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .n-plan__price small{display:block;margin-top:10px;font-family:'Hanken Grotesk',ui-sans-serif,system-ui,sans-serif;font-weight:600;font-size:14px;letter-spacing:0;line-height:1.4;color:#5b665f}
 .n-plan ul{margin:8px 0 0;padding:0 0 0 1.2em;font-size:15.5px;line-height:1.55}
 .n-plan ul li+li{margin-top:8px}
-.n-plan .n-btn{margin-top:6px;align-self:flex-start}
+.n-plan .n-btn{margin-top:auto;align-self:flex-start}
+.n-plan__tables{margin:0;font-weight:600;color:#5b665f}
+.n-plan__year{margin:0;font-size:15px;color:#1a221d}
 .n-note{margin-top:16px;font-size:14px;color:#5b665f}
 /* The nav link for the page you are on. */
 .n-links a[aria-current="page"]{color:#0e3727;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
@@ -53,7 +55,7 @@
   <div class="n-nav__in">
     <a class="n-logo" href="/">
       <span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span>
-      <span>Chopdesk<small>QR ordering for restaurants</small></span>
+      <span>ChopCue<small>QR ordering for restaurants</small></span>
     </a>
     <nav class="n-links" aria-label="Sections">
       <a href="/#how">How it works</a>
@@ -81,44 +83,46 @@
 <section class="n-sec n-intro">
   <div class="n-in n-in--narrow">
     <p class="n-kicker">Pricing</p>
-    <h1>Free for restaurants. No monthly fee.</h1>
-    <p class="n-sub">Chopdesk is open to any restaurant at no charge. Your own menu, tables and QR codes, the kitchen display and the admin dashboard — all free, with no payment integration to set up and no card required.</p>
+    <h1>Simple plans. Try it free first.</h1>
+    <p class="n-sub">Pick a plan by how many tables your restaurant has. Every plan has the same features. Start with a <span data-fill="trialDays">14</span>-day free trial, no card needed.</p>
   </div>
 </section>
 
-<!-- ===================== THE PLAN ===================== -->
+<!-- ===================== THE PLANS ===================== -->
 <section class="n-sec n-sec--white" id="plan">
   <div class="n-in">
-    <p class="n-kicker">The only plan</p>
-    <h2>What Chopdesk costs</h2>
-    <div class="n-plans">
-      <article class="n-plan">
-        <span class="badge plain">Free</span>
-        <h3>Free plan</h3>
-        <p class="n-plan__price">₦0<small>per month, forever · no card required · no trial to expire</small></p>
-        <ul>
-          <li>Your own menu, prices and dish photos</li>
-          <li>A printable QR card for every table</li>
-          <li>Kitchen display, tickets split by Grill, Kitchen, Drinks and Dessert</li>
-          <li>Admin dashboard: sold-out switches, tables, service charge and receipts</li>
-          <li>Staff logins for managers and the kitchen</li>
-          <li>Guests order in their phone browser: no app, no account</li>
-        </ul>
-        <a class="n-btn n-btn--dark" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
-      </article>
+    <p class="n-kicker">Plans</p>
+    <h2>What ChopCue costs</h2>
+    <div class="n-plans" id="plans">
+      <noscript><p>Starter, Standard and Large plans, priced by the number of tables. <a href="/signup">Create your restaurant</a> to see the prices.</p></noscript>
     </div>
-    <p class="n-note">No setup fee, no per-order fee, no commission on your orders. Chopdesk takes no money from you or from your guests. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
+    <p class="n-note">Prices are in naira. You pay for each period on Paystack&rsquo;s secure page. A plan does not renew by itself: we remind you by email before it ends. No setup fee and no commission on your orders. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
+  </div>
+</section>
+
+<section class="n-sec">
+  <div class="n-in n-in--narrow">
+    <p class="n-kicker">On every plan</p>
+    <h2>Everything is included</h2>
+    <ul>
+      <li>Your own menu, prices and dish photos</li>
+      <li>A printable QR card for every table</li>
+      <li>Kitchen display, tickets split by Grill, Kitchen, Drinks and Dessert</li>
+      <li>Admin dashboard: sold-out switches, tables, service charge and receipts</li>
+      <li>Logins for the manager and the kitchen</li>
+      <li>Guests order in their phone browser: no app, no account</li>
+    </ul>
   </div>
 </section>
 
 <!-- ===================== HOW IT WORKS ===================== -->
-<section class="n-sec">
+<section class="n-sec n-sec--white">
   <div class="n-in n-in--narrow">
     <p class="n-kicker">No surprises</p>
     <h2>How it works</h2>
-    <p>You create a restaurant, add your dishes and tables, print the QR cards, and open the kitchen display. That is the whole setup — there is nothing to pay and nothing to configure for payments.</p>
-    <p><b>No payment integration is needed.</b> There is no card or online payment inside Chopdesk, so you do not connect Paystack or anything else. A waiter collects payment in person, staff mark the order as collected in the app, and only after that can the guest open the invoice and receipt.</p>
-    <p>If Chopdesk ever starts charging, we tell you the price before it applies, and you may stop using the service rather than pay. That promise is in <a href="/terms">the Terms</a>.</p>
+    <p>You create a restaurant, add your dishes and tables, print the QR cards, and open the kitchen display. The free trial starts straight away, with up to <span data-fill="trialTables">30</span> tables.</p>
+    <p><b>Your guests do not pay through ChopCue.</b> A waiter collects payment in person, staff mark the order as collected in the app, and only then can the guest open the invoice and receipt.</p>
+    <p>When your plan ends, guests can still order for <span data-fill="graceDays">7</span> more days. After that, guest ordering pauses and guests are asked to speak to a waiter. You can still sign in, and your menu and orders are kept for <span data-fill="keepDays">90</span> days. Pay, and ordering comes back at once.</p>
   </div>
 </section>
 
@@ -128,13 +132,15 @@
     <p class="n-kicker">Got a question?</p>
     <h2>Questions about the price</h2>
     <div class="n-faq">
-      <details><summary>Is Chopdesk really free?<span data-ic="plus"></span></summary><p>Yes. The whole product for one restaurant costs ₦0: the guest menu your diners scan, a printable QR card per table, the kitchen display split by station, and the admin dashboard your managers use. There is no monthly fee and no setup fee.</p></details>
-      <details><summary>Do I need a card or a payment integration?<span data-ic="plus"></span></summary><p>No. There is nothing to pay, so no card is needed and no payment integration (Paystack or otherwise) has to be connected. Nothing will be charged automatically.</p></details>
-      <details><summary>Do guests pay through Chopdesk?<span data-ic="plus"></span></summary><p>No. Chopdesk takes no card or online payment. A waiter collects payment in person and staff confirm it in the app; the guest can then open that order&rsquo;s invoice and receipt.</p></details>
+      <details><summary>Is there a free trial?<span data-ic="plus"></span></summary><p>Yes. Every new restaurant gets <span data-fill="trialDays">14</span> days free, with all features and up to <span data-fill="trialTables">30</span> tables. No card is needed to start.</p></details>
+      <details><summary>How do I choose a plan?<span data-ic="plus"></span></summary><p>By the number of tables you have. Every plan has the same features, so the only difference is how many QR tables you can add. You can move to a bigger plan when your restaurant grows.</p></details>
+      <details><summary>How do I pay?<span data-ic="plus"></span></summary><p>Online, in naira, on Paystack&rsquo;s secure page. ChopCue never sees your card or bank details. You pay for one month or one year at a time, and a plan does not renew by itself.</p></details>
+      <details><summary>What do I save if I pay for a year?<span data-ic="plus"></span></summary><p>A year costs the same as <span data-fill="annualMonths">10</span> months, so the other 2 months are free.</p></details>
+      <details><summary>What happens when my plan ends?<span data-ic="plus"></span></summary><p>Guests can still order for <span data-fill="graceDays">7</span> more days. After that, guest ordering pauses and guests are asked to speak to a waiter. Your menu and orders are kept for <span data-fill="keepDays">90</span> days, and ordering comes back as soon as you pay.</p></details>
+      <details><summary>Do guests pay through ChopCue?<span data-ic="plus"></span></summary><p>No. ChopCue takes no card or online payment from guests. A waiter collects payment in person and staff confirm it in the app; the guest can then open that order&rsquo;s invoice and receipt.</p></details>
       <details><summary>Do you take a cut of my orders?<span data-ic="plus"></span></summary><p>No. There is no commission and no per-order fee; a restaurant keeps what it sells.</p></details>
       <details><summary>What do I need before I start?<span data-ic="plus"></span></summary><p>Your dishes and prices (you can start from the sample menu and edit it), the tables in your restaurant and their numbers, and a tablet, monitor or phone for the kitchen screen.</p></details>
-      <details><summary>Can I stop using Chopdesk?<span data-ic="plus"></span></summary><p>Yes. A restaurant can stop at any time and ask us to delete its account; that is in <a href="/terms">the Terms</a>.</p></details>
-      <details><summary>Will it stay free?<span data-ic="plus"></span></summary><p>Chopdesk is free while we grow. If that ever changes, we tell you the price before it applies, and you can stop using the service rather than pay. <a href="/terms">The Terms</a> say the same.</p></details>
+      <details><summary>Can I stop using ChopCue?<span data-ic="plus"></span></summary><p>Yes. A restaurant can stop at any time and ask us to delete its account; that is in <a href="/terms">the Terms</a>.</p></details>
     </div>
   </div>
 </section>
@@ -142,9 +148,9 @@
 <!-- ===================== CTA ===================== -->
 <section class="n-cta-band">
   <div class="n-in">
-    <h2>Set your restaurant up for free</h2>
+    <h2>Try ChopCue free</h2>
     <p>Create a restaurant in a few minutes: your menu, your tables, your kitchen display.</p>
-    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free, no card</li><li><span data-ic="checkCircle"></span> Set up in minutes</li><li><span data-ic="checkCircle"></span> Guest, kitchen &amp; admin included</li><li><span data-ic="checkCircle"></span> Pay-at-counter ordering</li></ul>
+    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free trial, no card</li><li><span data-ic="checkCircle"></span> Set up in minutes</li><li><span data-ic="checkCircle"></span> Guest, kitchen &amp; admin included</li><li><span data-ic="checkCircle"></span> Pay-at-counter ordering</li></ul>
     <div class="n-cta">
       <a class="n-btn n-btn--green lg" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
       <a class="n-btn n-btn--ghostlight lg" href="/#how">How it works</a>
@@ -158,21 +164,41 @@
   <div class="n-in">
     <div class="n-foot__top">
       <div class="n-foot__brand">
-        <a class="n-logo light" href="/"><span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span><span>Chopdesk<small>QR ordering for restaurants</small></span></a>
+        <a class="n-logo light" href="/"><span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span><span>ChopCue<small>QR ordering for restaurants</small></span></a>
         <p>QR ordering for any number of restaurants: guest ordering, kitchen display and admin for each. Each restaurant runs its own menu, tables and staff logins.</p>
-        <span class="badge plain">Free · waiter-collected payment</span>
+        <span class="badge plain">Free trial · waiter-collected payment</span>
       </div>
       <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/#how">How it works</a><a href="/#sync">Screens</a></nav>
       <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/signup">Kitchen display</a><a href="/signup">Admin dashboard</a><a href="/signup">Table cards</a><a href="/signup">Surcharges</a></nav>
       <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your restaurant</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#faq">FAQ</a></nav>
     </div>
-    <div class="n-foot__base"><span>© Chopdesk. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></span><span>Free for restaurants. Waiters collect payment in person.</span></div>
+    <div class="n-foot__base"><span>© ChopCue. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></span><span>Waiters collect payment in person.</span></div>
   </div>
 </footer>
 
 <script src="/ui.js?v=11"></script>
 <script>
-const { $, $$, icon } = UI;
+const { $, $$, icon, esc } = UI;
+/* ---- Prices and limits: change them here, nowhere else. ----
+   Provisional until the owner confirms (see Shared/chopcue/pricing.md). Keep in step with the
+   plans the server charges (billing config), or the page and the checkout will disagree. */
+const PRICING = {
+  trialDays: 14, trialTables: 30, graceDays: 7, keepDays: 90, annualMonths: 10,
+  plans: [
+    { name: 'Starter', tables: 10, monthly: 10000 },
+    { name: 'Standard', tables: 30, monthly: 15000 },
+    { name: 'Large', tables: 80, monthly: 30000 },
+  ],
+};
+const naira = n => '₦' + Number(n).toLocaleString('en-NG');
+$$('[data-fill]').forEach(el => el.textContent = PRICING[el.dataset.fill]);
+$('#plans').innerHTML = PRICING.plans.map(p => `<article class="n-plan">
+  <h3>${esc(p.name)}</h3>
+  <p class="n-plan__tables">Up to ${p.tables} tables</p>
+  <p class="n-plan__price">${naira(p.monthly)}<small>per month</small></p>
+  <p class="n-plan__year">or ${naira(p.monthly * PRICING.annualMonths)} for a whole year (${12 - PRICING.annualMonths} months free)</p>
+  <a class="n-btn n-btn--dark" href="/signup">Start free trial <span data-ic="arrow"></span></a>
+</article>`).join('');
 // Fill icon placeholders with the shared icon set.
 $$('[data-ic]').forEach(el => el.innerHTML = icon(el.dataset.ic));
 // Mobile menu: close after choosing a link.
