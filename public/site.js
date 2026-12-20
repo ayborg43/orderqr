@@ -16,10 +16,10 @@
     domain: 'chopcue.com.ng',
     currency: '₦',
     company: 'ChopCue',       // OWNER: legal company name for Terms and Privacy
-    email: '',                // OWNER: support and privacy email
+    email: 'info@chopcue.com',  // support and privacy email
     onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
-      number: '',
+      number: '2349116896747',
       demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
       helpText: 'Hello ChopCue, I have a question about your QR ordering.',
     },
