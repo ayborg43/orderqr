@@ -72,7 +72,7 @@ test("pricing and landing pages load site.js and have a #plans mount; pricing ha
     const html = readFileSync(pub(f), "utf8");
     assert.match(html, /<script src="\/site\.js\?v=\d+" defer><\/script>/, `${f}: site.js not loaded`);
     assert.match(html, /id="plans"/, `${f}: no #plans mount`);
-    assert.match(html, /data-demo/, `${f}: no Book a demo button`);
+    assert.match(html, f === "index.html" ? /data-demo/ : /data-wa="demo"/, `${f}: no Book a demo button`);
     assert.match(html, /data-wa="help"/, `${f}: no WhatsApp button`);
   }
   const home = readFileSync(pub("index.html"), "utf8");

@@ -1,8 +1,12 @@
 /* ChopCue marketing config and renderer. Used by the landing and pricing pages.
    ONE place to change numbers, plans and contact details: edit SITE below, nothing else.
 
-   OWNER TO CONFIRM before this goes live (see the PR description):
+   OWNER TO CONFIRM before this goes live (see the PR description). These FOUR values fill every page
+   (landing, pricing, footers, Terms, Privacy):
+     - company         : the legal name that runs ChopCue (Terms and Privacy).
+     - email           : the support and privacy email address. Empty hides email links.
      - whatsapp.number : international format, digits only, no "+" (e.g. 2348012345678). Empty hides the WhatsApp buttons.
+     - onlinePayment   : set to true on the day the Paystack keys are live. Until then the pages say "Online payment opens soon".
      - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
      - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
      - plans[].tables  : keep equal to the backend limits (PLAN_TABLES_* in billing config) once billing is on. */
@@ -11,6 +15,9 @@
     brand: 'ChopCue',
     domain: 'chopcue.com.ng',
     currency: '₦',
+    company: 'ChopCue',       // OWNER: legal company name for Terms and Privacy
+    email: '',                // OWNER: support and privacy email
+    onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
       number: '',
       demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
@@ -63,6 +70,24 @@
     });
   }
 
+  // [data-legal="operator|email"] fill Terms and Privacy; [data-email] links are mailto links (hidden when no email);
+  // [data-pay="soon|on"] blocks show only for the matching onlinePayment state.
+  function hydrateContact() {
+    document.querySelectorAll('[data-legal]').forEach((el) => {
+      const k = el.dataset.legal;
+      if (k === 'operator' && SITE.company) el.textContent = SITE.company;
+      else if (k === 'email') {
+        if (SITE.email) { const a = document.createElement('a'); a.href = 'mailto:' + SITE.email; a.textContent = SITE.email; el.replaceChildren(a); }
+        else if (SITE.whatsapp.number) { const a = document.createElement('a'); a.href = wa(SITE.whatsapp.helpText); a.textContent = 'WhatsApp'; a.target = '_blank'; a.rel = 'noopener'; el.replaceChildren(a); }
+        else el.textContent = 'the contact details shown on ' + SITE.domain;
+      }
+    });
+    document.querySelectorAll('[data-email]').forEach((a) => {
+      if (SITE.email) { a.href = 'mailto:' + SITE.email; a.textContent = a.dataset.email === 'show' ? SITE.email : a.textContent; } else a.hidden = true;
+    });
+    document.querySelectorAll('[data-pay]').forEach((el) => { el.hidden = (el.dataset.pay === 'on') !== !!SITE.onlinePayment; });
+  }
+
   function priceHtml(p, yearly) {
     const v = yearly && p.yearly != null ? p.yearly : p.price;
     if (v === 0) return '<p class="n-plan__price">' + money(0) + '<small>per month · no card needed</small></p>';
@@ -98,6 +123,6 @@
     });
   }
 
-  const start = () => { hydrateLinks(); pricing(); };
+  const start = () => { hydrateLinks(); hydrateContact(); pricing(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
