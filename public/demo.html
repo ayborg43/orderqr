@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ChopCue">
+<meta property="og:title" content="Live demo · ChopCue">
+<meta property="og:description" content="Try ChopCue yourself: order as a guest, see the ticket on the kitchen screen and check the admin. Sample data, nothing is saved.">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
+<meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
+<meta name="twitter:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
+<meta property="og:url" content="https://chopcue.com.ng/demo.html">
+<meta name="description" content="Try ChopCue yourself with sample data: order as a guest, see the ticket on the kitchen screen and look at the admin. Nothing is saved.">
+<title>Live demo · ChopCue</title>
+<link rel="canonical" href="https://chopcue.com.ng/demo.html">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/app.css?v=12">
+<style>
+.dm{max-width:1000px;margin:0 auto}
+.dm h1{font-size:clamp(2rem,4vw,2.8rem);letter-spacing:-.03em;margin:0 0 12px}
+.dm__note{display:inline-block;margin:6px 0 20px;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #dce2da;font-size:14px;color:#0e3727;font-weight:600}
+.dm__tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.dm__tabs button{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid #0e3727;background:transparent;color:#0e3727;font-weight:700;font-size:15px;cursor:pointer}
+.dm__tabs button[aria-selected="true"]{background:#0e3727;color:#fff}
+.dm__panel{background:#fff;border:1px solid #dce2da;border-radius:24px;padding:22px}
+.dm__panel[hidden]{display:none}
+.dm__help{margin:0 0 16px;color:#5b665f}
+.dm-phone{max-width:360px;margin:0 auto;border:8px solid #0e3727;border-radius:34px;background:#faf7e9;overflow:hidden}
+.dm-phone__top{background:#0e3727;color:#fff;padding:14px 16px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.dm-dish{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #dce2da}
+.dm-dish b{display:block}.dm-dish small{color:#5b665f}
+.dm-dish>div{flex:1;min-width:0}
+.dm-dish.out{opacity:.5}
+.dm-dish button{width:44px;height:44px;border-radius:50%;border:0;background:#0e3727;color:#fff;font-size:22px;cursor:pointer}
+.dm-dish button:disabled{background:#9aa69e;cursor:not-allowed}
+.dm-bar{padding:14px 16px}
+.dm-bar .n-btn{width:100%}
+.dm-done{margin:12px 16px;padding:12px;border-radius:14px;background:#e6f4ea;color:#0e3727;font-weight:600}
+.dm-tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.dm-ticket{border:2px solid #0e3727;border-radius:16px;padding:14px;background:#faf7e9}
+.dm-ticket__t{margin:0 0 4px;font-size:1.4rem;font-weight:800}
+.dm-ticket ul{margin:8px 0 12px;padding-left:18px}
+.dm-ticket .n-btn{width:100%}
+.dm-ticket[data-s="Ready"]{border-color:#1a7f50;background:#e6f4ea}
+.dm-ticket[data-s="Served"]{opacity:.5}
+.dm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.dm-stat{border:1px solid #dce2da;border-radius:16px;padding:14px;background:#faf7e9}
+.dm-stat b{display:block;font-size:1.5rem}
+.dm-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #dce2da}
+.dm-row>span{flex:1}
+.dm-row label{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600}
+.dm-row input{width:22px;height:22px}
+.dm__cta{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}
+.n-links a[aria-current="page"]{color:#0e3727;font-weight:700}
+</style>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to content</a>
+<div id="alert"></div>
+<header class="n-nav">
+  <div class="n-nav__in">
+    <a class="n-logo" href="/">
+      <span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span>
+      <span>ChopCue<small>QR ordering for restaurants</small></span>
+    </a>
+    <nav class="n-links" aria-label="Sections">
+      <a href="/#how">How it works</a>
+      <a href="/#features">Features</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/#sync">Screens</a>
+      <a href="/#faq">FAQ</a>
+    </nav>
+    <div class="n-nav__cta">
+      <a class="n-btn n-btn--outline" href="/login">Log in</a>
+      <a class="n-btn n-btn--dark" href="/signup">Get started</a>
+      <details class="n-menu" id="navMenu">
+        <summary aria-label="Menu"><span class="n-menu__bars" aria-hidden="true"></span></summary>
+        <nav class="n-menu__panel" aria-label="Site menu">
+          <a href="/#how">How it works</a><a href="/#features">Features</a><a href="/pricing">Pricing</a><a href="/#sync">Screens</a><a href="/#faq">FAQ</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="n-sec"><div class="n-in dm">
+  <p class="n-kicker">Live demo</p>
+  <h1>Try ChopCue yourself</h1>
+  <p class="dm__note">Sample data. Nothing you do here is saved or sent anywhere.</p>
+  <div class="dm__tabs" role="tablist" aria-label="Demo screens">
+    <button type="button" role="tab" id="t-guest" aria-controls="p-guest" aria-selected="true">1. Guest phone</button>
+    <button type="button" role="tab" id="t-kitchen" aria-controls="p-kitchen" aria-selected="false">2. Kitchen screen</button>
+    <button type="button" role="tab" id="t-admin" aria-controls="p-admin" aria-selected="false">3. Admin</button>
+  </div>
+
+  <div class="dm__panel" role="tabpanel" id="p-guest" aria-labelledby="t-guest">
+    <p class="dm__help">A guest scans the QR code on Table 4 and sees this menu. Add a dish, then tap Review &amp; order.</p>
+    <div class="dm-phone">
+      <div class="dm-phone__top"><span>Mama Put Kitchen</span><span>Table 4</span></div>
+      <div id="dmMenu"></div>
+      <div id="dmDone" role="status"></div>
+      <div class="dm-bar"><button class="n-btn n-btn--green" type="button" id="dmOrder" disabled>Review &amp; order</button></div>
+    </div>
+  </div>
+
+  <div class="dm__panel" role="tabpanel" id="p-kitchen" aria-labelledby="t-kitchen" hidden>
+    <p class="dm__help">Orders land here the moment a guest sends them. Staff move each ticket along. Place an order in tab 1 to see a new ticket.</p>
+    <div class="dm-tickets" id="dmTickets" aria-live="polite"></div>
+  </div>
+
+  <div class="dm__panel" role="tabpanel" id="p-admin" aria-labelledby="t-admin" hidden>
+    <p class="dm__help">The manager sees the day at a glance and controls the menu. Switch a dish off and it shows as sold out in the guest phone.</p>
+    <div class="dm-stats">
+      <div class="dm-stat"><small>Orders today</small><b id="dmStatOrders">12</b></div>
+      <div class="dm-stat"><small>Collected today</small><b id="dmStatMoney">₦58,500</b></div>
+      <div class="dm-stat"><small>Staff calls</small><b>0</b></div>
+    </div>
+    <h2 style="font-size:1.2rem;margin:0 0 6px">Menu</h2>
+    <div id="dmAdminMenu"></div>
+  </div>
+
+  <h2 style="font-size:1.4rem;margin:30px 0 0">Ready to try it on your own menu?</h2>
+  <div class="dm__cta"><a class="n-btn n-btn--green lg" href="/signup">Start free trial</a><a class="n-btn n-btn--outline lg" href="/pricing">See pricing</a></div>
+</div></section>
+</main>
+
+<footer class="n-foot">
+  <div class="n-in">
+    <div class="n-foot__top">
+      <div class="n-foot__brand">
+        <a class="n-logo light" href="/"><span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span><span>ChopCue<small>QR ordering for restaurants</small></span></a>
+        <p>QR ordering for any number of restaurants: guest ordering, kitchen display and admin for each. Each restaurant runs its own menu, tables and staff logins.</p>
+        <span class="badge plain">Free trial · pay at the counter</span>
+      </div>
+      <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/#how">How it works</a><a href="/#sync">Screens</a></nav>
+      <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/signup">Kitchen display</a><a href="/signup">Admin dashboard</a><a href="/signup">Table cards</a><a href="/signup">Surcharges</a></nav>
+      <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your restaurant</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#faq">FAQ</a></nav>
+    </div>
+    <div class="n-foot__base"><span>© ChopCue. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></span><span>Waiters collect payment in person.</span></div>
+  </div>
+<a class="wa-fab" href="#" data-wa="help" aria-label="Chat with ChopCue on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg><span>WhatsApp</span></a>
+</footer>
+
+<script src="/ui.js?v=12"></script>
+<script src="/site.js?v=1" defer></script>
+<script>
+const { $, $$, icon, esc, fmt } = UI;
+$('#navMenu')?.addEventListener('click', e => { if (e.target.closest('a')) e.currentTarget.open = false; });
+const DISHES = [
+  { id: 'jollof', name: 'Jollof Rice & Chicken', price: 4500, on: true },
+  { id: 'suya', name: 'Beef Suya', price: 3500, on: true },
+  { id: 'egusi', name: 'Pounded Yam & Egusi', price: 5000, on: true },
+  { id: 'chapman', name: 'Chapman', price: 2000, on: true },
+];
+let basket = {}, tickets = [], next = 1043, orders = 12, money = 58500;
+const STEPS = { Received: ['Start preparing', 'Preparing'], Preparing: ['Mark ready', 'Ready'], Ready: ['Served', 'Served'] };
+function tab(name) {
+  ['guest', 'kitchen', 'admin'].forEach(n => { const on = n === name; $('#t-' + n).setAttribute('aria-selected', on); $('#p-' + n).hidden = !on; });
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+$$('.dm__tabs button').forEach(b => b.onclick = () => tab(b.id.slice(2)));
+function renderGuest() {
+  $('#dmMenu').innerHTML = DISHES.map(d => `<div class="dm-dish ${d.on ? '' : 'out'}"><div><b>${esc(d.name)}</b><small>${fmt(d.price)}${d.on ? '' : ' · Sold out'}</small></div><button type="button" ${d.on ? '' : 'disabled'} data-add="${d.id}" aria-label="Add ${esc(d.name)}">+</button></div>`).join('');
+  const n = Object.values(basket).reduce((a, b) => a + b, 0);
+  const total = DISHES.reduce((a, d) => a + (basket[d.id] || 0) * d.price, 0);
+  $('#dmOrder').disabled = !n; $('#dmOrder').innerHTML = n ? `Review &amp; order · ${n} item${n > 1 ? 's' : ''} · ${fmt(total)}` : 'Review &amp; order';
+}
+$('#dmMenu').addEventListener('click', e => { const b = e.target.closest('[data-add]'); if (!b) return; basket[b.dataset.add] = (basket[b.dataset.add] || 0) + 1; $('#dmDone').innerHTML = ''; renderGuest(); });
+$('#dmOrder').onclick = () => {
+  const items = DISHES.filter(d => basket[d.id]).map(d => ({ q: basket[d.id], n: d.name, p: d.price }));
+  const total = items.reduce((a, i) => a + i.q * i.p, 0);
+  tickets.unshift({ id: 'ORD-' + next++, table: 'Table 4', items, total, s: 'Received' });
+  orders++; basket = {}; renderGuest(); renderKitchen(); renderAdmin();
+  $('#dmDone').innerHTML = '<div class="dm-done">Order sent. Your waiter will collect ' + fmt(total) + ' at your table. Open the Kitchen screen tab to see the ticket.</div>';
+};
+function renderKitchen() {
+  $('#dmTickets').innerHTML = tickets.length ? tickets.map(t => `<article class="dm-ticket" data-s="${t.s}"><p class="dm-ticket__t">${esc(t.table)}</p><small>${t.id} · ${t.s} · ${fmt(t.total)}</small><ul>${t.items.map(i => `<li>${i.q} × ${esc(i.n)}</li>`).join('')}</ul>${STEPS[t.s] ? `<button class="n-btn n-btn--dark" type="button" data-t="${t.id}">${STEPS[t.s][0]}</button>` : ''}</article>`).join('') : '<p>No orders yet. Place one in the Guest phone tab.</p>';
+}
+$('#dmTickets').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; const t = tickets.find(x => x.id === b.dataset.t); t.s = STEPS[t.s][1]; renderKitchen(); });
+function renderAdmin() {
+  $('#dmStatOrders').textContent = orders;
+  $('#dmAdminMenu').innerHTML = DISHES.map(d => `<div class="dm-row"><span><b>${esc(d.name)}</b> · ${fmt(d.price)}</span><label><input type="checkbox" data-av="${d.id}" ${d.on ? 'checked' : ''}> Available</label></div>`).join('');
+}
+$('#dmAdminMenu').addEventListener('change', e => { const c = e.target.closest('[data-av]'); if (!c) return; DISHES.find(d => d.id === c.dataset.av).on = c.checked; if (!c.checked) delete basket[c.dataset.av]; renderGuest(); });
+renderGuest(); renderKitchen(); renderAdmin();
+const h = location.hash.slice(1); if (['guest', 'kitchen', 'admin'].includes(h)) tab(h);
+addEventListener('hashchange', () => { const x = location.hash.slice(1); if (['guest', 'kitchen', 'admin'].includes(x)) tab(x); });
+</script>
+</body>
+</html>
