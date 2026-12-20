@@ -23,6 +23,6 @@ test("first tap on Add works after typing a note, and toasts sit above the baske
 });
 
 test("cancelled orders promise no payment collection, and admin offers no Confirm collected for them", () => {
-  assert.match(g, /o\.status === 'Cancelled' \? '' : o\.payment/);
+  assert.match(g, /o\.status === 'Cancelled'\)? \? '' : o\.payment/);
   assert.match(pub("admin.html"), /o\.status === 'Cancelled' \? '<span class="muted">Cancelled, nothing to collect/);
 });
