@@ -44,6 +44,7 @@
 <main class="wrap" id="dash" hidden>
   <section class="a-sec"><div class="a-sec__head"><div><h2>Platform overview</h2><p class="muted" id="totals"></p><p class="muted" id="sys"></p></div>
     <button class="btn secondary" type="button" id="refresh">Refresh</button></div>
+    <div class="panel pad" id="resetReqs" hidden></div>
     <div class="panel" id="rests"></div>
   </section>
   <section class="a-sec" id="detailSec" hidden>
@@ -97,14 +98,18 @@ async function loadOverview() {
   const y = data.system;
   $('#sys').textContent = y ? `Server: ${y.rssMb} MB memory · ${y.ordersInMemory} orders in memory, ${y.ordersArchived} archived (${y.archiveAfterDays ? 'after ' + y.archiveAfterDays + ' days' : 'archiving off'}) · ${y.streams} live screens` : '';
   $('#rests').innerHTML = data.restaurants.length ? `<table class="dt"><thead><tr><th>Restaurant</th><th>Address</th><th class="num">Tables</th><th class="num">Dishes</th><th class="num">Orders</th><th class="num">Collected</th><th class="num">Awaiting</th><th></th></tr></thead><tbody>
-    ${data.restaurants.map(r => `<tr><td data-label="Restaurant"><strong>${esc(r.name)}</strong><br><span class="muted">${new Date(r.createdAt).toLocaleDateString()}</span></td>
+    ${data.restaurants.map(r => `<tr><td data-label="Restaurant"><strong>${esc(r.name)}</strong>${r.recoveryRequests ? ` <span class="badge plain" title="Someone asked for a password reset">${r.recoveryRequests} reset request${r.recoveryRequests > 1 ? 's' : ''}</span>` : ''}<br><span class="muted">${new Date(r.createdAt).toLocaleDateString()}</span></td>
       <td data-label="Address">/r/${esc(r.slug)}</td><td class="num" data-label="Tables">${r.tables}</td><td class="num" data-label="Dishes">${r.menuItems}</td>
       <td class="num" data-label="Orders">${r.orders}</td><td class="num" data-label="Collected">${fmt(r.collected)}</td><td class="num" data-label="Awaiting">${r.awaitingCollection}</td>
       <td><button class="btn small secondary" type="button" data-view="${esc(r.slug)}">Manage</button></td></tr>`).join('')}</tbody></table>`
     : '<div class="empty-row">No restaurants yet. The first signup will appear here.</div>';
+  const asked = data.restaurants.filter(r => r.recoveryRequests);
+  $('#resetReqs').hidden = !asked.length;
+  $('#resetReqs').innerHTML = asked.length ? `<h3 style="margin-top:0">Password reset requests</h3><p class="muted" style="margin-top:0">Email reset is off, so these people asked for help. Open the restaurant, check who is asking, then reset the password and tell them.</p>`
+    + asked.map(r => `<div class="row" style="justify-content:space-between;padding:6px 0"><span><b>${esc(r.name)}</b> <span class="muted">/r/${esc(r.slug)} · ${r.recoveryRequests} request${r.recoveryRequests > 1 ? 's' : ''}</span></span><button class="btn small secondary" type="button" data-view="${esc(r.slug)}">Open</button></div>`).join('') : '';
   if (current) openDetail(current, true);
 }
-$('#rests').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) openDetail(b.dataset.view); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) openDetail(b.dataset.view); });
 
 async function openDetail(slug, keep) {
   const { ok, data } = await api(SA('/restaurants/' + encodeURIComponent(slug)));
@@ -117,6 +122,8 @@ async function openDetail(slug, keep) {
   $('#dStaff').innerHTML = `<h3 style="margin-top:0">Staff accounts</h3>` + (data.staff.length
     ? data.staff.map(a => `<div class="row" style="justify-content:space-between;padding:6px 0"><span><b>${esc(a.username)}</b> <span class="badge plain">${esc(a.role)}</span></span><button class="btn small secondary" type="button" data-reset="${esc(a.username)}">Reset password</button></div>`).join('')
     : '<p class="muted">No staff accounts.</p>');
+  const reqs = data.recoveryRequests || [];
+  $('#dStaff').innerHTML += reqs.length ? `<h3>Password reset requests</h3>` + reqs.slice().reverse().map(q => `<p style="margin:4px 0"><b>${esc(q.who)}</b> <span class="muted">asked on ${new Date(q.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></p>`).join('') + '<p class="muted">Reset the matching account above, then tell the person their new password in person or by phone.</p>' : '';
   $('#dOrders').innerHTML = data.orders.length ? `<table class="dt"><thead><tr><th>Order</th><th>Table</th><th>Items</th><th class="num">Total</th><th>Collection</th><th>Status</th></tr></thead><tbody>
     ${data.orders.map(o => `<tr><td data-label="Order"><span class="id">${esc(o.id)}</span><br><span class="muted">${new Date(o.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
       <td data-label="Table">${esc(o.tableLabel)}</td><td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
