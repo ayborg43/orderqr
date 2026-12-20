@@ -108,8 +108,9 @@ const LIMIT = 25, LABEL = { PaymentFailed: 'Payment failed' };
 let menuItems = [];
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'], DIET = [['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten-free', 'Gluten-free'], ['spicy', 'Spicy']];
 UI.initNav();
+UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; });
 window.REST_NAME = '';
-UI.info.then(r => { window.REST_NAME = r.name; $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; document.querySelectorAll('.tcard__rest').forEach(e => { e.textContent = r.name; }); });
+UI.info.then(r => { window.REST_NAME = r.name; document.querySelectorAll('.tcard__rest').forEach(e => { e.textContent = r.name; }); });
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid; $('#printBtn').innerHTML = icon('printer') + 'Print table cards'; $('#addDish').innerHTML = icon('plus') + 'Add dish'; $('#addTable').innerHTML = icon('plus') + 'Add table';
 $('#printBtn').onclick = () => window.print();
 
