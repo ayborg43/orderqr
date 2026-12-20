@@ -66,6 +66,21 @@ starts empty — there is no demo restaurant and there are no default logins.
   `MAIL_FROM` (`ChopCue <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
   ask their manager or the operator instead. Kitchen logins have no email: the manager sets a new
   kitchen password in admin. The super admin can still reset any staff password.
+  **Email setup (`SMTP_URL`).** The value is a standard URL: `smtp(s)://USER:PASSWORD@HOST:PORT`. Put special
+  characters in the user or password in percent-encoding (`@` is `%40`, `:` is `%3A`, `/` is `%2F`, `$` is `%24`).
+  - Port 465, implicit TLS: `smtps://USER:PASSWORD@smtp.example.com:465` (the usual choice).
+  - Port 587, STARTTLS: `smtp://USER:PASSWORD@smtp.example.com:587`. Add `?requireTLS=true` so it never falls back to
+    plain text: `smtp://USER:PASSWORD@smtp.example.com:587?requireTLS=true`.
+  - Set `PUBLIC_BASE_URL=https://chopcue.com.ng` (links in the email) and, if your provider insists the sender is a
+    verified address, `MAIL_FROM='ChopCue <no-reply@chopcue.com.ng>'` (that is also the default). In Dokploy put these
+    in the Environment tab; `SMTP_URL` holds a password, so never commit it.
+  - A wrong host or password is logged as a `mail failed` line and the guest still gets the same reply (so the
+    form never reveals whether an account exists); look in the app logs if no mail arrives.
+  - **Check it locally** with a catcher such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`),
+    then `SMTP_URL=smtp://127.0.0.1:1025 PUBLIC_BASE_URL=http://localhost:3000 npm start`, add an email under
+    "Your account", use "Forgot your password?" and read the mail at http://localhost:8025.
+    `tests/smtp-recovery.test.mjs` does the same against a built-in SMTP server (with AUTH and an encoded password)
+    and follows the emailed link to a new password.
 - **No default accounts.** Every login is created at signup for that restaurant only.
   The pre-launch demo tenant (`the-corner-table`) is deleted automatically on boot.
 - **Payments.** There is no payment in the app: a waiter collects the money in
