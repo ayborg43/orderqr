@@ -27,6 +27,11 @@
   </div>
 </header>
 <main class="wrap">
+  <div class="k-alerts" id="alerts">
+    <button class="btn" type="button" id="soundBtn" aria-pressed="false"></button>
+    <button class="btn secondary" type="button" id="testBeep" hidden>Test beep</button>
+    <span class="k-alerts__msg" id="alertMsg" role="status"></span>
+  </div>
   <div class="chips" id="stations" role="group" aria-label="Stations"></div>
   <div style="margin-top:18px" id="assist"></div>
   <div class="kds-board" id="board" aria-live="polite"></div>
@@ -35,7 +40,7 @@
 <script>
 const { $, $$, esc, fmt, icon, send, api, ensureStaff, wireSignOut } = UI;
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'];
-let station = '', orders = [], seen = null;
+let station = '', orders = [], seen = null, assistSeen = null;
 UI.initNav();
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid;
 // Large text for a wall-mounted screen, remembered on this device.
@@ -46,6 +51,44 @@ $('#bigType').innerHTML = icon('text') + 'Large text';
 $('#bigType').onclick = () => setBig(!document.body.classList.contains('kds--large'));
 UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Kitchen — ' + r.name; });
 
+
+// Sound, vibration and screen keep-awake for new orders. Browsers only allow sound after a tap, so staff press "Enable sound" once per visit.
+const Alerts = (() => {
+  const KEY = 'kds-sound'; let ctx = null, on = false, lock = null;
+  const btn = $('#soundBtn'), test = $('#testBeep'), msg = $('#alertMsg');
+  const wanted = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+  function paint() {
+    btn.setAttribute('aria-pressed', on);
+    btn.innerHTML = icon('bell') + (on ? 'Sound on' : wanted() ? 'Tap to turn sound back on' : 'Enable sound');
+    test.hidden = !on;
+    msg.textContent = on ? 'You will hear a beep and feel a buzz for each new order. Keep this screen open.' : 'Sound is off. You will not hear new orders until you enable it.';
+    msg.className = 'k-alerts__msg' + (on ? '' : ' off');
+  }
+  function beep() {
+    if (!ctx) return;
+    [0, 0.28, 0.56].forEach((t, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + t;
+      o.type = 'sine'; o.frequency.value = i === 2 ? 1175 : 880;
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+      o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 0.26);
+    });
+  }
+  async function keepAwake() {
+    try { if (navigator.wakeLock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch {}
+  }
+  function ping() { if (!on) return; beep(); try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch {} }
+  async function enable() {
+    try { const AC = window.AudioContext || window.webkitAudioContext; ctx = ctx || new AC(); await ctx.resume(); } catch { msg.textContent = 'This browser blocked sound. Check the phone is not on silent.'; return; }
+    on = true; try { localStorage.setItem(KEY, '1'); } catch {}
+    paint(); beep(); try { navigator.vibrate && navigator.vibrate(150); } catch {} keepAwake();
+  }
+  btn.onclick = () => { if (!on) return enable(); on = false; try { localStorage.setItem(KEY, ''); } catch {} if (lock) lock.release(); paint(); };
+  test.onclick = () => { beep(); try { navigator.vibrate && navigator.vibrate(150); } catch {} };
+  document.addEventListener('visibilitychange', () => { if (on && !document.hidden) { keepAwake(); if (ctx && ctx.state === 'suspended') ctx.resume(); } });
+  paint();
+  return { ping };
+})();
+
 function minsAgo(iso) { return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000)); }
 function ago(m) { return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : Math.floor(m / 1440) + 'd+'; }
 async function load() {
@@ -53,8 +96,13 @@ async function load() {
   if (status === 401) return location.reload();
   orders = (d.orders || []).filter(o => o.status !== 'Served' && o.status !== 'Cancelled')
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  const fresh = seen ? orders.filter(o => !seen.has(o.id)).length : 0;
   render();
+  if (fresh) Alerts.ping();
   const { data: a } = await api(UI.R('/assist')); const reqs = a.requests || [];
+  const newReq = assistSeen ? reqs.filter(r => !assistSeen.has(r.id)).length : 0;
+  assistSeen = new Set(reqs.map(r => r.id));
+  if (newReq) Alerts.ping();
   $('#assist').innerHTML = reqs.length ? `<div class="k-assist" role="alert">${icon('bell')}<span><b>Staff requested:</b></span>${reqs.map(r => `<span class="row" style="gap:8px"><b>${esc(r.tableLabel)}</b><button class="btn small" type="button" onclick="doneAssist('${esc(r.id)}')">Done</button></span>`).join('')}</div>` : '';
 }
 window.doneAssist = async (id) => { await send(UI.R('/assist/') + id + '/done', 'POST'); load(); };

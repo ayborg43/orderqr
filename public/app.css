@@ -999,3 +999,9 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .wa-fab:hover{background:#178a45;color:#fff}
 .wa-fab svg{width:22px;height:22px;fill:#fff}
 @media(max-width:480px){.wa-fab span{display:none}.wa-fab{padding:0;width:52px;justify-content:center}}
+
+/* Kitchen alert bar: enable sound, test beep */
+.k-alerts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.k-alerts .btn{min-height:44px}
+.k-alerts__msg{flex:1 1 220px;font-size:.9rem;color:var(--muted)}
+.k-alerts__msg.off{color:#8a4b00;font-weight:600}
