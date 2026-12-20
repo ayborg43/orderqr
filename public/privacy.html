@@ -88,11 +88,12 @@
     <ul>
       <li>restaurant name and web address;</li>
       <li>manager and kitchen usernames. Passwords are never stored as typed: they are stored only as salted hashes (scrypt);</li>
-      <li><b>an email address, only if you choose to give one</b> (at sign-up or in the admin page). It is used only to send you a link to reset a forgotten password and to tell you when your password or email is changed. It is not used for marketing. The email is sent through an email-delivery service we use for this, which therefore receives your address and the message;</li>
+      <li><b>an email address, only if you choose to give one</b> (at sign-up or in the admin page). It is used to send you a link to reset a forgotten password, to tell you when your password or email is changed, and to send <b>billing reminders</b> about your ChopCue plan (for example that your free trial is ending, that your plan is about to renew or has ended, or that guest ordering is paused). It is not used for marketing. The email is sent through an email-delivery service we use for this, which therefore receives your address and the message;</li>
       <li>menu, prices, tables, settings and surcharges you enter;</li>
-      <li>which staff account confirmed a payment or changed an order's status.</li>
+      <li>which staff account confirmed a payment or changed an order's status;</li>
+      <li><b>payment records for your ChopCue plan</b>: the plan and billing period you chose, the amount in naira, the date, the payment reference, and whether the payment was made through Paystack or added by us by hand. We also keep your trial and plan dates.</li>
     </ul>
-    <p>We do not ask for a phone number or bank or card details at sign-up, and the email address is optional. ChopCue takes no card payments: payment is collected in person by the restaurant.</p>
+    <p>We do not ask for a phone number at sign-up, and the email address is optional (but you need one to pay for a plan online). <b>We never see or store your card or bank details.</b> When a restaurant pays for its ChopCue plan, it does so on Paystack's own payment page. Guests do not pay through ChopCue: payment for food is collected in person by the restaurant.</p>
 
     <h3>Technical data for everyone</h3>
     <ul>
@@ -109,6 +110,7 @@
       <tbody>
         <tr><td>Take, prepare and track orders; show invoices and receipts after payment is confirmed</td><td>Order data</td><td>Needed to provide the service the restaurant and guest asked for</td></tr>
         <tr><td>Create and run a restaurant account; let staff sign in</td><td>Restaurant and staff data</td><td>Contract with the restaurant</td></tr>
+        <tr><td>Take payment for a restaurant's plan, keep a record of it, and send billing reminders</td><td>Payment records, plan and trial dates, the restaurant's email address</td><td>Contract with the restaurant, and our legal duty to keep accounting records</td></tr>
         <tr><td>Prevent abuse, guessing of passwords and fraud; keep the platform secure</td><td>IP address, login attempts, sessions</td><td>Our legitimate interest in a secure service</td></tr>
         <tr><td>Meet legal duties and respond to lawful requests</td><td>As required</td><td>Legal obligation</td></tr>
       </tbody>
@@ -123,6 +125,7 @@
       <li><b>Other guests do not see yours.</b> A table's QR code carries a private key. Guests only see the orders of the table's current visit, so a later diner at the same table does not see an earlier diner's orders or bill. Invoices and receipts open only from the order's own private link.</li>
       <li><b>Platform administrators at ChopCue</b> can see restaurants, orders and totals in order to run and support the platform, reset a staff password at a restaurant's request, or remove a restaurant.</li>
       <li><b>Service providers</b> that host the app and its database (servers, database and network hosting) process data on our instructions. They may not use it for their own purposes.</li>
+      <li><b>Paystack</b>, our payment processor, when a restaurant pays for its plan. Paystack receives the restaurant's email address, the amount and the plan details, and collects the card or bank details itself on its own page. Paystack handles that data under its own privacy policy. We receive back only the result of the payment and its reference.</li>
       <li><b>Authorities</b>, where the law requires it or to protect people from harm.</li>
     </ul>
     <p>Your data may be stored on servers outside Nigeria, depending on where our hosting is located. Where it is, we rely on providers that protect it to a standard that meets the law.</p>
@@ -149,6 +152,8 @@
     <ul>
       <li><b>Restaurant data, menus and orders</b> are kept while the restaurant's account is open, so the restaurant can see its order history. When a restaurant is deleted, its settings, menu, tables, staff accounts and orders are removed from the live database.</li>
       <li><b>Older orders</b> that are finished and paid (or cancelled) are moved to long-term storage in the database after a couple of weeks, to keep the service fast. They are kept on the same terms as the rest of the restaurant's order history and can still be opened by the restaurant.</li>
+      <li><b>Payment records</b> for a restaurant's plan are kept so that we can show what was paid and when, and for our own accounting and legal duties. They may be kept after an account is closed where we need them for accounting or the law.</li>
+      <li><b>If a plan ends</b>, guest ordering is paused after a short grace period, but the restaurant's menu, orders and settings are kept for a period that its billing page shows. Paying brings ordering back straight away.</li>
       <li><b>Backups</b> of the database may keep deleted data for a limited time until they are overwritten in the normal backup cycle.</li>
       <li><b>Abuse-prevention counters</b> are short-lived and held in memory, as described in section 2.</li>
       <li>We may keep specific records longer where the law requires it or to deal with a dispute.</li>

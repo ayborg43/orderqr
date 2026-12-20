@@ -973,3 +973,35 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .statusbar.is-ready .cartbar__bag{background:var(--basil)}
 /* Narrow phones: Call staff becomes a bell button so the restaurant name has room */
 @media (max-width:389px){.g-top .call-txt{display:none}.g-top #callStaff{width:44px;padding:0}}
+
+/* --- Billing: plan banner in admin, ordering-paused notice for guests, plan and billing pages --- */
+.a-bill{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin-top:22px;padding:12px 16px;border-radius:16px;background:var(--brand-tint);border:1.5px solid var(--brand);color:var(--brand-deep)}
+.a-bill .ic{width:22px;height:22px;flex:none}
+.a-bill p{margin:0;flex:1 1 240px;line-height:1.45}
+.a-bill .btn{min-height:42px}
+.a-bill.is-warn{background:var(--yolk-tint);border-color:var(--yolk);color:#4d3700}
+.a-bill.is-bad{background:var(--paprika-tint);border-color:var(--paprika);color:#6b1a0d}
+.a-bill.is-bad .ic{color:var(--paprika)}
+.g-paused{display:flex;gap:12px;align-items:flex-start;margin:16px 0 4px;padding:14px 16px;border-radius:16px;background:var(--yolk-tint);border:1.5px solid var(--yolk);color:#4d3700}
+.g-paused .ic{width:22px;height:22px;flex:none;margin-top:1px}
+.g-paused strong{display:block;font-family:var(--display);font-size:18px;margin-bottom:2px}
+.g-paused p{margin:0;line-height:1.45}
+.b-wrap{max-width:860px}
+.b-status{display:grid;gap:10px}
+.b-status h2{font-size:clamp(22px,4vw,28px);margin:0}
+.b-status p{margin:0;line-height:1.5}
+.b-meter{height:10px;border-radius:999px;background:var(--brand-tint);overflow:hidden}
+.b-meter>i{display:block;height:100%;background:var(--brand);border-radius:inherit}
+.b-meter.is-full>i{background:var(--paprika)}
+.b-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:14px}
+.b-plan{background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-1);padding:20px;display:grid;gap:10px;align-content:start;border:2px solid transparent}
+.b-plan.is-current{border-color:var(--brand)}
+.b-plan h3{margin:0;font-size:22px}
+.b-plan__tables{margin:0;color:var(--muted)}
+.b-plan__price{display:grid;gap:8px}
+.b-plan .btn{width:100%;flex-direction:column;gap:2px;min-height:56px;line-height:1.2}
+.b-plan .btn small{font-weight:500;font-size:12.5px;opacity:.85}
+.b-trust{color:var(--muted);font-size:14px;margin-top:22px}
+.b-tools{display:flex;flex-wrap:wrap;gap:8px}
+.b-tools .btn{min-height:40px;padding:0 12px;font-size:14px}
+.dish.paused{cursor:default}

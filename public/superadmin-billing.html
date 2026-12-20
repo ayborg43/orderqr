@@ -4,46 +4,101 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e3727">
-<title>Billing admin · ChopCue</title>
+<title>Plans and payments · ChopCue</title>
 <meta name="robots" content="noindex, nofollow">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css?v=11">
 </head>
-<body class="home">
-<!-- Deliberately plain: frontendDeveloper restyles this page. -->
-<main class="n-in">
-  <p><a href="/superadmin">&larr; Superadmin</a></p>
+<body>
+<header class="a-head"><div class="a-head__in">
+  <div class="a-brand"><span>ChopCue</span><small>Super admin</small></div>
+  <span class="spacer"></span>
+  <a class="btn small ghost a-home" href="/superadmin">Back to super admin</a>
+</div></header>
+
+<main class="wrap">
   <h1>Plans and payments</h1>
-  <p class="inline-err" id="err" role="alert" hidden></p>
-  <div class="hub__card"><div id="totals"></div><div id="rows" style="overflow-x:auto"></div></div>
+  <p class="muted" style="margin-top:6px">See every restaurant's plan. Extend a trial, record a payment taken outside Paystack, or give a free pass.</p>
+  <div class="inline-err" id="err" role="alert" hidden></div>
+  <div class="a-summary" id="totals" aria-label="Restaurants by plan status" style="margin-top:20px"></div>
+  <div class="panel" style="margin-top:20px"><div id="rows"><p class="muted" style="padding:18px">Loading…</p></div></div>
 </main>
+
+<dialog class="sheet" id="dlg" aria-labelledby="dlgTitle">
+  <button type="button" class="sheet__close" aria-label="Close" id="dlgX"></button>
+  <form id="dlgForm" novalidate>
+    <div class="sheet__body">
+      <h3 class="sheet__title" id="dlgTitle"></h3>
+      <p class="muted" id="dlgSub"></p>
+      <div class="formgrid" style="margin-top:14px">
+        <label class="field span2" id="fDays" hidden><span>Extend the trial by how many days?</span><input type="text" id="iDays" inputmode="numeric" value="14"></label>
+        <label class="field span2" id="fPlan" hidden><span>Plan</span><select id="iPlan"></select></label>
+        <label class="field span2" id="fInt" hidden><span>Paid for</span><select id="iInt"><option value="monthly">One month</option><option value="annual">One year</option></select></label>
+      </div>
+      <p class="inline-err" id="dlgErr" role="alert" hidden></p>
+    </div>
+    <div class="sheet__foot"><button class="btn secondary" type="button" id="dlgCancel">Cancel</button><button class="btn block lg" type="submit" id="dlgGo">Save</button></div>
+  </form>
+</dialog>
 <script src="/ui.js"></script>
 <script>
-const { $, esc, send, api } = UI;
+const { $, esc, send, api, icon } = UI;
 const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-function fail(m) { $('#err').textContent = m; $('#err').hidden = !m; }
+const LABEL = { trial: 'Free trial', active: 'Active', grace: 'Ended, still ordering', locked: 'Ordering paused', exempt: 'Free pass' };
+const CLS = { active: 'Ready', exempt: 'Ready', grace: 'Preparing', locked: 'Cancelled' };
+let plans = [];
+$('#dlgX').innerHTML = icon('x');
+function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
 async function load() {
   const { ok, data } = await api('/api/superadmin/overview');
   if (!ok) { location.href = '/superadmin'; return; }
-  $('#totals').innerHTML = '<p>' + Object.entries(data.totals.billing || {}).map(([k, v]) => esc(k) + ': <strong>' + v + '</strong>').join(' · ') + '</p>';
-  $('#rows').innerHTML = '<table><thead><tr><th>Restaurant</th><th>Status</th><th>Plan</th><th>Tables</th><th>Ends</th><th>Actions</th></tr></thead><tbody>' + data.restaurants.map((r) => {
+  const t = data.totals.billing || {};
+  $('#totals').innerHTML = Object.keys(LABEL).map((k) => `<div class="a-tile"><span class="a-tile__value">${Number(t[k] || 0)}</span><span class="a-tile__label">${esc(LABEL[k])}</span></div>`).join('');
+  const rs = data.restaurants;
+  $('#rows').innerHTML = rs.length ? `<table class="dt"><thead><tr><th scope="col">Restaurant</th><th scope="col">Status</th><th scope="col">Plan</th><th scope="col">Tables</th><th scope="col">Ends</th><th scope="col">Actions</th></tr></thead><tbody>` + rs.map((r) => {
     const b = r.billing || {};
-    return '<tr data-slug="' + esc(r.slug) + '"><td>' + esc(r.name) + '<br><small>' + esc(r.slug) + '</small></td><td>' + esc(b.status) + '</td><td>' + esc(b.plan) + '</td><td>' + esc(b.tables) + '/' + esc(b.tableLimit) + '</td><td>' + esc(day(b.endsAt)) + '</td><td>' +
-      '<button class="btn" data-a="extend-trial">Extend trial</button> <button class="btn" data-a="mark-paid">Mark paid</button> <button class="btn" data-a="set-plan">Change plan</button> <button class="btn" data-a="set-exempt">' + (b.status === 'exempt' ? 'Remove free pass' : 'Free pass') + '</button></td></tr>';
-  }).join('') + '</tbody></table>';
+    return `<tr data-slug="${esc(r.slug)}" data-name="${esc(r.name)}"><td data-label="Restaurant"><b>${esc(r.name)}</b><br><span class="muted">${esc(r.slug)}</span></td>` +
+      `<td data-label="Status"><span class="badge ${CLS[b.status] || ''}">${esc(LABEL[b.status] || b.status || '')}</span></td><td data-label="Plan">${esc(b.planName || b.plan || '')}</td>` +
+      `<td data-label="Tables" class="num">${esc(b.tables)} of ${esc(b.tableLimit)}</td><td data-label="Ends">${esc(day(b.endsAt))}</td>` +
+      `<td data-label="Actions"><div class="b-tools"><button class="btn small secondary" type="button" data-a="extend-trial">Extend trial</button><button class="btn small secondary" type="button" data-a="mark-paid">Mark paid</button><button class="btn small secondary" type="button" data-a="set-plan">Change plan</button><button class="btn small secondary" type="button" data-a="set-exempt" data-on="${b.status === 'exempt' ? '0' : '1'}">${b.status === 'exempt' ? 'Remove free pass' : 'Free pass'}</button></div></td></tr>`;
+  }).join('') + '</tbody></table>' : '<p class="empty-row">No restaurants yet.</p>';
 }
-$('#rows').onclick = async (e) => {
-  const btn = e.target.closest('button[data-a]'); if (!btn) return;
-  const tr = btn.closest('tr'), slug = tr.dataset.slug, a = btn.dataset.a, body = { action: a };
-  if (a === 'extend-trial') { body.days = Number(prompt('Extend the trial by how many days?', '14')); if (!body.days) return; }
-  if (a === 'mark-paid' || a === 'set-plan') { body.plan = prompt('Plan id (starter, standard, large or your own):', 'standard'); if (!body.plan) return; }
-  if (a === 'mark-paid') { body.interval = prompt('monthly or annual?', 'monthly'); if (!body.interval) return; }
-  if (a === 'set-exempt') body.exempt = btn.textContent.startsWith('Free');
+const dlg = $('#dlg'); let pending = null;
+const TITLES = { 'extend-trial': 'Extend trial', 'mark-paid': 'Mark as paid', 'set-plan': 'Change plan' };
+function ask(slug, name, a, on) {
+  pending = { slug, a, on };
+  $('#dlgTitle').textContent = TITLES[a]; $('#dlgSub').textContent = name; $('#dlgErr').hidden = true;
+  $('#fDays').hidden = a !== 'extend-trial'; $('#fPlan').hidden = !(a === 'mark-paid' || a === 'set-plan'); $('#fInt').hidden = a !== 'mark-paid';
+  $('#dlgGo').textContent = a === 'mark-paid' ? 'Record payment' : 'Save';
+  dlg.showModal();
+}
+async function run(slug, body) {
   fail('');
   const { ok, data } = await send('/api/superadmin/restaurants/' + encodeURIComponent(slug) + '/billing', 'POST', body);
-  if (!ok) return fail(data.error || 'That did not work.');
-  load();
+  if (!ok) { fail(data.error || 'That did not work. Please try again.'); return false; }
+  load(); return true;
+}
+$('#rows').onclick = (e) => {
+  const btn = e.target.closest('button[data-a]'); if (!btn) return;
+  const tr = btn.closest('tr'), a = btn.dataset.a;
+  if (a === 'set-exempt') return void run(tr.dataset.slug, { action: a, exempt: btn.dataset.on === '1' });
+  ask(tr.dataset.slug, tr.dataset.name, a);
 };
+$('#dlgCancel').onclick = $('#dlgX').onclick = () => dlg.close();
+$('#dlgForm').onsubmit = async (e) => {
+  e.preventDefault(); const { slug, a } = pending, body = { action: a };
+  if (a === 'extend-trial') { body.days = Number($('#iDays').value); if (!(body.days > 0)) { $('#dlgErr').innerHTML = icon('alert') + '<span>Enter a number of days, like 14.</span>'; $('#dlgErr').hidden = false; return; } }
+  if (a === 'mark-paid' || a === 'set-plan') body.plan = $('#iPlan').value;
+  if (a === 'mark-paid') body.interval = $('#iInt').value;
+  if (await run(slug, body)) dlg.close();
+};
+// The plan list comes from any restaurant's billing brief, so the dropdown matches what is configured.
+(async () => {
+  const { ok, data } = await api('/api/billing/plans');
+  plans = ok && data.plans ? data.plans : [{ id: 'starter', name: 'Starter' }, { id: 'standard', name: 'Standard' }, { id: 'large', name: 'Large' }];
+  $('#iPlan').innerHTML = plans.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+})();
 load();
 </script>
 </body>
