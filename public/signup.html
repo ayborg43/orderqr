@@ -104,6 +104,7 @@
     <button class="btn lg block" type="submit" id="go">Create restaurant</button>
   </form>
 </main>
+<script src="/site.js"></script>
 <script src="/ui.js?v=12"></script>
 <script>
 const { $, $$, icon, send, api, esc } = UI;
@@ -122,6 +123,12 @@ const RULES = {
   tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 60 ? 'Enter a whole number from 1 to 60.' : ''; },
   kitchenPassword: (v) => !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
 };
+// The hint promises a reset link only when this server can actually send email.
+UI.platform().then((p) => {
+  if (p.passwordReset !== false) return;
+  const c = UI.supportHtml(p.support);
+  $('#h-email').innerHTML = 'Used to contact you about your account. Password reset by email is not switched on yet, so keep your password safe' + (c ? '; if you lose it, contact ChopCue: ' + c : ', and ask the ChopCue team if you lose it') + '. We don’t send marketing.';
+});
 const FIELDS = ['name', 'slug', 'username', 'password', 'email', 'tables', 'kitchenPassword'];
 const touched = new Set();
 const slugState = { slug: '', bad: '' };

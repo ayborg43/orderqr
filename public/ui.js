@@ -101,7 +101,7 @@
         <label class="field"><span>Password</span><input type="password" id="authPass" autocomplete="current-password" required></label>
         <p class="auth-card__err" id="authErr" role="alert"></p>
         <button class="btn block lg" type="submit">Sign in</button>
-        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : ''}`}
+        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : `<p class="auth-card__hint">Forgot your password? Ask your restaurant's manager to set a new one${supportHtml(rest?.support) ? ', or contact ChopCue: ' + supportHtml(rest?.support) : ''}.</p>`}`}
         <a class="auth-card__home" href="/">← Back to home</a></form>`;
       if (wrongRole) {
         $('#authSwitch', gate).onclick = async () => { await send(R('/auth/logout'), 'POST'); location.reload(); };
@@ -157,5 +157,19 @@
     }
   }
 
-  window.UI = { rid, R, info, icon, esc, fmt, $, $$, glaze, slug, dietTag, STEPS, toast, api, send, authMe, ensureStaff, wireSignOut, initNav };
+  /* Who to contact when email reset is off. `support` is { email, whatsapp } from /api/platform or a restaurant's info; both optional.
+     Falls back to the marketing config (site.js) when the page loads it. Returns '' when there is nothing to show. */
+  function supportHtml(support) {
+    const cfg = window.CHOPCUE || {};
+    const email = (support && support.email) || cfg.email || '';
+    const wa = String((support && support.whatsapp) || (cfg.whatsapp && cfg.whatsapp.number) || '').replace(/\D/g, '');
+    const parts = [];
+    if (email) parts.push(`<a href="mailto:${esc(email)}">${esc(email)}</a>`);
+    if (wa) parts.push(`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp +${esc(wa)}</a>`);
+    return parts.join(' or ');
+  }
+  let platformP = null;
+  const platform = () => platformP || (platformP = api('/api/platform').then(({ ok, data }) => (ok ? data : {})));
+
+  window.UI = { rid, R, info, icon, esc, fmt, $, $$, glaze, slug, dietTag, STEPS, toast, api, send, authMe, ensureStaff, wireSignOut, initNav, supportHtml, platform };
 })();

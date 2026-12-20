@@ -57,9 +57,11 @@
     <p class="inline-err" id="err" role="alert" hidden></p>
     <p class="saved" id="ok" role="status" hidden></p>
     <button class="btn lg block" type="submit" id="go">Log in</button>
+    <p class="muted signup__note" id="support" hidden></p>
     <p class="legal__agree"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
   </form>
 </main>
+<script src="/site.js"></script>
 <script src="/ui.js?v=12"></script>
 <script>
 const { $, $$, icon, send } = UI;
@@ -69,6 +71,13 @@ $('#origin').textContent = location.host + '/r/';
 const prefill = new URLSearchParams(location.search).get('r') || (() => { try { return localStorage.getItem('staff-restaurant') || ''; } catch { return ''; } })();
 if (prefill) { $('#slug').value = prefill.toLowerCase(); $('#username').focus(); } else $('#slug').focus();
 
+// Who to contact when email reset is off (the platform operator sets SUPPORT_EMAIL / SUPPORT_WHATSAPP).
+let platformInfo = {};
+UI.platform().then((p) => {
+  platformInfo = p || {};
+  const c = UI.supportHtml(platformInfo.support);
+  if (c) { $('#support').innerHTML = 'Locked out? Contact ChopCue: ' + c + '.'; $('#support').hidden = false; }
+});
 // "Forgot your password?" swaps the password field for a request to email a reset link.
 let forgot = false;
 function setMode(on) {
@@ -87,7 +96,16 @@ async function requestReset(slug) {
   const done = () => { btn.disabled = false; btn.textContent = 'Email me a reset link'; };
   const info = await UI.api('/api/r/' + encodeURIComponent(slug) + '/');
   if (!info.ok) { done(); return fail('No restaurant at that address. Check it and try again.', 'slug'); }
-  if (!info.data.passwordReset) { done(); return fail('Email reset isn’t set up on this platform yet. Ask your restaurant’s manager to set a new password for you, or contact the platform operator.'); }
+  const contact = UI.supportHtml(info.data.support || platformInfo.support);
+  if (!info.data.passwordReset) {
+    // No email on this platform: still tell the server (it leaves a note for the operator), then say who to contact.
+    const id = $('#username').value.trim();
+    if (id) await send('/api/r/' + encodeURIComponent(slug) + '/auth/forgot', 'POST', { identifier: id });
+    done();
+    $('#ok').innerHTML = icon('check') + '<span>Password reset by email isn’t switched on yet. ' + (id ? 'We have passed your request to the ChopCue team. ' : '') + 'Ask your restaurant’s manager to set a new password for you' + (contact ? ', or contact ChopCue: ' + contact : '') + '.</span>';
+    $('#ok').hidden = false;
+    return;
+  }
   const { ok, data } = await send('/api/r/' + encodeURIComponent(slug) + '/auth/forgot', 'POST', { identifier: $('#username').value.trim() });
   done();
   if (!ok) return fail(data.error || 'Could not send the email. Try again later.');
