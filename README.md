@@ -76,6 +76,22 @@ starts empty — there is no demo restaurant and there are no default logins.
     in the Environment tab; `SMTP_URL` holds a password, so never commit it.
   - A wrong host or password is logged as a `mail failed` line and the guest still gets the same reply (so the
     form never reveals whether an account exists); look in the app logs if no mail arrives.
+  - **Resend** (chosen provider option): host `smtp.resend.com`, user is the literal word `resend`, password is a Resend
+    API key (`re_...`, create one under API Keys with "Sending access"). Use
+    `SMTP_URL=smtps://resend:re_YOURKEY@smtp.resend.com:465` (implicit TLS; port 587 with `smtp://` and `?requireTLS=true`
+    also works). Then verify the domain: Resend dashboard, Domains, Add `chopcue.com.ng`, and add the DNS records it lists at
+    your DNS host: a DKIM `TXT` record (`resend._domainkey`) and the SPF records (an `MX` and a `TXT` on its `send` subdomain).
+    Wait until the domain shows "Verified" before relying on mail; unverified, Resend only delivers from its test sender.
+    `MAIL_FROM` must then be an address on that domain: `MAIL_FROM='ChopCue <no-reply@chopcue.com.ng>'`.
+  - **Brevo**: host `smtp-relay.brevo.com`, port 587 (STARTTLS) or 465 (TLS). The user is the **SMTP login** shown on
+    Brevo's SMTP & API page (not your account email and not the host name) and the password is an **SMTP key** (not an API
+    key). Use `SMTP_URL=smtp://LOGIN:SMTPKEY@smtp-relay.brevo.com:587?requireTLS=true`, percent-encoding any `@` in the
+    login as `%40`. Authenticate the domain under Senders, Domains & Dedicated IPs: add `chopcue.com.ng`, then at your DNS
+    host add the Brevo verification `TXT` code, the DKIM record(s) Brevo shows (one `TXT` or two `CNAME`, depending on the
+    account) and a DMARC `TXT` (`_dmarc`, for example `v=DMARC1; p=none; rua=mailto:you@chopcue.com.ng`). DNS changes can take
+    up to 24 to 48 hours. A "sender is not valid" error from Brevo means the domain or sender is not authenticated yet.
+  - DNS records are shown by the provider for your account; copy them exactly, do not guess them. Both providers also
+    want an SPF/DKIM pass before Gmail and Yahoo accept bulk-looking mail, which is why the domain step is not optional.
   - **Check it locally** with a catcher such as [Mailpit](https://mailpit.axllent.org) (`docker run -p 8025:8025 -p 1025:1025 axllent/mailpit`),
     then `SMTP_URL=smtp://127.0.0.1:1025 PUBLIC_BASE_URL=http://localhost:3000 npm start`, add an email under
     "Your account", use "Forgot your password?" and read the mail at http://localhost:8025.
