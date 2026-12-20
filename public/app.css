@@ -430,11 +430,14 @@ body.kds .chip.on .count{background:rgba(14,35,25,.18)}
 /* ---------- Print: table cards ---------- */
 @media print{
   body{background:#fff}
-  .a-head,.a-sec:not(#tables),.a-assist,#tables .a-sec__head .btn,.a-sec__head p,.tcard__acts,.tcard a{display:none!important}
+  .a-head,.a-summary,.a-bill,#billBanner,.a-sec:not(#tables),.a-assist,#tables .a-sec__head .btn,.a-sec__head p,.tcard__acts,.tcard a{display:none!important}
   .wrap{padding:0;max-width:none}
   .tcards{grid-template-columns:repeat(2,1fr);gap:24px}
   .tcard{box-shadow:none;border:1.5px solid #000;padding:28px;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .tcard__qr{width:220px;height:220px}
+  .print-only{display:block!important}
+  .tcard__rest{font-size:20px;font-weight:800;margin:0 0 8px}
+  .tcard__scan{display:block!important;font-size:18px;font-weight:700;margin:10px 0 0}
   .plaque{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
@@ -999,3 +1002,47 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .wa-fab:hover{background:#178a45;color:#fff}
 .wa-fab svg{width:22px;height:22px;fill:#fff}
 @media(max-width:480px){.wa-fab span{display:none}.wa-fab{padding:0;width:52px;justify-content:center}}
+
+/* Phone header: "Log in" moves into the menu so the logo, Get started and the menu button fit at 375px and 390px */
+.n-menu__only{display:none!important}
+@media(max-width:480px){
+  .n-nav__cta .n-btn--outline{display:none}
+  .n-menu__only{display:flex!important}
+  .n-quotes{grid-template-columns:minmax(0,1fr)}
+  .n-quote{min-width:0}
+}
+
+/* Tap targets: every button and stand-alone link is at least 44x44 on a phone (links in sentences keep their text size but get a 44px tap area) */
+.n-logo{min-height:44px}
+.n-switch button{min-height:44px}
+.pwtoggle{min-height:44px;min-width:44px}
+.btn.small{min-height:44px}
+.btn.small.plain.edit{min-width:44px}
+.stat__act .btn.small{min-height:44px}
+.dish__add{width:44px;height:44px}
+.switch input{inset:-7px 0;height:44px}
+.signup__note a,.legal__agree a,.legal__meta a,.muted a,.n-foot__legal a,.n-in--narrow p a,.n-faq p a{display:inline-block;padding:11px 3px;margin:-11px -3px}
+.legal__toc a{display:flex;align-items:center;min-height:44px}
+.n-foot__col a,.n-foot__legal a{display:inline-flex;align-items:center;min-height:44px}
+.n-demo-links a{display:inline-flex;align-items:center;min-height:44px}
+.n-step>a{display:inline-flex;align-items:center;min-height:44px}
+button.btn.small,.btn.small.plain{min-height:44px}
+.tcard>a{display:flex;align-items:center;justify-content:center;min-height:44px}
+.legal p a,.legal li a{display:inline-block;padding:13px 3px;margin:-13px -3px}
+.signup__note a,.legal__agree a,.legal__meta a,.muted a,.n-foot__legal a,.n-in--narrow p a,.n-faq p a{padding:13px 3px;margin:-13px -3px}
+.n-foot__col a{min-width:44px}
+.signup__note a,.legal__agree a,.legal__meta a,.muted a,.legal p a,.legal li a,.n-foot__base a{min-width:44px;text-align:center}
+.n-foot__base a{display:inline-block;padding:13px 3px;margin:-13px -3px}
+
+.print-only{display:none}
+.tcard__scan{display:none}
+
+/* Admin menu list on phones: name gets a full line; Edit, status and switch sit on a second row */
+@media(max-width:480px){
+  .avail-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"thumb name name" "thumb edit sw";align-items:center;column-gap:12px;row-gap:2px;padding:12px 14px}
+  .avail-row>.avail-thumb{grid-area:thumb;align-self:start}
+  .avail-row>div{grid-area:name}
+  .avail-row .edit{grid-area:edit;justify-self:start}
+  .avail-row .state{display:none}
+  .avail-row .switch{grid-area:sw;justify-self:end}
+}

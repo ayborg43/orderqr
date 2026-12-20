@@ -108,7 +108,8 @@ const LIMIT = 25, LABEL = { PaymentFailed: 'Payment failed' };
 let menuItems = [];
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'], DIET = [['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten-free', 'Gluten-free'], ['spicy', 'Spicy']];
 UI.initNav();
-UI.info.then(r => { $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; });
+window.REST_NAME = '';
+UI.info.then(r => { window.REST_NAME = r.name; $('#restName').textContent = r.name; document.title = 'Admin — ' + r.name; document.querySelectorAll('.tcard__rest').forEach(e => { e.textContent = r.name; }); });
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid; $('#printBtn').innerHTML = icon('printer') + 'Print table cards'; $('#addDish').innerHTML = icon('plus') + 'Add dish'; $('#addTable').innerHTML = icon('plus') + 'Add table';
 $('#printBtn').onclick = () => window.print();
 
@@ -195,8 +196,9 @@ function renderTables(tables) {
   const key = tables.map(t => t.id + t.label + (t.key || '')).join('|'); if (key === tablesKey) return; tablesKey = key;
   $('#tablesBox').innerHTML = tables.map(t => {
     const m = String(t.label).match(/^(.*\S)\s+(\S+)$/);
-    return `<div class="tcard"><div class="plaque sm"><span class="plaque__label">${esc(m ? m[1] : 'Table')}</span><span class="plaque__num">${esc(m ? m[2] : t.label)}</span></div>
+    return `<div class="tcard"><p class="tcard__rest print-only">${esc(window.REST_NAME)}</p><div class="plaque sm"><span class="plaque__label">${esc(m ? m[1] : 'Table')}</span><span class="plaque__num">${esc(m ? m[2] : t.label)}</span></div>
     <div class="tcard__qr"><img src="/qr?r=${encodeURIComponent(UI.rid)}&table=${encodeURIComponent(t.id)}" alt="QR code for ${esc(t.label)}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'QR unavailable — run npm install once. The link below still works.'}))"></div>
+    <p class="tcard__scan">Scan to order</p>
     <a href="/r/${esc(UI.rid)}/guest?table=${encodeURIComponent(t.id)}${t.key ? '&k=' + encodeURIComponent(t.key) : ''}">Open menu</a>
     <div class="tcard__acts"><button class="btn small plain" type="button" data-clear="${esc(t.id)}" title="Start the next diner with an empty bill">Clear table</button><button class="btn small plain" type="button" data-rotate="${esc(t.id)}" title="Issue a new QR code; the printed one stops working">${t.key ? 'New QR' : 'Secure QR'}</button><button class="btn small plain rmtable" type="button" data-del="${esc(t.id)}">Remove</button></div></div>`;
   }).join('');
