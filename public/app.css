@@ -283,6 +283,11 @@ body.kds{--ground:#061a12;--line:#1e3d2c;--muted:#9db8a6;--focus:var(--yolk);bac
 .k-live i{width:10px;height:10px;border-radius:50%;background:#6f8a78}
 .k-live.on{color:#9ee6bf}.k-live.on i{background:#34d58b;animation:pulse 2s ease-out infinite}
 .k-live.bad{color:#ffb3a5}.k-live.bad i{background:var(--paprika)}
+/* Kitchen alert bar: enable sound, test beep */
+.k-alerts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.k-alerts .btn{min-height:44px}
+.k-alerts__msg{flex:1 1 220px;font-size:.9rem;color:var(--muted)}
+.k-alerts__msg.off{color:#8a4b00;font-weight:600}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,213,139,.6)}100%{box-shadow:0 0 0 12px rgba(52,213,139,0)}}
 .k-head .btn{background:transparent;color:#c8dfcf;box-shadow:inset 0 0 0 1.5px #35634a}
 .k-head .btn:hover{background:#143626;color:#fff}
