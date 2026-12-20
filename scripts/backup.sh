@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Chopdesk nightly Postgres backup.
+# ChopCue nightly Postgres backup.
 # Usage: scripts/backup.sh          (on the host, inside the compose project dir)
-#        BACKUP_DIR=/var/backups/chopdesk scripts/backup.sh
+#        BACKUP_DIR=/var/backups/chopcue scripts/backup.sh
 set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-$(pwd)/backups}"
@@ -10,7 +10,7 @@ PG_SERVICE="${PG_SERVICE:-db}"
 PG_USER="${POSTGRES_USER:-orderqr}"
 PG_DB="${POSTGRES_DB:-orderqr}"
 STAMP="$(date +%F-%H%M)"
-FILE="$BACKUP_DIR/chopdesk-$STAMP.dump"
+FILE="$BACKUP_DIR/chopcue-$STAMP.dump"
 
 mkdir -p "$BACKUP_DIR"
 
@@ -29,6 +29,6 @@ if [ ! -s "$FILE" ]; then
   exit 1
 fi
 
-find "$BACKUP_DIR" -name 'chopdesk-*.dump' -type f -mtime +"$KEEP_DAYS" -delete
+find "$BACKUP_DIR" \( -name 'chopcue-*.dump' -o -name 'chopdesk-*.dump' \) -type f -mtime +"$KEEP_DAYS" -delete
 
 echo "backup: ok  $FILE  ($(du -h "$FILE" | cut -f1))  kept ${KEEP_DAYS}d"

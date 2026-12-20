@@ -457,7 +457,7 @@ test("state-changing requests from another origin are refused, own pages and pla
   assert.equal((await post({ "Sec-Fetch-Site": "same-origin" })).status, 200);
   assert.equal((await post({ "Sec-Fetch-Site": "none" })).status, 200);
   assert.equal((await post({ Origin: "http://localhost:3230" })).status, 200, "Origin equal to our own host");
-  for (const h of [{ "Sec-Fetch-Site": "same-site" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "https://evil.propertypadi.com" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" }]) {
+  for (const h of [{ "Sec-Fetch-Site": "same-site" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "https://evil.chopcue.com.ng" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" }]) {
     const r = await post(h);
     assert.equal(r.status, 403, JSON.stringify(h)); assert.equal(JSON.parse(r.body).code, "CROSS_SITE");
   }

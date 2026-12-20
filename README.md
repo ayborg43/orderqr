@@ -72,6 +72,7 @@ starts empty — there is no demo restaurant and there are no default logins.
   person, any staff member confirms collection in admin or the kitchen display,
   and only then can the guest open that order's invoice and receipt (printable
   pages, saveable as PDF) from their order on the guest page.
+- **Currency.** Every amount (menu, basket, bills, invoices, receipts) is Nigerian naira (NGN, `₦`); invoices and receipts say so next to the total.
 - **Service charge.** Optional and **0% by default** (it was a silent 1.5% "card
   surcharge" before, though the app takes no card payments; restaurants still on exactly
   that old default are reset to 0 once on boot). Managers can set it in admin, and it is
@@ -172,7 +173,7 @@ The app ships a [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose
 
 **Run one instance, on purpose.** The app keeps its working data in memory and writes changes through, so it holds a Postgres advisory lock: a second instance on the same database waits (and does not serve) until the first stops, instead of overwriting its data. A rolling deploy therefore hands over cleanly. The sign-in limits, lockouts, order rate limits and live-screen connections also live in that process, which is fine for one instance and is the reason a second one cannot simply be switched on. One Node process comfortably serves hundreds of restaurants at this app's request sizes (archiving keeps its memory flat); if you ever need to scale beyond that, the work is to move reads to Postgres queries and the counters to a shared store, not to add replicas. If the database connection drops, the app exits and Docker's `restart: unless-stopped` brings it back once Postgres is up; a write that fails is answered with a 503 (never reported as success), kept, and retried every few seconds, and `/health` returns 503 while the database is unreachable. On `docker stop` / redeploy the app finishes pending writes, releases the lock and exits in under a second.
 
-**Backups (required before real restaurants use it).** Nothing backs the database up by default. In Dokploy enable scheduled backups for the Postgres service (or schedule `pg_dump -Fc` from the host to storage off the server), and test a restore once. The `orderqr-db-data` volume is the only copy of the data.
+**Backups (required before real restaurants use it).** Nothing backs the database up by default. In Dokploy enable scheduled backups for the Postgres service (or schedule `pg_dump -Fc` from the host to storage off the server), and test a restore once. The `orderqr-db-data` volume is the only copy of the data. (The volume, database and user keep their old `orderqr` names after the ChopCue rename on purpose: renaming a Docker volume creates an empty one and the data would look lost.)
 
 **Option A — Compose (full setup):** in Dokploy create a **Compose** service from this repo (`docker-compose.yml`), then under **Domains** add your domain for service `app`, port `3000`, HTTPS on. Set the variables from [.env.example](.env.example) in the **Environment** tab — `SESSION_SECRET` and `POSTGRES_PASSWORD` are required (letters/numbers only for the latter; it is embedded in `DATABASE_URL`), and `PUBLIC_BASE_URL` must be `https://chopcue.com.ng` before printing QR codes. Deploy; check `https://chopcue.com.ng/health` returns `{"status":"ok"}`.
 

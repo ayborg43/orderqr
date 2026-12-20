@@ -8,7 +8,7 @@ import path from "node:path";
 import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
 
 // Runs only when a throwaway Postgres server is provided, for example:
-//   docker run -d --name chopdesk-test-pg -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17-alpine
+//   docker run -d --name chopcue-test-pg -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17-alpine
 //   TEST_DATABASE_URL=postgres://postgres:test@localhost:55432/postgres npm test
 // Each test creates its own empty database on that server.
 const DB = process.env.TEST_DATABASE_URL;
@@ -17,7 +17,7 @@ const skip = !DB && "TEST_DATABASE_URL not set";
 async function freshDb() {
   const { default: pg } = await import("pg");
   const admin = new pg.Client({ connectionString: DB }); await admin.connect();
-  const name = "chopdesk_t_" + crypto.randomBytes(5).toString("hex");
+  const name = "chopcue_t_" + crypto.randomBytes(5).toString("hex");
   await admin.query(`CREATE DATABASE ${name}`); await admin.end();
   const url = new URL(DB); url.pathname = "/" + name;
   const open = async () => { const c = new pg.Client({ connectionString: url.toString() }); await c.connect(); return c; };

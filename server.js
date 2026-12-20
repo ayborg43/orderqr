@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
+import * as BILL from "./billing.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,8 @@ const PORT = process.env.PORT || 3000;
 const IS_PROD = process.env.NODE_ENV === "production" || !!process.env.VERCEL;
 const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? "/tmp/orderqr-data" : path.join(ROOT, "data"));
 const STORE_FILE = path.join(DATA_DIR, "store.json");
+// Subscription billing (Paystack). Off unless BILLING_ENABLED=1: with it off no limit applies and no billing route answers.
+const BCFG = BILL.billingConfig(process.env, { isProd: IS_PROD });
 
 /* Multi-restaurant platform. Every restaurant ("tenant") lives under its own
    slug and owns its menu, tables, orders, settings and staff logins. The
@@ -356,8 +359,13 @@ async function loadStore() {
     delete store.restaurants[LEGACY_DEMO_SLUG]; markDeleted(LEGACY_DEMO_SLUG);
     console.log(`Removed legacy demo restaurant (${LEGACY_DEMO_SLUG})`);
   }
+  if (BCFG.enabled) {
+    const missing = BILL.configProblems(BCFG);
+    console.log(JSON.stringify({ t: new Date().toISOString(), level: missing.length ? "warn" : "info", msg: "billing on", missing, trialDays: BCFG.trialDays, graceDays: BCFG.graceDays }));
+  }
   for (const rest of Object.values(store.restaurants)) {
     rest.sessions ||= {};
+    if (BILL.ensureBilling(BCFG, rest)) markRest(rest); // restaurants from before billing start a fresh trial at the first boot with billing on
     // The old default silently added a 1.5% "card surcharge" to every order, but the app takes no
     // card payments. Restaurants that still have exactly that default are reset to no charge once.
     if (rest.settings && rest.settings.v !== 2) {
@@ -679,6 +687,7 @@ async function createRestaurant(req, res) {
   }
   const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
   rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
+  BILL.ensureBilling(BCFG, rest);
   if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);
@@ -693,7 +702,8 @@ const htmlEsc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 // Receipts are printed on the server, so format times in the restaurant's own zone, not the server's (UTC in Docker).
 const APP_TZ = process.env.APP_TIMEZONE || "Africa/Lagos";
 const docTime = (iso) => new Date(iso).toLocaleString("en-NG", { timeZone: APP_TZ, year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
-const docMoney = (n) => "₦" + Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const CURRENCY = "NGN"; // every amount in the product is Nigerian naira
+const docMoney = (n) => Number(n).toLocaleString("en-NG", { style: "currency", currency: CURRENCY, minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function docLocked(res, msg) {
   res.writeHead(403, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available yet</title><style>body{margin:0;background:#faf7e9;color:#1a221d;font:16px/1.5 system-ui,sans-serif}main{max-width:32rem;margin:14vh auto;padding:0 1.25rem}h1{letter-spacing:-.02em}</style><main><h1>Not available yet</h1><p>${htmlEsc(msg)}</p></main>`);
@@ -709,7 +719,7 @@ function docPage(rest, o, kind) {
 <p>Order <b>${htmlEsc(o.id)}</b> · ${htmlEsc(o.tableLabel)}<br>Ordered ${docTime(o.createdAt)}<br><span class="paid">PAID</span></p>
 <table><tr><th>Item</th><th class="n">Each</th><th class="n">Total</th></tr>${rows}
 <tr><td colspan="2">Subtotal</td><td class="n">${docMoney(o.subtotal)}</td></tr>${sur}
-<tr class="tot"><td colspan="2">Total ${isReceipt ? "paid" : ""}</td><td class="n">${docMoney(o.total)}</td></tr></table>
+<tr class="tot"><td colspan="2">Total ${isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr></table>
 ${isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.payment.confirmedAt ? "on " + docTime(o.payment.confirmedAt) : ""}. Thank you.</p>` : `<p>Payment for this order has been collected in person and confirmed. This invoice records the amount paid.</p>`}
 <button onclick="window.print()">Print / save as PDF</button></main>`;
 }
@@ -806,6 +816,7 @@ const restSummary = (rest) => {
     orders: rest.orders.length + archivedOf(rest.slug).orders, awaitingCollection: rest.orders.filter((o) => o.payment?.state === "awaiting-collection" && o.status !== "Cancelled").length,
     collected: money(paid.reduce((s, o) => s + o.total, 0) + archivedOf(rest.slug).collected), openAssists: rest.assistRequests.filter((r) => !r.done).length,
     lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : archivedOf(rest.slug).lastAt,
+    ...(BCFG.enabled ? { billing: { plan: rest.billing?.plan || "free", status: rest.billing?.status || "free", effectivePlan: BILL.access(BCFG, rest.billing).plan } } : {}),
   };
 };
 async function handleSuperadmin(req, res, url) {
@@ -838,8 +849,8 @@ async function handleSuperadmin(req, res, url) {
     if (rateHit(`fgt:sa:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
     // Only a request naming the real username counts against the hourly budget, so strangers cannot use it up.
     if (superResetOn(req) && safeEq(oneLine(b.username), SUPERADMIN.username) && !rateHit("fgt:sa", 3, 3600e3)) {
-      mailLater(SUPER_EMAIL, "Reset your Chopdesk super admin password",
-        `Hello,\n\nSomeone asked to reset the super admin password for Chopdesk.\nTo choose a new one, open this link within 1 hour${SUPERADMIN.totp ? " (you will need a code from your authenticator app)" : ""}:\n\n${resetBase(req)}/superadmin/reset#t=${makeSuperResetToken()}\n\nIf you did not ask for this, ignore this email: the password has not changed.\n`);
+      mailLater(SUPER_EMAIL, "Reset your ChopCue super admin password",
+        `Hello,\n\nSomeone asked to reset the super admin password for ChopCue.\nTo choose a new one, open this link within 1 hour${SUPERADMIN.totp ? " (you will need a code from your authenticator app)" : ""}:\n\n${resetBase(req)}/superadmin/reset#t=${makeSuperResetToken()}\n\nIf you did not ask for this, ignore this email: the password has not changed.\n`);
     }
     return json(res, 200, { ok: true, enabled: superResetOn(req) });
   }
@@ -860,7 +871,7 @@ async function handleSuperadmin(req, res, url) {
     if (!superResetValid(b.token)) return bad(); // the link was used while this one was hashing
     await saveSuperOverride({ hash, base: envCredId(), at: new Date().toISOString() });
     clearAccountFails("__platform__", SUPERADMIN.username); loginFails.delete(failKey(ip, "__platform__"));
-    mailLater(SUPER_EMAIL, "Your Chopdesk super admin password was changed", "Hello,\n\nThe super admin password for Chopdesk was just changed using a reset link, and every super admin session was signed out.\nIf that was not you, set a new SUPERADMIN_PASSWORD_HASH in the server environment (node scripts/superadmin-setup.mjs) and redeploy: that overrides it.\n");
+    mailLater(SUPER_EMAIL, "Your ChopCue super admin password was changed", "Hello,\n\nThe super admin password for ChopCue was just changed using a reset link, and every super admin session was signed out.\nIf that was not you, set a new SUPERADMIN_PASSWORD_HASH in the server environment (node scripts/superadmin-setup.mjs) and redeploy: that overrides it.\n");
     return json(res, 200, { ok: true, totp: !!SUPERADMIN.totp });
   }
   if (req.method === "POST" && p === "/api/superadmin/auth/logout") {
@@ -882,6 +893,7 @@ async function handleSuperadmin(req, res, url) {
       system: systemStats(),
     });
   }
+  if (BCFG.enabled && req.method === "GET" && p === "/api/superadmin/billing") return json(res, 200, billingOverview());
   const rm = p.match(/^\/api\/superadmin\/restaurants\/([a-z0-9-]+)(\/.*)?$/);
   if (!rm) return json(res, 404, { error: "Not found" });
   const rest = Object.prototype.hasOwnProperty.call(store.restaurants, rm[1]) ? store.restaurants[rm[1]] : null;
@@ -897,6 +909,17 @@ async function handleSuperadmin(req, res, url) {
     for (const k of [...tableClients.keys()]) if (k.startsWith(rest.slug + "|")) { endAll(tableClients.get(k)); tableClients.delete(k); }
     await saveStore();
     return json(res, 200, { ok: true, deleted: rest.slug });
+  }
+  if (BCFG.enabled && req.method === "POST" && sub === "/billing/grant") {
+    // Manual plan for a restaurant that pays by bank transfer, or a gift: a plan until a date, no Paystack involved.
+    const b = await bodyJson(req), planId = String(b.plan || ""), days = Number(b.days);
+    if (!["starter", "pro"].includes(planId)) return json(res, 400, { error: "plan must be starter or pro" });
+    if (!Number.isInteger(days) || days < 1 || days > 730) return json(res, 400, { error: "days must be a whole number from 1 to 730" });
+    if (rest.billing?.paystack?.subscriptionCode && ["active", "past_due"].includes(rest.billing.status)) return json(res, 409, { error: "This restaurant has a live Paystack subscription. Cancel it first." });
+    const cur = rest.billing ||= BILL.newBilling(BCFG);
+    Object.assign(cur, { plan: planId, status: "comp", currentPeriodEnd: new Date(Date.now() + days * BILL.DAY).toISOString(), graceUntil: null, cancelAtPeriodEnd: false, updatedAt: new Date().toISOString(), compBy: `superadmin:${sa.username}` });
+    await persist(rest);
+    return json(res, 200, { billing: BILL.publicStatus(BCFG, rest) });
   }
   const reset = sub.match(/^\/staff\/([^/]+)\/reset-password$/);
   if (req.method === "POST" && reset) {
@@ -923,10 +946,101 @@ async function handleSuperadmin(req, res, url) {
   return json(res, 404, { error: "Not found" });
 }
 
+/* --- Billing (Paystack subscriptions). Rules live in billing.js; this is storage and routes. --- */
+function billingOverview() {
+  const rows = Object.values(store.restaurants).map((r) => {
+    const st = BILL.publicStatus(BCFG, r), b = r.billing || {};
+    return { slug: r.slug, name: r.name, plan: st.plan, status: st.status, effectivePlan: st.effectivePlan, reason: st.reason, tables: st.usage.tables, tableLimit: st.limits.tables,
+      trialEndsAt: b.trialEndsAt || null, currentPeriodEnd: b.currentPeriodEnd || null, graceUntil: b.graceUntil || null, cancelAtPeriodEnd: !!b.cancelAtPeriodEnd,
+      lastPaymentAt: b.lastPaymentAt || null, mrrNgn: BILL.mrrNgn(BCFG, b), manager: r.staff.find((a) => a.role === "manager")?.email || "" };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const n = (f) => rows.filter(f).length;
+  return {
+    config: { problems: BILL.configProblems(BCFG), trialDays: BCFG.trialDays, graceDays: BCFG.graceDays, plans: BCFG.plans },
+    totals: { restaurants: rows.length, paying: n((r) => r.status === "active"), trialing: n((r) => r.status === "trialing" && r.reason === "trial"), pastDue: n((r) => r.status === "past_due"), comp: n((r) => r.status === "comp"), onFree: n((r) => r.effectivePlan === "free"), mrrNgn: rows.reduce((s, r) => s + r.mrrNgn, 0) },
+    restaurants: rows,
+  };
+}
+const billingEmail = (rest) => rest.staff.find((a) => a.role === "manager" && a.email)?.email || "";
+async function handleBilling(req, res, url, rest, sub, staffOnly) {
+  const staff = staffOnly(["manager"]); if (!staff) return;
+  if (req.method === "GET" && sub === "/") return json(res, 200, BILL.publicStatus(BCFG, rest));
+  const b = rest.billing ||= BILL.newBilling(BCFG);
+  const fail = (e) => json(res, e.status || 502, { error: e.message, code: e.code || "BILLING" });
+  if (req.method === "POST" && sub === "/checkout") {
+    if (rateHit(`bill:co:${rest.slug}`, 10, 3600e3)) return tooMany(res, "Too many payment attempts. Try again later.", 3600);
+    const body = await bodyJson(req), plan = BCFG.plans[String(body.plan || "")];
+    if (!plan || plan.id === "free" || !plan.code) return json(res, 400, { error: "Choose Starter or Pro.", field: "plan" });
+    if (BILL.configProblems(BCFG).length) return json(res, 503, { error: "Online payment is not switched on yet. Please contact support.", code: "BILLING_NOT_CONFIGURED" });
+    if (b.status === "active" && !b.cancelAtPeriodEnd && b.paystack?.subscriptionCode) return json(res, 409, { error: "You already have an active subscription.", code: "ALREADY_SUBSCRIBED" });
+    const email = cleanEmail(body.email) || billingEmail(rest);
+    if (!email) return json(res, 400, { error: "Add an email address to your account first.", field: "email" });
+    const base = resetBase(req); if (!base) return json(res, 503, { error: "PUBLIC_BASE_URL is not set.", code: "BILLING_NOT_CONFIGURED" });
+    const reference = BILL.checkoutRef(rest.slug);
+    try {
+      const init = await BILL.initCheckout(BCFG, { email, plan, slug: rest.slug, reference, callbackUrl: `${base}/r/${rest.slug}/admin?billing=return&reference=${reference}` });
+      b.checkout = { reference, plan: plan.id, email, at: new Date().toISOString() };
+      await persist(rest);
+      return json(res, 200, { url: init.authorization_url, reference });
+    } catch (e) { return fail(e); }
+  }
+  // The page Paystack returns the manager to. The webhook is the source of truth; this makes the new plan show up at once.
+  if (req.method === "POST" && sub === "/verify") {
+    const ref = String((await bodyJson(req)).reference || "");
+    if (!b.checkout || b.checkout.reference !== ref) return json(res, 400, { error: "That payment does not belong to this restaurant.", code: "UNKNOWN_REFERENCE" });
+    try {
+      const tx = await BILL.verifyTransaction(BCFG, ref);
+      if (tx.status !== "success") return json(res, 200, { paid: false, status: tx.status, billing: BILL.publicStatus(BCFG, rest) });
+      BILL.applyEvent(BCFG, rest, { event: "charge.success", data: { ...tx, reference: ref } });
+      await persist(rest);
+      return json(res, 200, { paid: true, billing: BILL.publicStatus(BCFG, rest) });
+    } catch (e) { return fail(e); }
+  }
+  if (req.method === "POST" && sub === "/cancel") {
+    const ps = b.paystack || {};
+    if (!ps.subscriptionCode || !ps.emailToken) return json(res, 400, { error: "There is no subscription to cancel.", code: "NO_SUBSCRIPTION" });
+    try {
+      await BILL.disableSubscription(BCFG, ps.subscriptionCode, ps.emailToken);
+      BILL.applyEvent(BCFG, rest, { event: "subscription.not_renew", data: { subscription_code: ps.subscriptionCode } }); // paid time stays until the period ends
+      await persist(rest);
+      return json(res, 200, { billing: BILL.publicStatus(BCFG, rest) });
+    } catch (e) { return fail(e); }
+  }
+  if (req.method === "GET" && sub === "/manage") {
+    if (!b.paystack?.subscriptionCode) return json(res, 400, { error: "There is no subscription to manage.", code: "NO_SUBSCRIPTION" });
+    try { return json(res, 200, { url: (await BILL.manageLink(BCFG, b.paystack.subscriptionCode)).link }); } catch (e) { return fail(e); }
+  }
+  return json(res, 404, { error: "Not found" });
+}
+async function billingWebhook(req, res) {
+  const raw = await bodyRaw(req, 256 * 1024);
+  if (!BILL.verifySignature(BCFG, raw, req.headers)) return json(res, 401, { error: "Bad signature" });
+  let event; try { event = JSON.parse(raw.toString("utf8")); } catch { return json(res, 400, { error: "Bad JSON" }); }
+  if (!event || typeof event.event !== "string" || !BILL.isBillingEvent(event.event)) return json(res, 200, { ok: true, ignored: true }); // acknowledge what we do not use, or Paystack keeps retrying
+  const rest = BILL.resolveRestaurant(store.restaurants, event);
+  if (!rest) {
+    // A plan charge for no restaurant of ours is not our business (same Paystack account, other product): acknowledge.
+    // A subscription event that cannot be placed yet (it can beat the first charge.success) gets a non-2xx so Paystack retries.
+    if (event.event === "charge.success" || event.event === "invoice.update") return json(res, 200, { ok: true, ignored: true });
+    return json(res, 409, { error: "Restaurant not found yet", code: "RETRY" });
+  }
+  const key = BILL.eventKey(raw);
+  if (BILL.seenBefore(rest, key)) return json(res, 200, { ok: true, duplicate: true });
+  const before = rest.billing?.status, out = BILL.applyEvent(BCFG, rest, event);
+  BILL.markSeen(rest, key);
+  await persist(rest); // a storage failure answers 503, so Paystack resends and nothing is lost
+  if (event.event === "invoice.payment_failed" && out.applied && before !== "past_due") {
+    const to = billingEmail(rest);
+    if (to) mailLater(to, "Your ChopCue payment did not go through", `Hello,\n\nWe could not collect the subscription payment for ${rest.name}. Ordering keeps working until ${new Date(rest.billing.graceUntil).toDateString()}.\nPlease update your card in Admin > Billing.\n`);
+  }
+  return json(res, 200, { ok: true, applied: out.applied, why: out.why });
+}
+
 async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p.startsWith("/api/superadmin/")) return handleSuperadmin(req, res, url);
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
+  if (BCFG.enabled && req.method === "POST" && p === "/api/billing/webhook") return billingWebhook(req, res);
   if (req.method === "GET" && p === "/api/restaurants/check") {
     const slug = String(url.searchParams.get("slug") || "").toLowerCase();
     const problem = slugProblem(slug);
@@ -949,7 +1063,7 @@ const MAIL_OUTBOX = !IS_PROD ? process.env.MAIL_OUTBOX_DIR || "" : ""; // tests:
 const MAIL_ON = !!process.env.SMTP_URL || !!MAIL_OUTBOX;
 const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const resetBase = (req) => PUBLIC_BASE || (IS_PROD ? "" : `http://${req.headers.host || "localhost"}`);
-const MAIL_FROM = process.env.MAIL_FROM || `Chopdesk <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
+const MAIL_FROM = process.env.MAIL_FROM || `ChopCue <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => { const e = String(v ?? "").trim().toLowerCase(); return e.length <= 120 && EMAIL_RE.test(e) ? e : null; };
 const oneLine = (v) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
@@ -957,7 +1071,10 @@ let mailTransport;
 async function sendMail(to, subject, text) {
   if (MAIL_OUTBOX) {
     await mkdir(MAIL_OUTBOX, { recursive: true });
-    return writeFile(path.join(MAIL_OUTBOX, `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`), JSON.stringify({ to, subject, text }));
+    // Write to a hidden temp name and rename, so a reader never sees a half-written mail.
+    const name = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`, tmp = path.join(MAIL_OUTBOX, `.${name}.tmp`);
+    await writeFile(tmp, JSON.stringify({ from: MAIL_FROM, to, subject, text }));
+    return rename(tmp, path.join(MAIL_OUTBOX, name));
   }
   mailTransport ||= (await import("nodemailer")).default.createTransport(process.env.SMTP_URL);
   await mailTransport.sendMail({ from: MAIL_FROM, to, subject: oneLine(subject), text });
@@ -1075,7 +1192,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (id && MAIL_ON && resetBase(req) && !rateHit(`fgt:${slug}:${id}`, 3, 3600e3)) {
       const acct = rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id));
       if (acct) mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
-        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
+        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
     }
     return json(res, 200, { ok: true, enabled: MAIL_ON && !!resetBase(req) });
   }
@@ -1089,7 +1206,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     acct.hash = hash; clearAccountFails(slug, acct.username);
     await persist(rest);
     endAll(clients.get(slug)); // existing sessions end with the old hash; their live feeds close too
-    mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
+    mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
     return json(res, 200, { ok: true, username: acct.username });
   }
   if (p === "/account" || p === "/kitchen-password") {
@@ -1117,10 +1234,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const oldEmail = acct.email;
       acct.hash = hash; if (email) acct.email = email; else delete acct.email;
       await persist(rest);
-      if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was changed. If that was not you, ask the platform operator for help straight away.\n`);
+      if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was changed. If that was not you, ask the platform operator for help straight away.\n`);
       if (wantsPw) {
         endAll(clients.get(slug));
-        if (acct.email) mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `The password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed. If that was not you, ask the platform operator for help straight away.\n`);
+        if (acct.email) mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `The password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed. If that was not you, ask the platform operator for help straight away.\n`);
       }
       // A new password ends every session for this account, including this one, so issue a fresh one.
       return json(res, 200, { ok: true, email: acct.email || "" }, wantsPw ? { "Set-Cookie": sessionCookie(req, slug, makeSession(acct, rest), SESSION_MS / 1000) } : undefined);
@@ -1339,6 +1456,8 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && p === "/tables") {
     if (!staffOnly(["manager"])) return;
     if (rest.tables.length >= 100) return json(res, 400, { error: "A restaurant can have up to 100 tables." });
+    const room = BILL.canAddTable(BCFG, rest);
+    if (!room.ok) return json(res, 402, { error: `Your ${BCFG.plans[room.plan].name} plan allows ${room.limit} tables. Upgrade to add more; your existing tables keep working.`, code: "PLAN_LIMIT", limit: room.limit, plan: room.plan });
     const b = await bodyJson(req);
     const nextId = String(rest.tables.reduce((mx, t) => Math.max(mx, parseInt(t.id, 10) || 0), 0) + 1);
     const label = String(b.label || "").trim().slice(0, 30) || `Table ${nextId}`;
@@ -1373,6 +1492,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   }
 
   // --- settings (manager) ---
+  if (BCFG.enabled && (p === "/billing" || p.startsWith("/billing/"))) return handleBilling(req, res, url, rest, p.slice(8) || "/", staffOnly);
   if (req.method === "PATCH" && p === "/settings") {
     if (!staffOnly(["manager"])) return;
     const b = await bodyJson(req), st = rest.settings;
@@ -1492,8 +1612,8 @@ let shuttingDown = false;
 // Absolute URLs come from config only, never req.headers.host — otherwise a request through a
 // preview or IP address would put that host into the sitemap.
 const SITEMAP_BASE = (() => {
-  try { return new URL(process.env.PUBLIC_BASE_URL || "https://chopdesk.propertypadi.com").origin; }
-  catch { return "https://chopdesk.propertypadi.com"; }
+  try { return new URL(process.env.PUBLIC_BASE_URL || "https://chopcue.com.ng").origin; }
+  catch { return "https://chopcue.com.ng"; }
 })();
 // The public, indexable pages. Keep in step with public/robots.txt: a path robots.txt disallows
 // must never appear here. `file` makes a page appear only once it is actually deployed.
@@ -1580,7 +1700,7 @@ export async function appHandler(req, res) {
       if (!table) return notFoundPage(res, "Table");
       const envBase = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
       const publicBase = envBase || (process.env.VERCEL
-        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "chopdesk.propertypadi.com"}`
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "chopcue.com.ng"}`
         : url.origin);
       const target = `${publicBase}/r/${slug}/guest?table=${encodeURIComponent(table.id)}${table.key ? `&k=${encodeURIComponent(table.key)}` : ""}`;
       try {
@@ -1610,7 +1730,7 @@ if (!process.env.VERCEL) {
   // A client has this long to send a whole request (slow-loris guard). Long-lived event streams are unaffected: the
   // limit only covers receiving the request, not the response.
   server.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT_MS, 10) || 30_000;
-  server.listen(PORT, () => console.log(`Chopdesk running at http://localhost:${PORT}`));
+  server.listen(PORT, () => console.log(`ChopCue running at http://localhost:${PORT}`));
   // A figures line every 5 minutes (production), so growth shows up in the logs before it becomes an outage. MEMORY_WARN_MB
   // (default 700) turns the line into a warning; set it to about 70% of the container's memory limit.
   if (IS_PROD) {

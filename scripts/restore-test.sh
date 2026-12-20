@@ -16,10 +16,10 @@ BACKUP_DIR="${BACKUP_DIR:-$(pwd)/backups}"
 PG_SERVICE="${PG_SERVICE:-db}"
 PG_USER="${POSTGRES_USER:-orderqr}"
 PG_DB="${POSTGRES_DB:-orderqr}"
-SCRATCH="${SCRATCH_DB:-chopdesk_restore_test}"
+SCRATCH="${SCRATCH_DB:-chopcue_restore_test}"
 TABLES="${RESTORE_TABLES:-restaurants orders}"
 
-LATEST="$(ls -1t "$BACKUP_DIR"/chopdesk-*.dump 2>/dev/null | head -1 || true)"
+LATEST="$(ls -1t "$BACKUP_DIR"/chopcue-*.dump "$BACKUP_DIR"/chopdesk-*.dump 2>/dev/null | head -1 || true)"
 if [ -z "${LATEST:-}" ]; then
   echo "restore-test: FAIL — no dump found in $BACKUP_DIR (run scripts/backup.sh first)" >&2
   exit 1

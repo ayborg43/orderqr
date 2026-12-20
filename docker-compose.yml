@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: chopdesk:latest
+    image: chopcue:latest
     restart: unless-stopped
     depends_on:
       db:
@@ -33,13 +33,26 @@ services:
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       # Outgoing email for password-reset links. Blank = the feature is off.
       SMTP_URL: ${SMTP_URL:-}
-      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_FROM: ${MAIL_FROM:-ChopCue <no-reply@chopcue.com.ng>}
+      # Subscription billing (Paystack). Off unless BILLING_ENABLED=1. See docs/operations/billing-setup.md.
+      BILLING_ENABLED: ${BILLING_ENABLED:-0}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
+      PAYSTACK_PLAN_STARTER: ${PAYSTACK_PLAN_STARTER:-}
+      PAYSTACK_PLAN_PRO: ${PAYSTACK_PLAN_PRO:-}
+      BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-14}
+      BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-7}
+      BILLING_FREE_TABLES: ${BILLING_FREE_TABLES:-5}
+      BILLING_STARTER_TABLES: ${BILLING_STARTER_TABLES:-20}
+      BILLING_PRO_TABLES: ${BILLING_PRO_TABLES:-100}
+      BILLING_STARTER_PRICE_NGN: ${BILLING_STARTER_PRICE_NGN:-}
+      BILLING_PRO_PRICE_NGN: ${BILLING_PRO_PRICE_NGN:-}
       # Finished, paid orders leave memory (they stay in Postgres) after this many days; 0 = never.
       ARCHIVE_AFTER_DAYS: ${ARCHIVE_AFTER_DAYS:-14}
       MEMORY_WARN_MB: ${MEMORY_WARN_MB:-700}
       # Public URL guests reach, e.g. https://order.example.com (no trailing /).
       # Table QR codes encode this, so set it before printing any codes.
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://chopcue.com.ng}
     volumes:
       # Kept for one purpose: on first boot an empty DB imports the legacy
       # store.json from here once. Afterwards Postgres is the source of truth.
@@ -66,6 +79,8 @@ services:
       timeout: 5s
       retries: 10
 
+# Volume, database and user names keep their original `orderqr` names on purpose: renaming a
+# volume makes Docker create an empty one, so the data would look lost. Do not rename them.
 volumes:
   orderqr-data:
   orderqr-db-data:

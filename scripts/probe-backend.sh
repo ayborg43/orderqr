@@ -1,6 +1,6 @@
 #!/bin/sh
 # =============================================================================
-# scripts/probe-backend.sh — READ-ONLY evidence capture for Chopdesk backend cards
+# scripts/probe-backend.sh — READ-ONLY evidence capture for ChopCue backend cards
 #
 # GET requests only. Never POST / PUT / PATCH / DELETE. Writes only inside $OUTROOT.
 # Case names match the rows M1..O2 of docs/backend/00-evidence-plan.md.
@@ -16,7 +16,7 @@
 #     FOREIGN_SLUG=<b> FOREIGN_KEY=<kb1> COOKIE='sid=...' sh scripts/probe-backend.sh
 #
 # ENV (secrets: read here, never echoed, never written to a committed file)
-#   BASE_URL     default https://chopdesk.propertypadi.com
+#   BASE_URL     default https://chopcue.com.ng
 #   SLUG         test tenant A slug                (required, also for --plan)
 #   TABLE_KEYS   comma-separated table keys of A  (3+ for the QR row; first is "own")
 #   FAILING_KEY  key said to render a broken QR   (optional)
@@ -25,11 +25,11 @@
 #   COOKIE       "name=value" of a tenant-A login (for O1), or AUTH=<bearer token>
 #   OUTROOT      default ./evidence               (git-ignored)
 #   TIMEOUT      per-request seconds, default 20
-#   ALLOW_PROD   must be "yes" to probe chopdesk.propertypadi.com
+#   ALLOW_PROD   must be "yes" to probe chopcue.com.ng
 # =============================================================================
 set -u
 
-BASE_URL=${BASE_URL:-https://chopdesk.propertypadi.com}
+BASE_URL=${BASE_URL:-https://chopcue.com.ng}
 SLUG=${SLUG:-}
 TABLE_KEYS=${TABLE_KEYS:-}
 FAILING_KEY=${FAILING_KEY:-}
@@ -178,7 +178,7 @@ printf '%s' "$TABLE_KEYS" | grep -Eq '[A-Za-z0-9_.-]+(,[A-Za-z0-9_.-]+)*' || die
 
 HOST=$(printf '%s' "$BASE_URL" | sed -e 's|^[a-zA-Z]*://||' -e 's|/.*||')
 case "$HOST" in
-  chopdesk.propertypadi.com) [ "$ALLOW_PROD" = yes ] || die "production host needs ALLOW_PROD=yes" ;;
+  chopcue.com.ng) [ "$ALLOW_PROD" = yes ] || die "production host needs ALLOW_PROD=yes" ;;
 esac
 
 BASE=$(base "$BASE_URL")
