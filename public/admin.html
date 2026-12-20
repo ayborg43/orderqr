@@ -192,7 +192,7 @@ function renderMenu(m) {
   menuItems = m.items;
   const cats = [...new Set(m.items.map(i => i.category))];
   $('#menuAdmin').innerHTML = cats.map(cat => `<div class="panel avail-group"><h3><i class="${glaze(cat)}"></i>${esc(cat)}</h3>
-    ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}<div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>
+    ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}<div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>
       <button class="btn small plain edit" type="button" data-edit="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button>
       <span class="state">${i.available ? 'Available' : 'Sold out'}</span>
       <label class="switch"><span class="sr">${esc(i.name)} available</span><input type="checkbox" role="switch" ${i.available ? 'checked' : ''} onchange="toggleAvail('${esc(i.id)}',this.checked)"><i></i></label></div>`).join('')}</div>`).join('');
@@ -292,8 +292,8 @@ async function saveSettings() {
 /* --- Dish editor --- */
 let editingId = null;
 // Photo chosen in the open dialog: a shrunk JPEG waiting to upload, or a request to remove the current one.
-let photo = { blob: null, remove: false };
-const photoUrl = (it) => UI.R('/photos/' + encodeURIComponent(it.id)) + '?v=' + encodeURIComponent(it.photo);
+let photo = { blob: null, thumb: null, remove: false };
+const photoUrl = (it, thumb) => UI.R('/photos/' + encodeURIComponent(it.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(it.photo);
 function showPhoto(src) {
   $('#dPhotoPrev').innerHTML = src ? `<img src="${esc(src)}" alt="">` : icon('image');
   $('#dPhotoRm').hidden = !src; $('#dPhotoBtn').textContent = src ? 'Change photo' : 'Choose photo';
@@ -302,29 +302,37 @@ function showPhoto(src) {
 async function shrinkPhoto(file) {
   const src = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
   const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
-  const k = Math.min(1, 960 / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-  const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
-  if (!blob) throw new Error('encode');
-  return { blob, preview: c.toDataURL('image/jpeg', 0.7) };
+  // The big copy (<= 960px) is for the dish sheet; the small copy (<= 320px) is what menu lists load, so a long menu stays light on mobile data.
+  const draw = async (max, q) => {
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return { c, blob: await new Promise(ok => c.toBlob(ok, 'image/jpeg', q)) };
+  };
+  const big = await draw(960, 0.82);
+  if (!big.blob) throw new Error('encode');
+  let thumb = (await draw(320, 0.72)).blob;
+  if (thumb && thumb.size > 110000) thumb = (await draw(320, 0.5)).blob; // the server accepts at most 120 KB
+  return { blob: big.blob, thumb, preview: big.c.toDataURL('image/jpeg', 0.7) };
 }
 $('#dPhoto').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   $('#dishErr').hidden = true;
-  try { const r = await shrinkPhoto(f); photo = { blob: r.blob, remove: false }; showPhoto(r.preview); }
+  try { const r = await shrinkPhoto(f); photo = { blob: r.blob, thumb: r.thumb, remove: false }; showPhoto(r.preview); }
   catch { $('#dishErr').innerHTML = icon('alert') + '<span>That file can’t be read as a photo. Try a JPEG or PNG.</span>'; $('#dishErr').hidden = false; }
 };
-$('#dPhotoRm').onclick = () => { photo = { blob: null, remove: true }; showPhoto(null); };
+$('#dPhotoRm').onclick = () => { photo = { blob: null, thumb: null, remove: true }; showPhoto(null); };
 async function savePhoto(id) {
   if (photo.blob) {
     const r = await fetch(UI.R('/menu/') + encodeURIComponent(id) + '/photo', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo.blob, credentials: 'same-origin' }).catch(() => null);
     if (!r || !r.ok) { const d = r ? await r.json().catch(() => ({})) : {}; return d.error || 'The dish was saved, but the photo did not upload. Try again.'; }
+    // The small list picture is optional: if it fails, menu lists simply fall back to the full photo.
+    if (photo.thumb) await fetch(UI.R('/menu/') + encodeURIComponent(id) + '/photo?size=thumb', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo.thumb, credentials: 'same-origin' }).catch(() => null);
   } else if (photo.remove) {
     const { ok } = await send(UI.R('/menu/') + encodeURIComponent(id) + '/photo', 'DELETE');
     if (!ok) return 'The dish was saved, but the photo could not be removed. Try again.';
   }
-  photo = { blob: null, remove: false };
+  photo = { blob: null, thumb: null, remove: false };
   return null;
 }
 $('#dStation').innerHTML = STATIONS.map(s => `<option>${s}</option>`).join('');
@@ -340,7 +348,7 @@ function openDish(id) {
   $$('#dDiet input').forEach(c => { c.checked = !!it && it.dietary.includes(c.value); });
   $('#catList').innerHTML = [...new Set(menuItems.map(m => m.category))].map(c => `<option value="${esc(c)}">`).join('');
   $('#dishDelete').hidden = !it; $('#dishErr').hidden = true;
-  photo = { blob: null, remove: false }; showPhoto(it?.photo ? photoUrl(it) : null);
+  photo = { blob: null, thumb: null, remove: false }; showPhoto(it?.photo ? photoUrl(it) : null);
   $('#dishDlg').showModal(); $('#dName').focus();
 }
 $('#addDish').onclick = () => openDish(null);
