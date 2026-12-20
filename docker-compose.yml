@@ -61,6 +61,8 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 10s
+      # Marks the new container healthy within seconds on a deploy (shortens the Traefik 404 gap). Needs Docker Engine 25+.
+      start_interval: 2s
       retries: 3
 
   db:
