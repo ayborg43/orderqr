@@ -4,7 +4,7 @@
   const LEGAL = {
     operator: 'ChopCue',          // the company or person that runs the platform
     email: '',                     // REQUIRED before launch: the address people write to about privacy and these terms
-    updated: '9 December 2026',    // bump when either document changes
+    updated: '20 December 2026',    // bump when either document changes
   };
   document.querySelectorAll('[data-legal]').forEach((el) => {
     const k = el.dataset.legal;
