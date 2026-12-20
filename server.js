@@ -1550,6 +1550,16 @@ const notFoundPage = (res, what = "Page") => {
 async function serveStatic(req, res, url) {
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405, { Allow: "GET, HEAD" }); return res.end(); }
   const p = url.pathname;
+  // Per-screen web app manifest: a home-screen shortcut for the kitchen or admin screen opens that screen, not the marketing site.
+  const mm = p.match(/^\/r\/([a-z0-9-]+)\/(kitchen|admin)\/manifest\.webmanifest$/);
+  if (mm) {
+    if (!Object.prototype.hasOwnProperty.call(store.restaurants, mm[1])) return notFoundPage(res, "Restaurant");
+    const base = JSON.parse(await readFile(path.join(PUBLIC_DIR, "manifest.json"), "utf8")), r = store.restaurants[mm[1]];
+    const name = mm[2] === "kitchen" ? `${r.name} Kitchen` : `${r.name} Admin`;
+    const body = JSON.stringify({ ...base, id: `/r/${mm[1]}/${mm[2]}`, name: name.slice(0, 45), short_name: (mm[2] === "kitchen" ? "Kitchen" : "Admin"), start_url: `/r/${mm[1]}/${mm[2]}`, scope: `/r/${mm[1]}/` });
+    res.writeHead(200, { "Content-Type": "application/manifest+json; charset=utf-8", "Cache-Control": "no-cache" });
+    return res.end(req.method === "HEAD" ? undefined : body);
+  }
   let file;
   const rm = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin|reset))?\/?$/);
   if (rm) {
