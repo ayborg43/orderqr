@@ -45,7 +45,7 @@ if (want2fa) {
   let bits = "", secret = "";
   for (const b of bytes) bits += b.toString(2).padStart(8, "0");
   for (let i = 0; i < bits.length; i += 5) secret += B32[parseInt(bits.slice(i, i + 5), 2)];
-  const uri = `otpauth://totp/Chopdesk:${encodeURIComponent(user)}?secret=${secret}&issuer=Chopdesk&algorithm=SHA1&digits=6&period=30`;
+  const uri = `otpauth://totp/ChopCue:${encodeURIComponent(user)}?secret=${secret}&issuer=ChopCue&algorithm=SHA1&digits=6&period=30`;
   console.log("SUPERADMIN_TOTP_SECRET=" + secret);
   console.log("\nAdd it to your authenticator app: scan the QR code below, or enter the secret by hand.\n" + uri + "\n");
   try {

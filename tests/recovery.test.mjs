@@ -8,7 +8,7 @@ import path from "node:path";
 import { startServer, client, cookieOf, DEMO } from "./helpers.mjs";
 
 const SECRET = "recovery-test-secret-recovery-test";
-const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopdesk-outbox-"));
+const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopcue-outbox-"));
 const mails = (dir) => readdirSync(dir).sort().flatMap((f) => { try { return [JSON.parse(readFileSync(path.join(dir, f), "utf8"))]; } catch { return []; } }); // the file exists before its bytes do: skip a partial read and let the caller's poll retry
 const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
 // Changing the email mails a notice to the old address (the demo manager signs up with one); drop it so a test sees only its own mail.
@@ -211,7 +211,7 @@ test("super admin with only a hash (no second factor) and with the old plaintext
 
 test("a malformed second-factor secret or password hash stops the server instead of weakening sign-in", async () => {
   for (const [env, port] of [[{ SUPERADMIN_TOTP_SECRET: "not base32!" }, 3274], [{ SUPERADMIN_PASSWORD_HASH: "plaintext" }, 3275]]) {
-    const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: mkdtempSync(path.join(tmpdir(), "chopdesk-bad-")), SUPERADMIN_USER: "owner", ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: mkdtempSync(path.join(tmpdir(), "chopcue-bad-")), SUPERADMIN_USER: "owner", ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let out = ""; proc.stderr.on("data", (d) => { out += d; }); proc.stdout.on("data", (d) => { out += d; });
     const code = await new Promise((r) => { proc.on("exit", r); setTimeout(() => { proc.kill(); r("still running"); }, 8000); });
     assert.equal(code, 1, out); assert.match(out, /Refusing to start/);
@@ -237,7 +237,7 @@ test("scripts/superadmin-setup.mjs makes a hash and a secret the server accepts"
 /* ---- super admin: password reset by email ---- */
 
 const OLD_PW = "a-long-platform-pass", NEW_PW = "a-brand-new-platform-pass";
-const saEnv = (outbox, extra = {}) => ({ SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox, SUPERADMIN_USER: "owner", SUPERADMIN_EMAIL: "ops@chopdesk.example", SUPERADMIN_PASSWORD_HASH: hashSync(OLD_PW), ...extra });
+const saEnv = (outbox, extra = {}) => ({ SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox, SUPERADMIN_USER: "owner", SUPERADMIN_EMAIL: "ops@chopcue.example", SUPERADMIN_PASSWORD_HASH: hashSync(OLD_PW), ...extra });
 const saLink = (mail) => tokenIn(mail);
 
 test("super admin reset: off without SUPERADMIN_EMAIL, silent for a wrong username, rate limited for the right one", async () => {
@@ -262,7 +262,7 @@ test("super admin reset: off without SUPERADMIN_EMAIL, silent for a wrong userna
     await new Promise((r) => setTimeout(r, 300));
     const sent = mails(outbox);
     assert.equal(sent.length, 3, "three links an hour, no more");
-    assert.equal(sent[0].to, "ops@chopdesk.example");
+    assert.equal(sent[0].to, "ops@chopcue.example");
     assert.match(sent[0].text, /\/superadmin\/reset#t=/);
     assert.equal(await (await fetch(`${s.base}/superadmin/reset`)).status, 200);
     assert.match(await (await fetch(`${s.base}/superadmin/reset`)).text(), /Choose a new password/);
@@ -294,7 +294,7 @@ test("super admin reset with an authenticator: link plus code, single use, ends 
     assert.equal(fresh.status, 200);
     assert.equal((await api("GET", "/api/superadmin/overview", { cookie: cookieOf(fresh.cookie) })).status, 200);
     const notice = await waitFor(() => mails(outbox).find((m) => /was changed/.test(m.subject)));
-    assert.equal(notice.to, "ops@chopdesk.example");
+    assert.equal(notice.to, "ops@chopcue.example");
     const stored = readFileSync(path.join(s.dir, "platform.json"), "utf8");
     assert.ok(!stored.includes(NEW_PW), "only a hash is stored");
   } finally { s.stop(); }

@@ -45,7 +45,7 @@ die() { printf 'STOP: %s\n' "$*" >&2; exit 2; }
 [ "$A" != "$B" ] || die "A and B must be two different tenants, or T3/T5/T6 test nothing"
 [ "$KA" != "$KB" ] || die "KA and KB must be two different table keys"
 case "$BASE" in
-  *propertypadi.com*) [ "$ALLOW_PRODUCTION" = 1 ] || die "refusing chopdesk.propertypadi.com: that is production. Read-only rows there need the owner's OK and writes never happen there; re-run with ALLOW_PRODUCTION=1 only for the approved read-only rows." ;;
+  *chopcue.com.ng*) [ "$ALLOW_PRODUCTION" = 1 ] || die "refusing chopcue.com.ng: that is production. Read-only rows there need the owner's OK and writes never happen there; re-run with ALLOW_PRODUCTION=1 only for the approved read-only rows." ;;
 esac
 command -v curl >/dev/null 2>&1 || die "curl not found"
 

@@ -1,4 +1,4 @@
-# OrderQR — production image for Dokploy (or any Docker host)
+# ChopCue — production image for Dokploy (or any Docker host)
 FROM node:22-alpine
 
 ENV NODE_ENV=production \

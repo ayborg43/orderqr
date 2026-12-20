@@ -693,7 +693,8 @@ const htmlEsc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 // Receipts are printed on the server, so format times in the restaurant's own zone, not the server's (UTC in Docker).
 const APP_TZ = process.env.APP_TIMEZONE || "Africa/Lagos";
 const docTime = (iso) => new Date(iso).toLocaleString("en-NG", { timeZone: APP_TZ, year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
-const docMoney = (n) => "₦" + Number(n).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const CURRENCY = "NGN"; // every amount in the product is Nigerian naira
+const docMoney = (n) => Number(n).toLocaleString("en-NG", { style: "currency", currency: CURRENCY, minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function docLocked(res, msg) {
   res.writeHead(403, { "Content-Type": "text/html" });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available yet</title><style>body{margin:0;background:#faf7e9;color:#1a221d;font:16px/1.5 system-ui,sans-serif}main{max-width:32rem;margin:14vh auto;padding:0 1.25rem}h1{letter-spacing:-.02em}</style><main><h1>Not available yet</h1><p>${htmlEsc(msg)}</p></main>`);
@@ -709,7 +710,7 @@ function docPage(rest, o, kind) {
 <p>Order <b>${htmlEsc(o.id)}</b> · ${htmlEsc(o.tableLabel)}<br>Ordered ${docTime(o.createdAt)}<br><span class="paid">PAID</span></p>
 <table><tr><th>Item</th><th class="n">Each</th><th class="n">Total</th></tr>${rows}
 <tr><td colspan="2">Subtotal</td><td class="n">${docMoney(o.subtotal)}</td></tr>${sur}
-<tr class="tot"><td colspan="2">Total ${isReceipt ? "paid" : ""}</td><td class="n">${docMoney(o.total)}</td></tr></table>
+<tr class="tot"><td colspan="2">Total ${isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr></table>
 ${isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.payment.confirmedAt ? "on " + docTime(o.payment.confirmedAt) : ""}. Thank you.</p>` : `<p>Payment for this order has been collected in person and confirmed. This invoice records the amount paid.</p>`}
 <button onclick="window.print()">Print / save as PDF</button></main>`;
 }
@@ -838,8 +839,8 @@ async function handleSuperadmin(req, res, url) {
     if (rateHit(`fgt:sa:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
     // Only a request naming the real username counts against the hourly budget, so strangers cannot use it up.
     if (superResetOn(req) && safeEq(oneLine(b.username), SUPERADMIN.username) && !rateHit("fgt:sa", 3, 3600e3)) {
-      mailLater(SUPER_EMAIL, "Reset your Chopdesk super admin password",
-        `Hello,\n\nSomeone asked to reset the super admin password for Chopdesk.\nTo choose a new one, open this link within 1 hour${SUPERADMIN.totp ? " (you will need a code from your authenticator app)" : ""}:\n\n${resetBase(req)}/superadmin/reset#t=${makeSuperResetToken()}\n\nIf you did not ask for this, ignore this email: the password has not changed.\n`);
+      mailLater(SUPER_EMAIL, "Reset your ChopCue super admin password",
+        `Hello,\n\nSomeone asked to reset the super admin password for ChopCue.\nTo choose a new one, open this link within 1 hour${SUPERADMIN.totp ? " (you will need a code from your authenticator app)" : ""}:\n\n${resetBase(req)}/superadmin/reset#t=${makeSuperResetToken()}\n\nIf you did not ask for this, ignore this email: the password has not changed.\n`);
     }
     return json(res, 200, { ok: true, enabled: superResetOn(req) });
   }
@@ -860,7 +861,7 @@ async function handleSuperadmin(req, res, url) {
     if (!superResetValid(b.token)) return bad(); // the link was used while this one was hashing
     await saveSuperOverride({ hash, base: envCredId(), at: new Date().toISOString() });
     clearAccountFails("__platform__", SUPERADMIN.username); loginFails.delete(failKey(ip, "__platform__"));
-    mailLater(SUPER_EMAIL, "Your Chopdesk super admin password was changed", "Hello,\n\nThe super admin password for Chopdesk was just changed using a reset link, and every super admin session was signed out.\nIf that was not you, set a new SUPERADMIN_PASSWORD_HASH in the server environment (node scripts/superadmin-setup.mjs) and redeploy: that overrides it.\n");
+    mailLater(SUPER_EMAIL, "Your ChopCue super admin password was changed", "Hello,\n\nThe super admin password for ChopCue was just changed using a reset link, and every super admin session was signed out.\nIf that was not you, set a new SUPERADMIN_PASSWORD_HASH in the server environment (node scripts/superadmin-setup.mjs) and redeploy: that overrides it.\n");
     return json(res, 200, { ok: true, totp: !!SUPERADMIN.totp });
   }
   if (req.method === "POST" && p === "/api/superadmin/auth/logout") {
@@ -949,7 +950,7 @@ const MAIL_OUTBOX = !IS_PROD ? process.env.MAIL_OUTBOX_DIR || "" : ""; // tests:
 const MAIL_ON = !!process.env.SMTP_URL || !!MAIL_OUTBOX;
 const PUBLIC_BASE = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
 const resetBase = (req) => PUBLIC_BASE || (IS_PROD ? "" : `http://${req.headers.host || "localhost"}`);
-const MAIL_FROM = process.env.MAIL_FROM || `Chopdesk <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
+const MAIL_FROM = process.env.MAIL_FROM || `ChopCue <no-reply@${(() => { try { return new URL(PUBLIC_BASE).hostname; } catch { return "localhost"; } })()}>`;
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => { const e = String(v ?? "").trim().toLowerCase(); return e.length <= 120 && EMAIL_RE.test(e) ? e : null; };
 const oneLine = (v) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
@@ -957,7 +958,7 @@ let mailTransport;
 async function sendMail(to, subject, text) {
   if (MAIL_OUTBOX) {
     await mkdir(MAIL_OUTBOX, { recursive: true });
-    return writeFile(path.join(MAIL_OUTBOX, `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`), JSON.stringify({ to, subject, text }));
+    return writeFile(path.join(MAIL_OUTBOX, `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`), JSON.stringify({ from: MAIL_FROM, to, subject, text }));
   }
   mailTransport ||= (await import("nodemailer")).default.createTransport(process.env.SMTP_URL);
   await mailTransport.sendMail({ from: MAIL_FROM, to, subject: oneLine(subject), text });
@@ -1075,7 +1076,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (id && MAIL_ON && resetBase(req) && !rateHit(`fgt:${slug}:${id}`, 3, 3600e3)) {
       const acct = rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id));
       if (acct) mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
-        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
+        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
     }
     return json(res, 200, { ok: true, enabled: MAIL_ON && !!resetBase(req) });
   }
@@ -1089,7 +1090,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     acct.hash = hash; clearAccountFails(slug, acct.username);
     await persist(rest);
     endAll(clients.get(slug)); // existing sessions end with the old hash; their live feeds close too
-    mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
+    mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
     return json(res, 200, { ok: true, username: acct.username });
   }
   if (p === "/account" || p === "/kitchen-password") {
@@ -1117,10 +1118,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const oldEmail = acct.email;
       acct.hash = hash; if (email) acct.email = email; else delete acct.email;
       await persist(rest);
-      if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was changed. If that was not you, ask the platform operator for help straight away.\n`);
+      if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was changed. If that was not you, ask the platform operator for help straight away.\n`);
       if (wantsPw) {
         endAll(clients.get(slug));
-        if (acct.email) mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `The password for "${acct.username}" at ${oneLine(rest.name)} on Chopdesk was just changed. If that was not you, ask the platform operator for help straight away.\n`);
+        if (acct.email) mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `The password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed. If that was not you, ask the platform operator for help straight away.\n`);
       }
       // A new password ends every session for this account, including this one, so issue a fresh one.
       return json(res, 200, { ok: true, email: acct.email || "" }, wantsPw ? { "Set-Cookie": sessionCookie(req, slug, makeSession(acct, rest), SESSION_MS / 1000) } : undefined);
@@ -1492,8 +1493,8 @@ let shuttingDown = false;
 // Absolute URLs come from config only, never req.headers.host — otherwise a request through a
 // preview or IP address would put that host into the sitemap.
 const SITEMAP_BASE = (() => {
-  try { return new URL(process.env.PUBLIC_BASE_URL || "https://chopdesk.propertypadi.com").origin; }
-  catch { return "https://chopdesk.propertypadi.com"; }
+  try { return new URL(process.env.PUBLIC_BASE_URL || "https://chopcue.com.ng").origin; }
+  catch { return "https://chopcue.com.ng"; }
 })();
 // The public, indexable pages. Keep in step with public/robots.txt: a path robots.txt disallows
 // must never appear here. `file` makes a page appear only once it is actually deployed.
@@ -1580,7 +1581,7 @@ export async function appHandler(req, res) {
       if (!table) return notFoundPage(res, "Table");
       const envBase = String(process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
       const publicBase = envBase || (process.env.VERCEL
-        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "chopdesk.propertypadi.com"}`
+        ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "chopcue.com.ng"}`
         : url.origin);
       const target = `${publicBase}/r/${slug}/guest?table=${encodeURIComponent(table.id)}${table.key ? `&k=${encodeURIComponent(table.key)}` : ""}`;
       try {
@@ -1610,7 +1611,7 @@ if (!process.env.VERCEL) {
   // A client has this long to send a whole request (slow-loris guard). Long-lived event streams are unaffected: the
   // limit only covers receiving the request, not the response.
   server.requestTimeout = parseInt(process.env.REQUEST_TIMEOUT_MS, 10) || 30_000;
-  server.listen(PORT, () => console.log(`Chopdesk running at http://localhost:${PORT}`));
+  server.listen(PORT, () => console.log(`ChopCue running at http://localhost:${PORT}`));
   // A figures line every 5 minutes (production), so growth shows up in the logs before it becomes an outage. MEMORY_WARN_MB
   // (default 700) turns the line into a warning; set it to about 70% of the container's memory limit.
   if (IS_PROD) {

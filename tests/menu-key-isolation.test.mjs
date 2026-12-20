@@ -18,7 +18,7 @@
  *
  * SAFETY
  *   It starts its OWN server on a temp DATA_DIR (helpers.mjs) and asserts at boot that BASE is
- *   127.0.0.1/localhost, so it cannot be aimed at chopdesk.propertypadi.com or at a paying
+ *   127.0.0.1/localhost, so it cannot be aimed at chopcue.com.ng or at a paying
  *   restaurant. The only tenants it writes are the two fixtures below plus the one helpers.mjs
  *   creates on every boot — 3 of the 5 signups per hour the app allows. No payment, no email.
  *

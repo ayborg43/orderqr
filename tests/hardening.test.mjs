@@ -457,7 +457,7 @@ test("state-changing requests from another origin are refused, own pages and pla
   assert.equal((await post({ "Sec-Fetch-Site": "same-origin" })).status, 200);
   assert.equal((await post({ "Sec-Fetch-Site": "none" })).status, 200);
   assert.equal((await post({ Origin: "http://localhost:3230" })).status, 200, "Origin equal to our own host");
-  for (const h of [{ "Sec-Fetch-Site": "same-site" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "https://evil.propertypadi.com" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" }]) {
+  for (const h of [{ "Sec-Fetch-Site": "same-site" }, { "Sec-Fetch-Site": "cross-site" }, { Origin: "https://evil.chopcue.com.ng" }, { Origin: "null" }, { "Sec-Fetch-Site": "same-origin", Origin: "https://evil.example" }]) {
     const r = await post(h);
     assert.equal(r.status, 403, JSON.stringify(h)); assert.equal(JSON.parse(r.body).code, "CROSS_SITE");
   }
@@ -561,7 +561,7 @@ test("page basics for assistive technology: language, landmarks, headings, skip 
   const home = await page("/");
   assert.match(home, /<main id="main">/); assert.match(home, /<\/main>\s*<footer/); assert.match(home, /class="skip" href="#main"/);
   assert.ok(!/<h4>/.test(home), "footer headings follow the page outline");
-  assert.ok(!/aria-label="Chopdesk home"/.test(home) && !/aria-label="Chopdesk home"/.test(await page("/signup")), "the logo link is named by its visible text");
+  assert.ok(!/aria-label="ChopCue home"/.test(home) && !/aria-label="ChopCue home"/.test(await page("/signup")), "the logo link is named by its visible text");
   assert.match(home, /class="n-quotes"[^>]*tabindex="0"/, "the scrolling quotes can be reached by keyboard");
   assert.match(await page(`/r/${REST}/guest`), /<h1 class="sr"/);
   assert.match(await page(`/r/${REST}/admin`), /<h1 class="sr"/);

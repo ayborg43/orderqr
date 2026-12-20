@@ -1,4 +1,4 @@
-# Chopdesk: multi-restaurant QR ordering
+# ChopCue: multi-restaurant QR ordering
 
 Any number of restaurants can use the platform. Each restaurant signs up, gets its
 own address (`/r/<name>`), menu, tables, QR codes and staff logins, and runs its own
@@ -63,7 +63,7 @@ starts empty — there is no demo restaurant and there are no default logins.
   Resetting also ends every other session, and the owner gets a "your password was changed" email.
   Links are built from `PUBLIC_BASE_URL`, never from the request's Host header. It needs outgoing
   email: set `SMTP_URL` (for example `smtps://user:password@smtp.example.com:465`) and optionally
-  `MAIL_FROM` (`Chopdesk <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
+  `MAIL_FROM` (`ChopCue <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
   ask their manager or the operator instead. Kitchen logins have no email: the manager sets a new
   kitchen password in admin. The super admin can still reset any staff password.
 - **No default accounts.** Every login is created at signup for that restaurant only.
@@ -72,6 +72,7 @@ starts empty — there is no demo restaurant and there are no default logins.
   person, any staff member confirms collection in admin or the kitchen display,
   and only then can the guest open that order's invoice and receipt (printable
   pages, saveable as PDF) from their order on the guest page.
+- **Currency.** Every amount (menu, basket, bills, invoices, receipts) is Nigerian naira (NGN, `₦`); invoices and receipts say so next to the total.
 - **Service charge.** Optional and **0% by default** (it was a silent 1.5% "card
   surcharge" before, though the app takes no card payments; restaurants still on exactly
   that old default are reset to 0 once on boot). Managers can set it in admin, and it is
@@ -172,9 +173,9 @@ The app ships a [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose
 
 **Run one instance, on purpose.** The app keeps its working data in memory and writes changes through, so it holds a Postgres advisory lock: a second instance on the same database waits (and does not serve) until the first stops, instead of overwriting its data. A rolling deploy therefore hands over cleanly. The sign-in limits, lockouts, order rate limits and live-screen connections also live in that process, which is fine for one instance and is the reason a second one cannot simply be switched on. One Node process comfortably serves hundreds of restaurants at this app's request sizes (archiving keeps its memory flat); if you ever need to scale beyond that, the work is to move reads to Postgres queries and the counters to a shared store, not to add replicas. If the database connection drops, the app exits and Docker's `restart: unless-stopped` brings it back once Postgres is up; a write that fails is answered with a 503 (never reported as success), kept, and retried every few seconds, and `/health` returns 503 while the database is unreachable. On `docker stop` / redeploy the app finishes pending writes, releases the lock and exits in under a second.
 
-**Backups (required before real restaurants use it).** Nothing backs the database up by default. In Dokploy enable scheduled backups for the Postgres service (or schedule `pg_dump -Fc` from the host to storage off the server), and test a restore once. The `orderqr-db-data` volume is the only copy of the data.
+**Backups (required before real restaurants use it).** Nothing backs the database up by default. In Dokploy enable scheduled backups for the Postgres service (or schedule `pg_dump -Fc` from the host to storage off the server), and test a restore once. The `orderqr-db-data` volume is the only copy of the data. (The volume, database and user keep their old `orderqr` names after the ChopCue rename on purpose: renaming a Docker volume creates an empty one and the data would look lost.)
 
-**Option A — Compose (full setup):** in Dokploy create a **Compose** service from this repo (`docker-compose.yml`), then under **Domains** add your domain for service `app`, port `3000`, HTTPS on. Set the variables from [.env.example](.env.example) in the **Environment** tab — `SESSION_SECRET` and `POSTGRES_PASSWORD` are required (letters/numbers only for the latter; it is embedded in `DATABASE_URL`), and `PUBLIC_BASE_URL` must be `https://chopdesk.propertypadi.com` before printing QR codes. Deploy; check `https://chopdesk.propertypadi.com/health` returns `{"status":"ok"}`.
+**Option A — Compose (full setup):** in Dokploy create a **Compose** service from this repo (`docker-compose.yml`), then under **Domains** add your domain for service `app`, port `3000`, HTTPS on. Set the variables from [.env.example](.env.example) in the **Environment** tab — `SESSION_SECRET` and `POSTGRES_PASSWORD` are required (letters/numbers only for the latter; it is embedded in `DATABASE_URL`), and `PUBLIC_BASE_URL` must be `https://chopcue.com.ng` before printing QR codes. Deploy; check `https://chopcue.com.ng/health` returns `{"status":"ok"}`.
 
 **Option B — Application/Dockerfile:** create an **Application**, build type **Dockerfile**, container port `3000`, same env vars plus `DATABASE_URL` pointing at a Postgres you provision (e.g. a Dokploy database service), and mount a volume at `/app/data` if you want the one-time `store.json` import.
 
@@ -182,7 +183,7 @@ The app ships a [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose
 
 ## Deploy on Vercel
 
-Set `PUBLIC_BASE_URL=https://chopdesk.propertypadi.com` in the Vercel project so table QR codes always encode that production guest URL (the code falls back to the production domain on Vercel, and to the request origin for local/LAN demos).
+Set `PUBLIC_BASE_URL=https://chopcue.com.ng` in the Vercel project so table QR codes always encode that production guest URL (the code falls back to the production domain on Vercel, and to the request origin for local/LAN demos).
 
 Import the GitHub repo as-is (no build command, no framework preset). `public/`
 is served statically, [vercel.json](vercel.json) maps the `/r/<slug>/...` pages and
