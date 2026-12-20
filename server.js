@@ -981,7 +981,10 @@ let mailTransport;
 async function sendMail(to, subject, text) {
   if (MAIL_OUTBOX) {
     await mkdir(MAIL_OUTBOX, { recursive: true });
-    return writeFile(path.join(MAIL_OUTBOX, `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`), JSON.stringify({ from: MAIL_FROM, to, subject, text }));
+    // Write to a hidden temp name and rename, so a reader never sees a half-written mail.
+    const name = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`, tmp = path.join(MAIL_OUTBOX, `.${name}.tmp`);
+    await writeFile(tmp, JSON.stringify({ from: MAIL_FROM, to, subject, text }));
+    return rename(tmp, path.join(MAIL_OUTBOX, name));
   }
   mailTransport ||= (await import("nodemailer")).default.createTransport(process.env.SMTP_URL);
   await mailTransport.sendMail({ from: MAIL_FROM, to, subject: oneLine(subject), text });
