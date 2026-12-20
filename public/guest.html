@@ -174,7 +174,7 @@ function renderFilters() {
   $('#filters').hidden = !have.length;
   $('#filters').innerHTML = [['', 'All'], ...have].map(([v, l]) => `<button class="chip ${v === filter ? 'on' : ''}" type="button" data-f="${v}" aria-pressed="${v === filter}">${l}</button>`).join('');
 }
-const photoUrl = (i) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?v=' + encodeURIComponent(i.photo);
+const photoUrl = (i, thumb) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(i.photo);
 function dishRow(i) {
   const out = !i.available, noAdd = out || paused;
   return `<article class="dish ${out ? 'out' : ''} ${paused ? 'paused' : ''}" data-id="${esc(i.id)}">
@@ -183,7 +183,7 @@ function dishRow(i) {
       <p class="dish__desc">${esc(i.desc)}</p>
       <div class="dish__meta"><span class="price">${fmt(i.price)}</span>${out ? '<span class="badge soldout plain">Sold out</span>' : ''}${i.dietary.map(dietTag).join('')}</div>
     </div>
-    <div class="dish__thumb ${i.photo ? 'has-photo' : glaze(i.category)}">${i.photo ? `<img src="${esc(photoUrl(i))}" alt="" loading="lazy" decoding="async">` : `<span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0])}</span>`}
+    <div class="dish__thumb ${i.photo ? 'has-photo' : glaze(i.category)}">${i.photo ? `<img src="${esc(photoUrl(i, true))}" alt="" loading="lazy" decoding="async">` : `<span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0])}</span>`}
       ${noAdd ? '' : `<button class="dish__add" type="button" aria-label="Customise and add ${esc(i.name)}">${icon('plus')}</button>`}</div>
   </article>`;
 }
