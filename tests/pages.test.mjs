@@ -44,15 +44,50 @@ test("every internal page link on the homepage resolves", async () => {
   assert.deepEqual(bad, [], "dead internal links on the homepage");
 });
 
-test("the pricing page's price line is still a labelled placeholder, not an invented figure", async () => {
-  const html = readFileSync(pub("pricing.html"), "utf8");
-  const line = (html.match(/class="n-plan__price"[\s\S]{0,400}?<\/p>/) || [])[0] || "";
-  assert.ok(line.length > 0, "could not find the .n-plan__price line in pricing.html");
-  const placeholders = [...line.matchAll(/\{\{[A-Z_]+\}\}/g)].map((m) => m[0]);
-  if (placeholders.length === 0) {
-    // Once finance fills the numbers in, the page must show a Naira figure.
-    assert.match(line, /₦\s?\d[\d,]*/, "price line shows neither a placeholder nor a Naira figure");
-  } else {
-    assert.ok(placeholders.includes("{{PILOT_PRICE_PER_MONTH}}"), "price placeholder lost its label: " + placeholders.join(", "));
+// Load the marketing config (public/site.js) in a sandbox so the tests see the real object.
+const loadSite = () => {
+  const src = readFileSync(pub("site.js"), "utf8");
+  const win = {};
+  const doc = { readyState: "complete", getElementById: () => null, querySelectorAll: () => [], addEventListener() {} };
+  new Function("window", "document", src)(win, doc);
+  return win.CHOPCUE;
+};
+
+test("site.js is the single source of plans: Free, Starter and Pro, in Naira, no invented prices", () => {
+  const site = loadSite();
+  assert.equal(site.brand, "ChopCue");
+  assert.equal(site.domain, "chopcue.com.ng");
+  assert.equal(site.currency, "₦");
+  assert.deepEqual(site.plans.map((p) => p.id), ["free", "starter", "pro"]);
+  assert.equal(site.plans[0].price, 0, "Free plan must be 0");
+  for (const p of site.plans.slice(1)) {
+    // null = labelled "price to be confirmed" placeholder; otherwise a positive whole Naira amount.
+    assert.ok(p.price === null || (Number.isInteger(p.price) && p.price > 0), `${p.id}: price must be null (placeholder) or a positive integer`);
+  }
+  assert.ok(/^\d{0,15}$/.test(site.whatsapp.number), "whatsapp.number must be digits only (no +, spaces or dashes)");
+});
+
+test("pricing and landing pages load site.js and have a #plans mount; pricing has the demo and WhatsApp buttons", () => {
+  for (const f of ["index.html", "pricing.html"]) {
+    const html = readFileSync(pub(f), "utf8");
+    assert.match(html, /<script src="\/site\.js\?v=\d+" defer><\/script>/, `${f}: site.js not loaded`);
+    assert.match(html, /id="plans"/, `${f}: no #plans mount`);
+    assert.match(html, /data-demo/, `${f}: no Book a demo button`);
+    assert.match(html, /data-wa="help"/, `${f}: no WhatsApp button`);
+  }
+  const home = readFileSync(pub("index.html"), "utf8");
+  assert.match(home, /Book a demo/);
+});
+
+test("site.js is served as JavaScript", async () => {
+  const r = await fetch(`${srv.base}/site.js`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-type") || "", /javascript/);
+});
+
+test("no page mentions the old names or hosts", () => {
+  for (const f of ["index", "pricing", "signup", "login", "terms", "privacy", "guest", "admin", "kitchen", "restaurant", "reset", "superadmin", "superadmin-reset"]) {
+    const html = readFileSync(pub(`${f}.html`), "utf8");
+    assert.doesNotMatch(html, /chopdesk|orderqr|propertypadi|azelacloud/i, `${f}.html still has an old name or host`);
   }
 });

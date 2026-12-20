@@ -23,7 +23,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.json">
 <link rel="canonical" href="https://chopcue.com.ng/">
-<link rel="stylesheet" href="/app.css?v=11">
+<link rel="stylesheet" href="/app.css?v=12">
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -62,18 +62,19 @@
   <div class="n-hero__in">
     <div class="n-hero__copy">
       <span class="n-pill"><i></i> Made for restaurants in Nigeria</span>
-      <h1>Guests scan, order, and your <mark>kitchen</mark> starts cooking.</h1>
-      <p class="n-lead">Stick a QR code on every table. Your guests scan it with their phone, pick what they want and send the order. It shows on your kitchen screen at once. They pay at the counter, the way they do today. Nobody downloads an app.</p>
+      <h1>Orders from every table, straight to your <mark>kitchen</mark>.</h1>
+      <p class="n-lead">Put a QR code on each table. Guests scan, choose their food and send the order from their own phone. Your kitchen sees it at once. Guests still pay at the counter, and nobody downloads an app. Start free, with prices in Naira.</p>
       <div class="n-cta">
-        <a class="n-btn n-btn--green lg" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
-        <a class="n-btn n-btn--outline lg" href="#how">How it works</a>
+        <a class="n-btn n-btn--green lg" href="/signup" data-demo>Book a demo <span data-ic="arrow"></span></a>
+        <a class="n-btn n-btn--outline lg" href="#" data-wa="help">Chat on WhatsApp</a>
+        <a class="n-btn n-btn--link lg" href="/signup">Start free</a>
       </div>
       <ul class="n-checks">
         <li><span data-ic="checkCircle"></span> Pay at the counter, no online payment</li>
         <li><span data-ic="checkCircle"></span> No app download for your guests</li>
         <li><span data-ic="checkCircle"></span> One QR code per table</li>
         <li><span data-ic="checkCircle"></span> Kitchen screen included</li>
-        <li><span data-ic="checkCircle"></span> Prices in Naira (₦)</li>
+        <li><span data-ic="checkCircle"></span> Free to start, prices in Naira (₦)</li>
       </ul>
     </div>
 
@@ -239,6 +240,17 @@
   </div>
 </section>
 
+<!-- ===================== PRICING TEASER ===================== -->
+<section class="n-sec" id="pricing">
+  <div class="n-in">
+    <p class="n-kicker">Pricing</p>
+    <h2>Start free. Pay when you grow.</h2>
+    <p class="n-sub">Up to 5 tables are free. Starter and Pro are for bigger dining rooms. All prices in Naira.</p>
+    <div class="n-plans" id="plans" aria-live="polite"><noscript><p><a href="/pricing">See pricing</a></p></noscript></div>
+    <div class="n-cta"><a class="n-btn n-btn--outline lg" href="/pricing">Compare plans</a></div>
+  </div>
+</section>
+
 <!-- ===================== FAQ ===================== -->
 <section class="n-sec n-sec--white" id="faq">
   <div class="n-in n-in--narrow">
@@ -259,12 +271,12 @@
 <!-- ===================== CTA ===================== -->
 <section class="n-cta-band">
   <div class="n-in">
-    <h2>Ready to set up your restaurant?</h2>
-    <p>Add your menu, your tables and your kitchen screen. Then print the QR cards.</p>
-    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Guest, kitchen and admin screens</li><li><span data-ic="checkCircle"></span> Printable QR card per table</li><li><span data-ic="checkCircle"></span> Pay at the counter</li><li><span data-ic="checkCircle"></span> Prices in Naira (₦)</li></ul>
+    <h2>Ready to get orders flowing to your kitchen?</h2>
+    <p>See ChopCue on your own menu in a short demo, or start free today.</p>
+    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free to start, no card</li><li><span data-ic="checkCircle"></span> Prices in Naira</li><li><span data-ic="checkCircle"></span> Set up in minutes</li></ul>
     <div class="n-cta">
-      <a class="n-btn n-btn--green lg" href="/signup">Create your restaurant <span data-ic="arrow"></span></a>
-      <a class="n-btn n-btn--ghostlight lg" href="#how">How it works</a>
+      <a class="n-btn n-btn--green lg" href="/signup" data-demo>Book a demo <span data-ic="arrow"></span></a>
+      <a class="n-btn n-btn--ghostlight lg" href="/signup">Start free</a>
     </div>
   </div>
 </section>
@@ -278,7 +290,7 @@
       <div class="n-foot__brand">
         <a class="n-logo light" href="/"><span class="n-logo__mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg></span><span>ChopCue<small>QR ordering for restaurants</small></span></a>
         <p>QR table ordering for restaurants in Nigeria. Guest ordering, kitchen screen and admin for every restaurant, each with its own menu, tables and staff logins.</p>
-        <span class="badge plain">Pay at the counter</span>
+        <span class="badge plain">Free to start · pay at the counter</span>
       </div>
       <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="#how">How it works</a><a href="#sync">Screens</a></nav>
       <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/signup">Kitchen screen</a><a href="/signup">Admin dashboard</a><a href="/signup">Table cards</a><a href="/signup">Surcharges</a></nav>
@@ -288,7 +300,9 @@
   </div>
 </footer>
 
-<script src="/ui.js?v=11"></script>
+<a class="wa-fab" href="#" data-wa="help" aria-label="Chat with ChopCue on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg><span>WhatsApp</span></a>
+<script src="/ui.js?v=12"></script>
+<script src="/site.js?v=1" defer></script>
 <script>
 const { $, $$, icon, esc } = UI;
 // Fill icon placeholders with the shared icon set.
