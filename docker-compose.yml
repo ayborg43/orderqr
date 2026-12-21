@@ -33,6 +33,8 @@ services:
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
       # Outgoing email for password-reset links. Blank = the feature is off.
       SMTP_URL: ${SMTP_URL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
       MAIL_FROM: ${MAIL_FROM:-ChopCue <no-reply@chopcue.com.ng>}
       # Subscription billing (Paystack). Online payment opens only when BILLING_ENABLED=1 AND PAYSTACK_SECRET_KEY is set.
       # Until then the 14-day trial and the table cap still apply, guests can always order, and the apps say "online payment opens soon".

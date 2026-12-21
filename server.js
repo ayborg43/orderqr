@@ -1609,12 +1609,24 @@ const COMPRESSIBLE = new Set([".html", ".css", ".js", ".json", ".svg", ".txt"]);
 // Cache policy: pages revalidate every time (a cheap 304 via ETag) so deploys show up at once; CSS and JS may be
 // reused for 10 minutes; fonts never change under the same name.
 const CACHE = { ".html": "no-cache", ".css": "public, max-age=600", ".js": "public, max-age=600", ".woff2": "public, max-age=2592000, immutable", ".svg": "public, max-age=86400", ".txt": "public, max-age=3600", ".png": "public, max-age=86400", ".jpg": "public, max-age=86400", ".jpeg": "public, max-age=86400", ".webp": "public, max-age=86400", ".ico": "public, max-age=86400" };
+/* Terms (section 12) and Privacy (section 11) name a contact. When SUPPORT_EMAIL / SUPPORT_WHATSAPP are set the server writes them
+   into the page itself (no script needed, search engines and people with scripts off see them). Unset: the page is served as is. */
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function fillLegalContact(html) {
+  const { email, whatsapp } = SUPPORT;
+  if (!email && !whatsapp) return html;
+  const wa = whatsapp ? `<a href="https://wa.me/${whatsapp}">WhatsApp +${whatsapp}</a>` : "";
+  return html.replace(/<span data-legal="email">[^<]*<\/span>/g, email
+    ? `<span data-legal="email"><a href="mailto:${escHtml(email)}">${escHtml(email)}</a></span>${wa ? ` or ${wa}` : ""}`
+    : `<span data-legal="email">${wa}</span>`);
+}
 const staticCache = new Map(); // path -> { mtimeMs, buf, etag, gz?, br? }
 async function loadStatic(full) {
   const st = await stat(full);
   let e = staticCache.get(full);
   if (!e || e.mtimeMs !== st.mtimeMs) {
-    const buf = await readFile(full);
+    let buf = await readFile(full);
+    if (/[\\/](terms|privacy)\.html$/.test(full)) buf = Buffer.from(fillLegalContact(buf.toString("utf8")));
     e = { mtimeMs: st.mtimeMs, buf, etag: `"${crypto.createHash("sha1").update(buf).digest("base64url").slice(0, 20)}"` };
     staticCache.set(full, e);
   }

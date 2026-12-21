@@ -164,6 +164,9 @@ starts empty — there is no demo restaurant and there are no default logins.
 footer, sign-up, log-in, the restaurant page and the guest ordering page. Sign-up says that creating a restaurant
 means agreeing to them. The operator name, contact email and "last updated" date live in one place,
 [public/legal.js](public/legal.js): **set `email` before launch**. Bump `updated` whenever either page changes.
+**Support contact (server side):** set `SUPPORT_EMAIL` and `SUPPORT_WHATSAPP` (digits only, with country code) in the environment.
+`/api/platform` returns them as `support.email` and `support.whatsapp`, the sign-in and billing screens use them, and the server
+writes them into the contact line of Terms (section 12) and Privacy (section 11). Unset = nothing is shown, as before. Use real values only.
 They describe the app as built (what is stored, the cookies it sets, how long data is kept), so update them if
 you add analytics, payments, email or SMS. Have a lawyer review them before real restaurants rely on them.
 
