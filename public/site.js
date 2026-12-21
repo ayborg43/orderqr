@@ -123,6 +123,18 @@
     });
   }
 
-  const start = () => { hydrateLinks(); hydrateContact(); pricing(); };
+  // The server may know the contact details too (SUPPORT_EMAIL / SUPPORT_WHATSAPP in /api/platform). Values written above win;
+  // when they are empty the server's values fill them, and every contact link on the page is refreshed.
+  function mergeServerContact() {
+    if (typeof fetch !== 'function' || SITE.email && SITE.whatsapp.number) return;
+    fetch('/api/platform').then((r) => (r.ok ? r.json() : {})).then((d) => {
+      const s = (d && d.support) || {};
+      if (!SITE.email && s.email) SITE.email = String(s.email);
+      if (!SITE.whatsapp.number && s.whatsapp) SITE.whatsapp.number = String(s.whatsapp).replace(/\D/g, '');
+      hydrateLinks(); hydrateContact();
+    }).catch(() => {});
+  }
+
+  const start = () => { hydrateLinks(); hydrateContact(); pricing(); mergeServerContact(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

@@ -37,6 +37,7 @@
     <div class="panel" id="pays"></div>
   </section>
 </main>
+<script src="/site.js"></script>
 <script src="/ui.js"></script>
 <script>
 const { $, esc, send, api, icon } = UI;
@@ -45,6 +46,11 @@ const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'num
 const days = (n) => n === 1 ? '1 day' : n + ' days';
 $('#backLink').href = '/r/' + UI.rid + '/admin';
 UI.info.then(r => { $('#restName').textContent = r.name; });
+let supportLine = '';
+UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
+// "Please contact ChopCue" plus the real email or WhatsApp number when one is set (see site.js and /api/platform).
+const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
+function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
 const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'] };
 function view(b) {
@@ -71,7 +77,7 @@ function render(b) {
   $('#pays').innerHTML = pays.length ? `<table class="dt"><thead><tr><th scope="col">Date</th><th scope="col">Plan</th><th scope="col">Amount</th><th scope="col">Reference</th></tr></thead><tbody>` +
     pays.map((x) => `<tr><td data-label="Date">${esc(day(x.at))}</td><td data-label="Plan">${esc(x.plan)} (${esc(x.interval === 'annual' ? 'a year' : 'a month')})</td><td data-label="Amount" class="num">${naira(x.amountKobo / 100)}</td><td data-label="Reference">${x.source === 'manual' ? 'Added by ChopCue' : '<code>' + esc(x.reference) + '</code>'}</td></tr>`).join('') + '</tbody></table>' : '';
   $('#history').hidden = !pays.length;
-  if (b.paystack === 'off' && b.status !== 'exempt') fail('Online payment is not switched on yet. Please contact ChopCue to pay.');
+  if (b.paystack === 'off' && b.status !== 'exempt') failHtml(contactMsg('Online payment is not switched on yet.'));
 }
 async function load(path) {
   const { ok, status, data } = await api(UI.R(path || '/billing'));
@@ -88,7 +94,7 @@ $('#list').onclick = async (e) => {
   if (ok && data.authorizationUrl) return void (location.href = data.authorizationUrl);
   b.disabled = false;
   if (data.code === 'NO_EMAIL') fail('To pay online we need an email address on your account. Add one under "Your account" in admin, then come back.');
-  else if (data.code === 'PAYMENTS_OFF') fail('Online payment is not switched on yet. Please contact ChopCue to pay.');
+  else if (data.code === 'PAYMENTS_OFF') failHtml(contactMsg('Online payment is not switched on yet.'));
   else fail(data.error || 'We could not start the payment. Please try again.');
 };
 // Back from Paystack: confirm the payment with the server (the webhook may also have done it already).
