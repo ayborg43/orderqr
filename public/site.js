@@ -15,7 +15,8 @@
     brand: 'ChopCue',
     domain: 'chopcue.com.ng',
     currency: '₦',
-    company: 'ChopCue',       // OWNER: legal company name for Terms and Privacy
+    company: 'ABIC Consults (trading as ChopCue)', // legal operator name for Terms and Privacy
+    regNo: '8142436',         // CAC registered business name number, shown in Terms and Privacy (no tax ID or street address)
     email: '',                // OWNER: support and privacy email
     onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
@@ -76,6 +77,7 @@
     document.querySelectorAll('[data-legal]').forEach((el) => {
       const k = el.dataset.legal;
       if (k === 'operator' && SITE.company) el.textContent = SITE.company;
+      else if (k === 'regno' && SITE.regNo) el.textContent = SITE.regNo;
       else if (k === 'email') {
         if (SITE.email) { const a = document.createElement('a'); a.href = 'mailto:' + SITE.email; a.textContent = SITE.email; el.replaceChildren(a); }
         else if (SITE.whatsapp.number) { const a = document.createElement('a'); a.href = wa(SITE.whatsapp.helpText); a.textContent = 'WhatsApp'; a.target = '_blank'; a.rel = 'noopener'; el.replaceChildren(a); }
