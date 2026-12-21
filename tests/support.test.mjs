@@ -31,3 +31,21 @@ test("a locked-out manager has a support contact and the operator can reset the 
   } finally { s.stop(); }
 });
 
+
+test("the support contact reaches /api/platform and the contact lines of Terms and Privacy; unset changes nothing", async () => {
+  const on = await startServer(3341, { env: { SUPPORT_EMAIL: "help@chopcue.example", SUPPORT_WHATSAPP: "+234 801 234 5678" } });
+  const off = await startServer(3342, {});
+  try {
+    assert.deepEqual((await client(on.base)("GET", "/api/platform")).body.support, { email: "help@chopcue.example", whatsapp: "2348012345678" });
+    for (const page of ["/terms", "/privacy"]) {
+      const html = await (await fetch(`${on.base}${page}`)).text();
+      assert.match(html, /<a href="mailto:help@chopcue\.example">help@chopcue\.example<\/a>/, page);
+      assert.match(html, /https:\/\/wa\.me\/2348012345678/, page);
+      assert.doesNotMatch(html, /contact details published by the platform operator/, page);
+      const plain = await (await fetch(`${off.base}${page}`)).text();
+      assert.match(plain, /contact details published by the platform operator/, `${page} is unchanged when unset`);
+      assert.doesNotMatch(plain, /wa\.me|mailto:/, page);
+    }
+    assert.deepEqual((await client(off.base)("GET", "/api/platform")).body.support, { email: "", whatsapp: "" });
+  } finally { on.stop(); off.stop(); }
+});
