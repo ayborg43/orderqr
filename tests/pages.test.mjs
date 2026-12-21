@@ -91,3 +91,48 @@ test("no page mentions the old names or hosts", () => {
     assert.doesNotMatch(html, /chopdesk|orderqr|propertypadi|azelacloud/i, `${f}.html still has an old name or host`);
   }
 });
+
+// F5: one place for contact details. A value set in site.js (or /api/platform support) must show on every "contact ChopCue" spot.
+function fakeEl(attrs) {
+  const el = { dataset: attrs, hidden: false, textContent: "", href: "", children: [], replaceChildren(...c) { this.children = c; }, setAttribute() {} };
+  return el;
+}
+const runSiteWith = (patch) => {
+  let src = readFileSync(pub("site.js"), "utf8");
+  src = src.replace("email: ''", `email: '${patch.email || ""}'`).replace(/number: ''/, `number: '${patch.number || ""}'`);
+  const legal = fakeEl({ legal: "email" }), wa = fakeEl({ wa: "help" }), demo = fakeEl({ demo: "" });
+  const doc = {
+    readyState: "complete", getElementById: () => null, addEventListener() {}, createElement: () => fakeEl({}),
+    querySelectorAll: (q) => (q === "[data-legal]" ? [legal] : q === "[data-wa]" ? [wa] : q === "[data-demo]" ? [demo] : []),
+  };
+  new Function("window", "document", "fetch", src)({}, doc, undefined);
+  return { legal, wa, demo };
+};
+
+test("contact details: empty values hide the WhatsApp link and never invent a contact", () => {
+  const { legal, wa, demo } = runSiteWith({});
+  assert.equal(wa.hidden, true);
+  assert.equal(demo.href, "/demo.html");
+  assert.match(legal.textContent, /contact details shown on chopcue\.com\.ng/);
+});
+
+test("contact details: a value set in site.js appears in the legal pages and WhatsApp links", () => {
+  const a = runSiteWith({ email: "help@example.test" });
+  assert.equal(a.legal.children[0].href, "mailto:help@example.test");
+  const b = runSiteWith({ number: "2348000000000" });
+  assert.equal(b.wa.hidden, false);
+  assert.match(b.wa.href, /^https:\/\/wa\.me\/2348000000000\?text=/);
+  assert.match(b.demo.href, /^https:\/\/wa\.me\/2348000000000/);
+});
+
+test("contact details: pages that say 'contact ChopCue' load site.js and use UI.supportHtml", () => {
+  const billing = readFileSync(pub("billing.html"), "utf8");
+  assert.match(billing, /<script src="\/site\.js"><\/script>/);
+  assert.match(billing, /UI\.supportHtml/);
+  assert.doesNotMatch(billing, /fail\('Online payment is not switched on yet\. Please contact ChopCue to pay\.'\)/);
+  for (const f of ["login.html", "signup.html"]) assert.match(readFileSync(pub(f), "utf8"), /supportHtml/, f);
+  const ui = readFileSync(pub("ui.js"), "utf8");
+  assert.match(ui, /cfg\.email/); assert.match(ui, /cfg\.whatsapp/);
+  const site = readFileSync(pub("site.js"), "utf8");
+  assert.match(site, /\/api\/platform/);
+});
