@@ -136,3 +136,32 @@ test("contact details: pages that say 'contact ChopCue' load site.js and use UI.
   const site = readFileSync(pub("site.js"), "utf8");
   assert.match(site, /\/api\/platform/);
 });
+
+// F11/S1: page text per billing status. Never tell the owner to "pick a plan" while online payment is closed.
+const grabFn = (file, name) => {
+  const src = readFileSync(pub(file), "utf8");
+  const i = src.indexOf(`function ${name}(`);
+  let d = 0, j = src.indexOf("{", i);
+  for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}" && --d === 0) return src.slice(i, k + 1); }
+  throw new Error(name + " not found");
+};
+test("billing page: pilot status has its own text, and no 'pick a plan' while payments are closed", () => {
+  const days = (n) => n + " days", day = (x) => String(x);
+  const view = new Function("days", "day", `${grabFn("billing.html", "view")}; return view;`)(days, day);
+  const pilot = view({ status: "pilot", paymentsOpen: false });
+  assert.match(pilot.h, /free trial has ended/i);
+  assert.match(pilot.p, /Guest ordering stays on while online payment is being set up/);
+  assert.equal(pilot.contact, true);
+  const closed = view({ status: "trial", daysLeft: 5, endsAt: "x", tableLimit: 30, paymentsOpen: false });
+  assert.doesNotMatch(closed.p, /Pick a plan/);
+  const open = view({ status: "trial", daysLeft: 5, endsAt: "x", tableLimit: 30, paymentsOpen: true });
+  assert.match(open.p, /Pick a plan/);
+  assert.match(readFileSync(pub("billing.html"), "utf8"), /pilot: \['Free trial ended'/);
+});
+test("admin banner: pilot and closed-payment trial texts", () => {
+  const banner = new Function("esc", "icon", "UI", "dayWord", "dayLong", `${grabFn("admin.html", "billBanner")}; return billBanner;`)((s) => s, () => "", { rid: "r" }, (n) => n + " days", (x) => x);
+  assert.match(banner({ status: "pilot", paymentsOpen: false }), /free trial has ended.*Guest ordering stays on/s);
+  const t = banner({ status: "trial", daysLeft: 3, paymentsOpen: false });
+  assert.doesNotMatch(t, /Pick a plan|Choose a plan/);
+  assert.match(banner({ status: "trial", daysLeft: 3, paymentsOpen: true }), /Pick a plan/);
+});
