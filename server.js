@@ -837,7 +837,7 @@ const restSummary = (rest) => {
     collected: money(paid.reduce((s, o) => s + o.total, 0) + archivedOf(rest.slug).collected), openAssists: rest.assistRequests.filter((r) => !r.done).length,
     billing: billingBrief(rest),
     lastOrderAt: rest.orders.length ? rest.orders[rest.orders.length - 1].createdAt : archivedOf(rest.slug).lastAt,
-    recoveryRequests: (rest.recoveryRequests || []).length,
+    recoveryRequests: (rest.recoveryRequests || []).length, recoveryUnread: (rest.recoveryRequests || []).filter((r) => !r.readAt).length,
   };
 };
 async function handleSuperadmin(req, res, url) {
@@ -910,6 +910,7 @@ async function handleSuperadmin(req, res, url) {
         collected: money(restaurants.reduce((s, r) => s + r.collected, 0)),
         awaitingCollection: restaurants.reduce((s, r) => s + r.awaitingCollection, 0),
         openAssists: restaurants.reduce((s, r) => s + r.openAssists, 0),
+        recoveryUnread: restaurants.reduce((s, r) => s + r.recoveryUnread, 0),
         billing: restaurants.reduce((m, r) => { m[r.billing.status] = (m[r.billing.status] || 0) + 1; return m; }, {}),
       },
       system: systemStats(),
@@ -944,12 +945,19 @@ async function handleSuperadmin(req, res, url) {
       return json(res, 200, { ok: true, billing: billingBrief(rest) });
     }
   }
+  if (req.method === "POST" && sub === "/recovery-requests/read") {
+    const at = new Date().toISOString();
+    for (const r of rest.recoveryRequests || []) r.readAt ||= at;
+    await persist(rest);
+    return json(res, 200, { ok: true, recoveryUnread: 0 });
+  }
   const reset = sub.match(/^\/staff\/([^/]+)\/reset-password$/);
   if (req.method === "POST" && reset) {
     const acct = rest.staff.find((a) => a.username.toLowerCase() === decodeURIComponent(reset[1]).toLowerCase());
     if (!acct) return json(res, 404, { error: "Staff account not found" });
     const b = await bodyJson(req);
     if (String(b.password || "").length < 8 || String(b.password).length > 200) return json(res, 400, { error: "Password must be at least 8 characters." });
+    for (const r of rest.recoveryRequests || []) if (String(r.who).toLowerCase() === acct.username.toLowerCase()) r.readAt ||= new Date().toISOString(); // handled
     acct.hash = await hashPassword(b.password); // also ends that account's existing sessions
     await persist(rest);
     endAll(clients.get(rest.slug)); // ...and closes the staff screens' live feeds; they reconnect only if still signed in
@@ -1193,18 +1201,22 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (rateHit(`fgt:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
     const id = oneLine(b.identifier ?? b.username).toLowerCase().slice(0, 120);
     // The reply is the same whether or not the account exists, has an email, or the mail was sent.
+    const acct = id ? rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id)) : null;
     if (id && MAIL_ON && resetBase(req) && !rateHit(`fgt:${slug}:${id}`, 3, 3600e3)) {
-      const acct = rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id));
       if (acct) mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
         `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
     }
     const enabled = MAIL_ON && !!resetBase(req);
-    if (!enabled && id && !rateHit(`fgtreq:${slug}`, 3, 3600e3)) {
-      // No email on this platform: leave a note the platform operator sees, so they can reset the password by hand.
+    if ((!enabled || !acct) && id && !rateHit(`fgtreq:${slug}`, 3, 3600e3)) {
+      // Nobody can be emailed (no mail on this platform, or the account has no email on file): leave a note the platform
+      // operator sees (unread counter on the super admin screen) and, when mail works, an email to SUPPORT_EMAIL.
       const list = rest.recoveryRequests ||= [];
-      list.push({ at: new Date().toISOString(), who: id.slice(0, 60) });
+      const who = id.slice(0, 60);
+      list.push({ at: new Date().toISOString(), who });
       if (list.length > 10) list.splice(0, list.length - 10);
       await persist(rest);
+      if (SUPPORT.email) mailLater(SUPPORT.email, `ChopCue: ${oneLine(rest.name).slice(0, 60)} needs a password reset`,
+        `A locked-out user asked for help at "${oneLine(rest.name)}" (${slug}).\nThey typed: ${oneLine(who)}\nReset it from the Super admin screen, then contact them.\n`);
     }
     return json(res, 200, { ok: true, enabled, support: SUPPORT, noted: !enabled });
   }
