@@ -34,6 +34,9 @@ services:
       # Outgoing email for password-reset links. Blank = the feature is off.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-ChopCue <no-reply@chopcue.com.ng>}
+      # Who locked-out users are told to contact (shown on login, sign-up and the staff sign-in). Digits only for WhatsApp, with country code.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
       # Subscription billing (Paystack). Online payment opens only when BILLING_ENABLED=1 AND PAYSTACK_SECRET_KEY is set.
       # Until then the 14-day trial and the table cap still apply, guests can always order, and the apps say "online payment opens soon".
       # Full steps: docs/operations/billing-setup.md. Secrets belong in Dokploy's environment, never in git.
