@@ -45,3 +45,13 @@ test("landing and pricing footers show the shared contact links", () => {
     assert.match(h, /data-email/); assert.match(h, /data-wa="help"/); assert.match(h, /data-legal="operator"/);
   }
 });
+
+test("operator is ABIC Consults with its registered business name number, set in site.js only", () => {
+  const site = html("site.js");
+  assert.match(site, /company: 'ABIC Consults \(trading as ChopCue\)'/);
+  assert.match(site, /regNo: '8142436'/);
+  for (const f of ["terms.html", "privacy.html"]) {
+    const h = html(f);
+    assert.match(h, /operated by ABIC Consults/); assert.match(h, /data-legal="regno"/);
+  }
+});
