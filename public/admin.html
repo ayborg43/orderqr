@@ -243,8 +243,9 @@ function billBanner(b) {
   const left = Number(b.daysLeft);
   if (b.status === 'trial') {
     const soon = left <= 7;
-    return box(soon ? 'is-warn' : '', 'clock', `<strong>Free trial: ${left > 0 ? dayWord(left) + ' left' : 'ends today'}.</strong> Pick a plan before it ends so guests can keep ordering.`, go('Choose a plan'));
+    return box(soon ? 'is-warn' : '', 'clock', `<strong>Free trial: ${left > 0 ? dayWord(left) + ' left' : 'ends today'}.</strong> ${b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before it ends so guests can keep ordering.'}`, b.paymentsOpen === false ? '' : go('Choose a plan'));
   }
+  if (b.status === 'pilot') return box('', 'clock', `<strong>Your free trial has ended.</strong> Guest ordering stays on while online payment is being set up.`, '');
   if (b.status === 'active' && left <= 7) return box('is-warn', 'clock', `<strong>Your plan ends ${left > 0 ? 'in ' + dayWord(left) : 'today'}.</strong> Pay again to keep guest ordering on.`, go('Pay now'));
   if (b.status === 'grace') return box('is-warn', 'alert', `<strong>Your plan has ended.</strong> Guests can still order until ${esc(dayLong(b.graceEndsAt))}. After that, ordering will pause.`, go('Pay now'));
   if (b.status === 'locked') return box('is-bad', 'alert', `<strong>Guest ordering is paused.</strong> Your menu and orders are safe${b.dataKeptUntil ? ' and kept until ' + esc(dayLong(b.dataKeptUntil)) : ''}. Pay and ordering comes back at once.`, go('Pay now'));

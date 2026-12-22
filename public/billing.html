@@ -52,10 +52,11 @@ UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
-const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'] };
+const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
 function view(b) {
   if (b.status === 'exempt') return { h: 'Your plan is free of charge', p: 'There is nothing for you to pay.' };
-  if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. Pick a plan before then so guests can keep ordering.' };
+  if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so guests can keep ordering.') };
+  if (b.status === 'pilot') return { h: 'Your free trial has ended', p: 'Guest ordering stays on while online payment is being set up.', contact: true };
   if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. To add another period, choose a plan below.' };
   if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pay to keep ordering on.' };
   return { h: 'Guest ordering is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pay and ordering comes back at once.' };
@@ -63,7 +64,7 @@ function view(b) {
 function render(b) {
   const v = view(b), bd = BADGE[b.status] || [b.status, ''];
   const pct = b.tableLimit ? Math.min(100, Math.round(b.tables / b.tableLimit * 100)) : 0;
-  $('#status').innerHTML = `<span class="badge ${bd[1]}" style="justify-self:start">${esc(bd[0])}</span><h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>` +
+  $('#status').innerHTML = `<span class="badge ${bd[1]}" style="justify-self:start">${esc(bd[0])}</span><h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>` + (v.contact ? `<p>${(supportLine || UI.supportHtml()) ? 'Questions? Contact ChopCue: ' + (supportLine || UI.supportHtml()) : 'We will tell you here when you can pay.'}</p>` : '') +
     (b.status === 'exempt' ? '' : `<div class="b-meter ${pct >= 100 ? 'is-full' : ''}" role="img" aria-label="${b.tables} of ${b.tableLimit} tables in use"><i style="width:${pct}%"></i></div><p class="muted">Tables in use: <b>${b.tables}</b> of ${b.tableLimit}</p>`);
   $('#list').innerHTML = b.plans.map((p) => {
     const small = p.tables < b.tables, cur = p.id === b.plan && b.status === 'active';
