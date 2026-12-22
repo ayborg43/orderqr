@@ -60,6 +60,7 @@ test("a help request alerts the operator: unread counter, mark read, and email w
     assert.equal((await api("GET", "/api/superadmin/overview", { cookie: sa })).body.totals.recoveryUnread, 0);
     assert.equal((await api("POST", `/api/superadmin/restaurants/${REST}/recovery-requests/read`)).status, 401, "super admin only");
   } finally { s.stop(); }
+});
 
 test("the support contact reaches /api/platform and the contact lines of Terms and Privacy; unset changes nothing", async () => {
   const on = await startServer(3341, { env: { SUPPORT_EMAIL: "help@chopcue.example", SUPPORT_WHATSAPP: "+234 801 234 5678" } });
