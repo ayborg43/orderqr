@@ -66,6 +66,10 @@ starts empty — there is no demo restaurant and there are no default logins.
   `MAIL_FROM` (`ChopCue <no-reply@yourdomain>`). Without `SMTP_URL` the log-in page tells people to
   ask their manager or the operator instead. Kitchen logins have no email: the manager sets a new
   kitchen password in admin. The super admin can still reset any staff password.
+  When nobody can be emailed (no `SMTP_URL`, or the account has no email on file) the request is kept as a note
+  on that restaurant (counted as `recoveryUnread` in `/api/superadmin/overview`; `POST
+  /api/superadmin/restaurants/<slug>/recovery-requests/read` marks them read, as does resetting that user's
+  password) and, if `SUPPORT_EMAIL` is set and mail works, mailed to it. No link or token is ever in that email.
 - **No default accounts.** Every login is created at signup for that restaurant only.
   The pre-launch demo tenant (`the-corner-table`) is deleted automatically on boot.
 - **Payments.** There is no payment in the app: a waiter collects the money in
