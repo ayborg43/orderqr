@@ -591,6 +591,7 @@ const signups = new Map();
 const recentSignups = (ip) => (signups.get(ip) || []).filter((t) => Date.now() - t < 3600e3);
 const SIGNUP_LIMIT = parseInt(process.env.SIGNUP_PER_HOUR, 10) || 5; // per address per hour
 const signupThrottled = (ip) => recentSignups(ip).length >= SIGNUP_LIMIT;
+const signupWait = (ip) => Math.max(1, Math.ceil((Math.min(...recentSignups(ip)) + 3600e3 - Date.now()) / 1000));
 function noteSignup(ip) { if (signups.size > 5000) signups.clear(); signups.set(ip, [...recentSignups(ip), Date.now()]); }
 
 // Sliding-window style counters for anonymous (guest) endpoints. true = limit exceeded.
@@ -602,6 +603,9 @@ function rateHit(key, limit, windowMs) {
   if (!b || b.reset <= now) { b = { n: 0, reset: now + windowMs }; buckets.set(key, b); }
   return ++b.n > limit;
 }
+/* Seconds until a rate-limit bucket empties, and a plain-words version for messages ("about 20 minutes"). */
+const rateWait = (key, fallback = 60) => { const b = buckets.get(key); return b ? Math.max(1, Math.ceil((b.reset - Date.now()) / 1000)) : fallback; };
+const waitWords = (sec) => sec < 90 ? `${sec} seconds` : sec < 5400 ? `about ${Math.round(sec / 60)} minutes` : `about ${Math.round(sec / 3600)} hours`;
 // JSON replies over 1 KB are gzipped for clients that accept it (a busy admin list is ~130 KB of repetitive JSON).
 const json = (res, code, body, headers) => {
   const buf = Buffer.from(JSON.stringify(body));
@@ -653,7 +657,7 @@ function cleanDish(b, partial) {
   if (!partial || has("price")) {
     const v = parseAmount(b.price);
     if (v === null) return { error: `Price must be a number. ${NUM_HINT}`, field: "price" };
-    if (v < 0 || v > 1e7) return { error: "Enter a price between 0 and 10,000,000.", field: "price" };
+    if (v <= 0 || v > 1e7) return { error: "Enter a price above 0 and up to 10,000,000.", field: "price" };
     out.price = money(v);
   }
   if (!partial || has("category")) { const v = String(b.category ?? "").trim(); if (!v || v.length > 30) return { error: "Category is required (up to 30 characters)." }; out.category = v; }
@@ -674,9 +678,12 @@ function parseAmount(v) {
 }
 const NUM_HINT = "Enter numbers only, for example 2500 or 4,500.";
 
+/* A key up to 80 characters is kept as sent; a longer one is hashed to a fixed 46-character form, so it still de-duplicates. */
+const idemKeyOf = (k) => { const t = String(k); return t.length <= 80 ? t : "h:" + crypto.createHash("sha256").update(t).digest("base64url"); };
+
 async function createRestaurant(req, res) {
   const ip = clientIp(req);
-  if (signupThrottled(ip)) return json(res, 429, { error: "Too many restaurants created from this address. Try again later." });
+  if (signupThrottled(ip)) { const w = signupWait(ip); return tooMany(res, `Too many restaurants created from this address. Try again in ${waitWords(w)}.`, w); }
   const b = await bodyJson(req);
   const name = String(b.name || "").trim();
   if (name.length < 2 || name.length > 60) return json(res, 400, { error: "Restaurant name must be 2–60 characters.", field: "name" });
@@ -867,7 +874,7 @@ async function handleSuperadmin(req, res, url) {
   if (req.method === "GET" && p === "/api/superadmin/auth/info") return json(res, 200, { passwordReset: superResetOn(req) });
   if (req.method === "POST" && p === "/api/superadmin/auth/forgot") {
     const ip = clientIp(req), b = await bodyJson(req);
-    if (rateHit(`fgt:sa:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
+    if (rateHit(`fgt:sa:ip:${ip}`, 6, 3600e3)) return tooMany(res, `Too many reset requests from this address. Try again in ${waitWords(rateWait(`fgt:sa:ip:${ip}`, 3600))}.`, rateWait(`fgt:sa:ip:${ip}`, 3600));
     // Only a request naming the real username counts against the hourly budget, so strangers cannot use it up.
     if (superResetOn(req) && safeEq(oneLine(b.username), SUPERADMIN.username) && !rateHit("fgt:sa", 3, 3600e3)) {
       mailLater(SUPER_EMAIL, "Reset your ChopCue super admin password",
@@ -877,7 +884,7 @@ async function handleSuperadmin(req, res, url) {
   }
   if (req.method === "POST" && p === "/api/superadmin/auth/reset") {
     const ip = clientIp(req);
-    if (rateHit(`rst:sa:ip:${ip}`, 10, 3600e3)) return tooMany(res, "Too many attempts. Try again later.", 3600);
+    if (rateHit(`rst:sa:ip:${ip}`, 10, 3600e3)) return tooMany(res, `Too many attempts. Try again in ${waitWords(rateWait(`rst:sa:ip:${ip}`, 3600))}.`, rateWait(`rst:sa:ip:${ip}`, 3600));
     const b = await bodyJson(req), bad = () => json(res, 400, { error: "This reset link is invalid or has expired. Ask for a new one.", code: "BAD_TOKEN" });
     if (!superResetOn(req) || !superResetValid(b.token)) return bad();
     const pw = typeof b.password === "string" ? b.password : "";
@@ -1198,7 +1205,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   // --- account recovery and self-service (see "Account recovery" above) ---
   if (req.method === "POST" && p === "/auth/forgot") {
     const b = await bodyJson(req);
-    if (rateHit(`fgt:ip:${ip}`, 6, 3600e3)) return tooMany(res, "Too many reset requests from this address. Try again later.", 3600);
+    if (rateHit(`fgt:ip:${ip}`, 6, 3600e3)) return tooMany(res, `Too many reset requests from this address. Try again in ${waitWords(rateWait(`fgt:ip:${ip}`, 3600))}.`, rateWait(`fgt:ip:${ip}`, 3600));
     const id = oneLine(b.identifier ?? b.username).toLowerCase().slice(0, 120);
     // The reply is the same whether or not the account exists, has an email, or the mail was sent.
     const acct = id ? rest.staff.find((a) => a.email && (a.username.toLowerCase() === id || a.email === id)) : null;
@@ -1221,7 +1228,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     return json(res, 200, { ok: true, enabled, support: SUPPORT, noted: !enabled });
   }
   if (req.method === "POST" && p === "/auth/reset") {
-    if (rateHit(`rst:ip:${ip}`, 20, 3600e3)) return tooMany(res, "Too many attempts. Try again later.", 3600);
+    if (rateHit(`rst:ip:${ip}`, 20, 3600e3)) return tooMany(res, `Too many attempts. Try again in ${waitWords(rateWait(`rst:ip:${ip}`, 3600))}.`, rateWait(`rst:ip:${ip}`, 3600));
     const b = await bodyJson(req), bad = () => json(res, 400, { error: "This reset link is invalid or has expired. Ask for a new one.", code: "BAD_TOKEN" });
     let acct = accountForReset(rest, b.token); if (!acct) return bad();
     const problem = passwordProblem(b.password); if (problem) return json(res, 400, { error: problem, field: "password" });
@@ -1346,8 +1353,9 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const table = tableFor(rest, b.tableId, b.k);
     if (!table) return json(res, 400, { error: "Invalid table. Please scan the QR code on your table again.", code: "TABLE_KEY_INVALID" });
     if (!BILL.stateOf(BCFG, rest).ordering) return json(res, 403, { error: "Ordering is temporarily unavailable here. Please ask a waiter.", code: "ORDERING_PAUSED" });
-    if (b.idempotencyKey) {
-      const dup = rest.orders.find((o) => o.idempotencyKey === b.idempotencyKey && o.tableId === table.id);
+    const idemKey = b.idempotencyKey ? idemKeyOf(b.idempotencyKey) : null;
+    if (idemKey) {
+      const dup = rest.orders.find((o) => o.idempotencyKey === idemKey && o.tableId === table.id);
       if (dup) return json(res, 200, { order: publicOrder(dup), duplicate: true });
     }
     const priced = priceOrder(rest, b.items);
@@ -1361,7 +1369,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       id: `ORD-${++rest.seq}`, tableId: table.id, tableLabel: table.label, sessionId: sess.id, token: orderToken(),
       items: priced.items, subtotal: priced.subtotal, surcharges: priced.surcharges, total: priced.total,
       status: "Received", payment: { state: "awaiting-collection" },
-      idempotencyKey: b.idempotencyKey ? String(b.idempotencyKey).slice(0, 80) : null, createdAt: new Date().toISOString(),
+      idempotencyKey: idemKey, createdAt: new Date().toISOString(),
       history: [{ status: "Received", at: new Date().toISOString() }],
     };
     rest.orders.push(order); await persist(rest, order);
@@ -1536,7 +1544,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "POST" && p === "/tables") {
     if (!staffOnly(["manager"])) return;
     if (rest.tables.length >= 100) return json(res, 400, { error: "A restaurant can have up to 100 tables." });
-    { const st = BILL.stateOf(BCFG, rest); if (!st.canAddTable) return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.tableLimit} tables. Choose a bigger plan to add more.`, code: "PLAN_LIMIT", tableLimit: st.tableLimit }); }
+    { const st = BILL.stateOf(BCFG, rest); if (!st.canAddTable) return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.tableLimit} tables. ${BCFG.paymentsOpen ? "Choose a bigger plan to add more." : "Contact support to add more."}`, code: "PLAN_LIMIT", tableLimit: st.tableLimit }); }
     const b = await bodyJson(req);
     const nextId = String(rest.tables.reduce((mx, t) => Math.max(mx, parseInt(t.id, 10) || 0), 0) + 1);
     const label = String(b.label || "").trim().slice(0, 30) || `Table ${nextId}`;
