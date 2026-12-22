@@ -15,7 +15,8 @@
     brand: 'ChopCue',
     domain: 'chopcue.com.ng',
     currency: '₦',
-    company: 'ChopCue',       // OWNER: legal company name for Terms and Privacy
+    company: 'ABIC Consults (trading as ChopCue)', // legal operator name for Terms and Privacy
+    regNo: '8142436',         // CAC registered business name number, shown in Terms and Privacy (no tax ID or street address)
     email: '',                // OWNER: support and privacy email
     onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
@@ -76,6 +77,7 @@
     document.querySelectorAll('[data-legal]').forEach((el) => {
       const k = el.dataset.legal;
       if (k === 'operator' && SITE.company) el.textContent = SITE.company;
+      else if (k === 'regno' && SITE.regNo) el.textContent = SITE.regNo;
       else if (k === 'email') {
         if (SITE.email) { const a = document.createElement('a'); a.href = 'mailto:' + SITE.email; a.textContent = SITE.email; el.replaceChildren(a); }
         else if (SITE.whatsapp.number) { const a = document.createElement('a'); a.href = wa(SITE.whatsapp.helpText); a.textContent = 'WhatsApp'; a.target = '_blank'; a.rel = 'noopener'; el.replaceChildren(a); }
@@ -123,6 +125,18 @@
     });
   }
 
-  const start = () => { hydrateLinks(); hydrateContact(); pricing(); };
+  // The server may know the contact details too (SUPPORT_EMAIL / SUPPORT_WHATSAPP in /api/platform). Values written above win;
+  // when they are empty the server's values fill them, and every contact link on the page is refreshed.
+  function mergeServerContact() {
+    if (typeof fetch !== 'function' || SITE.email && SITE.whatsapp.number) return;
+    fetch('/api/platform').then((r) => (r.ok ? r.json() : {})).then((d) => {
+      const s = (d && d.support) || {};
+      if (!SITE.email && s.email) SITE.email = String(s.email);
+      if (!SITE.whatsapp.number && s.whatsapp) SITE.whatsapp.number = String(s.whatsapp).replace(/\D/g, '');
+      hydrateLinks(); hydrateContact();
+    }).catch(() => {});
+  }
+
+  const start = () => { hydrateLinks(); hydrateContact(); pricing(); mergeServerContact(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

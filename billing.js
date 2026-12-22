@@ -99,6 +99,7 @@ export function ensureBilling(cfg, rest, now = Date.now()) {
     plan: cfg.trialPlan, interval: null, trialEndsAt: iso(now + cfg.trialDays * DAY), paidUntil: null, exempt: false,
     payments: [], pending: {}, log: [{ at: iso(now), by: "system", action: "trial-started", days: cfg.trialDays }], notified: {},
   };
+  if (cfg.paymentsOpen) rest.billing.openedAt = iso(now); // born into open payments: the one-time "final week" flip must never apply to it
   return true;
 }
 

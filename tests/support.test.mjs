@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { startServer, client, cookieOf, REST } from "./helpers.mjs";
 
 // H3: a locked-out manager with email reset off.
@@ -33,9 +36,6 @@ test("a locked-out manager has a support contact and the operator can reset the 
 
 
 // F13: the operator hears about a locked-out owner: unread counter, and an email to SUPPORT_EMAIL when mail works.
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 test("a help request alerts the operator: unread counter, mark read, and email when mail is on", async () => {
   const SA = { username: "owner", password: "super-secret-1" };
   const outbox = mkdtempSync(path.join(tmpdir(), "chopcue-outbox-"));
@@ -60,4 +60,21 @@ test("a help request alerts the operator: unread counter, mark read, and email w
     assert.equal((await api("GET", "/api/superadmin/overview", { cookie: sa })).body.totals.recoveryUnread, 0);
     assert.equal((await api("POST", `/api/superadmin/restaurants/${REST}/recovery-requests/read`)).status, 401, "super admin only");
   } finally { s.stop(); }
+
+test("the support contact reaches /api/platform and the contact lines of Terms and Privacy; unset changes nothing", async () => {
+  const on = await startServer(3341, { env: { SUPPORT_EMAIL: "help@chopcue.example", SUPPORT_WHATSAPP: "+234 801 234 5678" } });
+  const off = await startServer(3342, {});
+  try {
+    assert.deepEqual((await client(on.base)("GET", "/api/platform")).body.support, { email: "help@chopcue.example", whatsapp: "2348012345678" });
+    for (const page of ["/terms", "/privacy"]) {
+      const html = await (await fetch(`${on.base}${page}`)).text();
+      assert.match(html, /<a href="mailto:help@chopcue\.example">help@chopcue\.example<\/a>/, page);
+      assert.match(html, /https:\/\/wa\.me\/2348012345678/, page);
+      assert.doesNotMatch(html, /contact details published by the platform operator/, page);
+      const plain = await (await fetch(`${off.base}${page}`)).text();
+      assert.match(plain, /contact details published by the platform operator/, `${page} is unchanged when unset`);
+      assert.doesNotMatch(plain, /wa\.me|mailto:/, page);
+    }
+    assert.deepEqual((await client(off.base)("GET", "/api/platform")).body.support, { email: "", whatsapp: "" });
+  } finally { on.stop(); off.stop(); }
 });

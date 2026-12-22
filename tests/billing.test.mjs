@@ -358,3 +358,17 @@ test("key set but BILLING_ENABLED off: no checkout, no webhook, ordering open, p
     assert.equal((await api("GET", `${base}/menu`)).body.ordering, true);
   } finally { s.stop(); ps.close(); }
 });
+
+test("a restaurant created while payments are open is never touched by the opening flip", () => {
+  const open = cfg(), t0 = Date.parse("2026-03-01T12:00:00Z");
+  const r = mk(open, 5, t0);
+  assert.equal(r.billing.openedAt, new Date(t0).toISOString(), "stamped at creation");
+  // trial runs out (grace) and a later boot must not hand out a fresh week
+  const later = t0 + (open.trialDays + 2) * DAY, before = r.billing.trialEndsAt;
+  assert.equal(B.onPaymentsOpen(open, r, later), false);
+  assert.equal(r.billing.trialEndsAt, before);
+  assert.equal(B.stateOf(open, r, later).status, "grace");
+  assert.ok(!(r.billing.log || []).some((l) => l.action === "payments-opened"));
+  // created while closed: no stamp until payments open
+  const c = mk(B.loadConfig({}), 5, t0); assert.equal(c.billing.openedAt, undefined);
+});
