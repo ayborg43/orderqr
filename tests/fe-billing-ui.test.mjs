@@ -22,7 +22,7 @@ test("admin links to the billing page, guest has the paused notice, super admin 
 test("billing pages use ChopCue wording and the same stylesheet version as the other pages", () => {
   for (const f of ["billing.html", "superadmin-billing.html"]) {
     const html = pub(f);
-    assert.match(html, /app\.css\?v=12/);
+    assert.match(html, /app\.css\?v=13/);
     assert.doesNotMatch(html, /chopdesk|orderqr/i);
   }
 });

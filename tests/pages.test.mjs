@@ -136,3 +136,17 @@ test("contact details: pages that say 'contact ChopCue' load site.js and use UI.
   const site = readFileSync(pub("site.js"), "utf8");
   assert.match(site, /\/api\/platform/);
 });
+
+// Brand: every logo/icon file a page or the manifest points at must exist, and the logo img has alt text and a size.
+test("brand files referenced by pages and the manifest exist; logo images have alt and size", async () => {
+  const { existsSync, readdirSync } = await import("node:fs");
+  const files = new Set(["manifest.json", ...readdirSync(new URL("../public", import.meta.url)).filter((f) => f.endsWith(".html"))]);
+  const missing = [];
+  for (const f of files) {
+    const src = readFileSync(pub(f), "utf8");
+    for (const m of src.matchAll(/(?:src|href)="(\/(?:brand|icons)\/[^"?#]+|\/apple-touch-icon\.png|\/favicon\.svg)/g)) if (!existsSync(pub(m[1].slice(1)))) missing.push(`${f}: ${m[1]}`);
+    for (const m of src.matchAll(/"src":\s*"(\/icons\/[^"]+)"/g)) if (!existsSync(pub(m[1].slice(1)))) missing.push(`${f}: ${m[1]}`);
+    for (const m of src.matchAll(/<img class="n-logo__img"[^>]*>/g)) assert.match(m[0], /alt="ChopCue" width="\d+" height="\d+"/, f);
+  }
+  assert.deepEqual(missing, []);
+});

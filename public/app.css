@@ -476,6 +476,8 @@ body.home{background:var(--ground);color:var(--ink)}
 .n-logo{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font-family:var(--display);font-weight:750;font-size:19px;letter-spacing:-.02em;line-height:1.05}
 .n-logo small{display:block;font-family:var(--body);font-weight:600;font-size:11.5px;color:var(--muted);letter-spacing:0}
 .n-logo.light{color:#fff}.n-logo.light small{color:rgba(255,255,255,.7)}
+.n-logo__img{display:block;height:36px;width:auto;max-width:100%}
+.n-logo__icon{flex:none;width:40px;height:40px;border-radius:12px}
 .n-logo__mark{flex:none;width:40px;height:40px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center}
 .n-logo__mark svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .n-logo.light .n-logo__mark{background:var(--yolk);color:var(--brand-deep)}
