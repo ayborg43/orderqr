@@ -666,6 +666,8 @@ function cleanDish(b, partial) {
   if (has("available")) out.available = !!b.available;
   return { value: out };
 }
+// COLLECT_MANAGER_ONLY=1: only managers may mark an order as collected/paid (default: kitchen staff can too).
+const COLLECT_MANAGER_ONLY = /^(1|true|yes)$/i.test(String(process.env.COLLECT_MANAGER_ONLY || ""));
 const pct = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
 /* Strict number from a form box. Accepts a finite number, or text like 2500, 2,500.50 or 4,500 (commas only as thousands
    separators). Anything else ("N2500", "₦2000", "abc", "7,5", "10%", empty) is refused instead of quietly becoming 0. */
@@ -677,6 +679,9 @@ function parseAmount(v) {
   return NUM_TEXT.test(t) ? Number(t.replace(/,/g, "")) : null;
 }
 const NUM_HINT = "Enter numbers only, for example 2500 or 4,500.";
+// Percent boxes (service charge, holiday surcharge, VAT): a comma is never valid, so "7,5" is refused instead of read as 75.
+const parsePct = (v) => (typeof v === "string" && v.includes(",") ? null : parseAmount(v));
+const PCT_HINT = "Use a dot for decimals, for example 7.5 (not 7,5).";
 
 /* A key up to 80 characters is kept as sent; a longer one is hashed to a fixed 46-character form, so it still de-duplicates. */
 const idemKeyOf = (k) => { const t = String(k); return t.length <= 80 ? t : "h:" + crypto.createHash("sha256").update(t).digest("base64url"); };
@@ -735,7 +740,10 @@ function docLocked(res, msg) {
 }
 function docPage(rest, o, kind) {
   const isReceipt = kind === "receipt", void_ = o.payment?.state === "void";
-  const contact = [rest.settings?.address, rest.settings?.phone].filter(Boolean).map(htmlEsc).join(" · ");
+  const contact = [rest.settings?.address, rest.settings?.phone, rest.settings?.taxNumber && `Tax no. ${rest.settings.taxNumber}`].filter(Boolean).map(htmlEsc).join(" · ");
+  // Menu prices already include VAT, so the line shows how much of the total is VAT; it never changes the total.
+  const vatRate = Number(rest.settings?.vatPct) || 0;
+  const vatRow = vatRate > 0 ? `<tr><td colspan="2"><small>Includes VAT (${vatRate}%)</small></td><td class="n"><small>${docMoney(money(o.total * vatRate / (100 + vatRate)))}</small></td></tr>` : "";
   const rows = (o.items || []).map((i) => `<tr><td>${i.qty} × ${htmlEsc(i.name)}${i.modifiers?.length ? `<br><small>${i.modifiers.map((m) => htmlEsc(m.name)).join(", ")}</small>` : ""}</td><td class="n">${docMoney(i.unitPrice)}</td><td class="n">${docMoney(i.lineTotal)}</td></tr>`).join("");
   const sur = (o.surcharges || []).map((s) => `<tr><td colspan="2">${htmlEsc(s.name)}</td><td class="n">${docMoney(s.amount)}</td></tr>`).join("");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -745,7 +753,7 @@ function docPage(rest, o, kind) {
 <p>Order <b>${htmlEsc(o.id)}</b> · ${htmlEsc(o.tableLabel)}<br>Ordered ${docTime(o.createdAt)}<br>${void_ ? `<span class="paid void">VOID</span>` : `<span class="paid">PAID</span>`}</p>
 <table><tr><th>Item</th><th class="n">Each</th><th class="n">Total</th></tr>${rows}
 <tr><td colspan="2">Subtotal</td><td class="n">${docMoney(o.subtotal)}</td></tr>${sur}
-<tr class="tot"><td colspan="2">Total ${void_ ? "(void)" : isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr></table>
+<tr class="tot"><td colspan="2">Total ${void_ ? "(void)" : isReceipt ? "paid" : ""} (${CURRENCY})</td><td class="n">${docMoney(o.total)}</td></tr>${vatRow}</table>
 ${void_ ? `<p><b>This order was cancelled${o.payment.voidedAt ? " on " + docTime(o.payment.voidedAt) : ""} after payment, and the payment is void. Nothing is owed on this document.</b></p>` : isReceipt ? `<p>Payment collected in person by your waiter and confirmed ${o.payment.confirmedAt ? "on " + docTime(o.payment.confirmedAt) : ""}. Thank you.</p>` : `<p>Payment for this order has been collected in person and confirmed. This invoice records the amount paid.</p>`}
 <button onclick="window.print()">Print / save as PDF</button></main>`;
 }
@@ -1179,7 +1187,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, ordering: BILL.stateOf(BCFG, rest).ordering });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, collectManagerOnly: COLLECT_MANAGER_ONLY, ordering: BILL.stateOf(BCFG, rest).ordering });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -1440,6 +1448,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   const confirmMatch = p.match(/^\/orders\/([\w-]+)\/confirm-payment$/);
   if (req.method === "POST" && confirmMatch) {
     const staff = staffOnly(); if (!staff) return;
+    if (COLLECT_MANAGER_ONLY && staff.role !== "manager") return json(res, 403, { error: "Only a manager can mark an order as collected here.", code: "MANAGER_ONLY" });
     const o = rest.orders.find((x) => x.id === confirmMatch[1]);
     if (!o) return orderGone(res, rest, confirmMatch[1]);
     if (o.status === "Cancelled") return json(res, 400, { error: "This order was cancelled, so there is nothing to collect.", code: "ORDER_CANCELLED" });
@@ -1587,12 +1596,22 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       if (n.length < 2 || n.length > 60) return json(res, 400, { error: "Restaurant name must be 2–60 characters." });
       rest.name = n;
     }
-    const svc = b.cardSurchargePct === undefined ? undefined : parseAmount(b.cardSurchargePct);
-    const hol = b.holidaySurchargePct === undefined ? undefined : parseAmount(b.holidaySurchargePct);
-    if (b.cardSurchargePct !== undefined && svc === null) return json(res, 400, { error: `Service charge must be a number. ${NUM_HINT}`, field: "cardSurchargePct" });
-    if (b.holidaySurchargePct !== undefined && hol === null) return json(res, 400, { error: `Holiday surcharge must be a number. ${NUM_HINT}`, field: "holidaySurchargePct" });
+    const svc = b.cardSurchargePct === undefined ? undefined : parsePct(b.cardSurchargePct);
+    const hol = b.holidaySurchargePct === undefined ? undefined : parsePct(b.holidaySurchargePct);
+    if (b.cardSurchargePct !== undefined && svc === null) return json(res, 400, { error: `Service charge must be a number. ${PCT_HINT}`, field: "cardSurchargePct" });
+    if (b.holidaySurchargePct !== undefined && hol === null) return json(res, 400, { error: `Holiday surcharge must be a number. ${PCT_HINT}`, field: "holidaySurchargePct" });
     if (svc !== undefined && !pct(svc)) return json(res, 400, { error: "Service charge must be between 0 and 100.", field: "cardSurchargePct" });
     if (hol !== undefined && !pct(hol)) return json(res, 400, { error: "Holiday surcharge must be between 0 and 100.", field: "holidaySurchargePct" });
+    if (b.vatPct !== undefined) {
+      const vat = b.vatPct === "" || b.vatPct === null ? 0 : parsePct(b.vatPct);
+      if (vat === null || !pct(vat)) return json(res, 400, { error: `VAT rate must be a number from 0 to 100. ${PCT_HINT}`, field: "vatPct" });
+      st.vatPct = vat;
+    }
+    if (b.taxNumber !== undefined) {
+      const tn = String(b.taxNumber).replace(/\s+/g, " ").trim();
+      if (tn.length > 30 || (tn && !/^[\w][\w .\/-]*$/.test(tn))) return json(res, 400, { error: "Tax number can have letters, digits, spaces, - and / (up to 30 characters).", field: "taxNumber" });
+      st.taxNumber = tn;
+    }
     for (const [key, max, label] of [["address", 160, "Address"], ["phone", 30, "Phone"]]) {
       if (b[key] === undefined) continue;
       const v = String(b[key]).replace(/\s+/g, " ").trim();
