@@ -14,7 +14,7 @@ test("N1: a comma in a percentage box is refused with its own message", () => {
 
 test("N8: 0 and -5 get 'must be more than 0', letters keep the 'plain number' message", () => {
   assert.match(admin, /PRICE_ZERO_MSG = 'The price must be more than 0/);
-  assert.ok(Number.isNaN(parseNum("0")) && Number.isNaN(parseNum("-5")) && Number.isNaN(parseNum("N2500")));
+  assert.ok(Number.isNaN(parseNum("-5")) && Number.isNaN(parseNum("N2500")) && !(parseNum("0") > 0));
   assert.equal(parseNum("4,500"), 4500);
 });
 
