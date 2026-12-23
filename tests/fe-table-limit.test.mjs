@@ -11,4 +11,5 @@ test("table limit is an in-page message, not a pop-up", () => {
   assert.match(add, /PLAN_LIMIT/);
   assert.match(admin, /Your free trial includes up to \$\{b\.tableLimit\} tables/);
   assert.match(admin, /UI\.supportHtml\(p && p\.support\)/);
+  assert.match(admin, /<script src="\/site\.js"><\/script>/, "site.js gives the contact fallback");
 });

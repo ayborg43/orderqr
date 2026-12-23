@@ -105,6 +105,7 @@
     </div>
   </form>
 </dialog>
+<script src="/site.js"></script>
 <script src="/ui.js?v=12"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
@@ -407,7 +408,7 @@ $('#dishDelete').onclick = async () => {
 function tableMsg(html) { const el = $('#tableMsg'); el.innerHTML = html ? icon('alert') + '<span>' + html + '</span>' : ''; el.hidden = !html; if (html) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.focus({ preventScroll: true }); } }
 async function limitHtml(data) {
   const [{ ok, data: b }, p] = await Promise.all([api(UI.R('/billing')), UI.platform()]);
-  const contact = UI.supportHtml(p && p.support);
+  const contact = UI.supportHtml(p && p.support) || UI.supportHtml();
   if (!ok || !b || !b.tableLimit) return esc(data.error || 'You have reached your table limit.') + (contact ? ' Contact ChopCue: ' + contact : '');
   const lead = b.status === 'trial' ? `Your free trial includes up to ${b.tableLimit} tables.` : `Your ${esc(b.planName || 'current')} plan includes up to ${b.tableLimit} tables.`;
   return lead + (b.paymentsOpen === false ? ' To add more, contact ChopCue' + (contact ? ': ' + contact : '.') : ' To add more, choose a bigger plan under <a href="' + esc($('#billingLink').href) + '">Plan &amp; billing</a>.');
