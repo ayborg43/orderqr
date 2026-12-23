@@ -863,6 +863,8 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .n-foot__legal{display:flex;flex-wrap:wrap;gap:4px 18px}
 .n-foot__legal a{display:inline-flex;align-items:center;min-height:32px}
 @media(max-width:760px){.legal{padding-top:30px}.n-foot__legal a{min-height:44px}}
+.n-foot__phones a{margin-left:10px;display:inline-block;min-height:32px;line-height:32px}
+@media(max-width:760px){.n-foot__phones a{min-height:44px;line-height:44px}}
 
 /* ==========================================================================
    Staff app shell (admin, kitchen, super admin)

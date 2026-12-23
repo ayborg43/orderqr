@@ -166,6 +166,8 @@
     const parts = [];
     if (email) parts.push(`<a href="mailto:${esc(email)}">${esc(email)}</a>`);
     if (wa) parts.push(`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp +${esc(wa)}</a>`);
+    const ph = (cfg.phones || []).map((n) => String(n).replace(/\D/g, '')).filter(Boolean);
+    if (ph.length) parts.push('call ' + ph.map((n) => `<a href="tel:+234${esc(n.replace(/^0/, ''))}">${esc(n)}</a>`).join(' or '));
     return parts.join(' or ');
   }
   let platformP = null;

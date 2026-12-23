@@ -18,6 +18,7 @@
     company: 'ABIC Consults (trading as ChopCue)', // legal operator name for Terms and Privacy
     regNo: '8142436',         // CAC registered business name number, shown in Terms and Privacy (no tax ID or street address)
     email: 'info@chopcue.com.ng', // support and privacy email
+    phones: ['08060723053', '09116896747'], // call numbers (local format). Shown as tap-to-call links in footers and contact lines
     onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
       number: '2349116896747',
@@ -86,6 +87,10 @@
     });
     document.querySelectorAll('[data-email]').forEach((a) => {
       if (SITE.email) { a.href = 'mailto:' + SITE.email; a.textContent = a.dataset.email === 'show' ? SITE.email : a.textContent; } else a.hidden = true;
+    });
+    // [data-phones] spans list every number in SITE.phones as tap-to-call links.
+    document.querySelectorAll('[data-phones]').forEach((el) => {
+      el.innerHTML = (SITE.phones || []).map((n) => '<a href="tel:+234' + esc(String(n).replace(/\D/g, '').replace(/^0/, '')) + '">' + esc(n) + '</a>').join(' ');
     });
     document.querySelectorAll('[data-pay]').forEach((el) => { el.hidden = (el.dataset.pay === 'on') !== !!SITE.onlinePayment; });
   }
