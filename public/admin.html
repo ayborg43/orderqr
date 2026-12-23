@@ -52,6 +52,7 @@
   <section class="a-sec" id="tables">
     <div class="a-sec__head"><div><h2>Tables &amp; QR codes</h2><p class="muted">Each QR opens the guest menu for that table only. Print the cards and place one on every table.</p></div>
       <div class="row" style="gap:10px"><button class="btn secondary" type="button" id="addTable"></button><button class="btn secondary" type="button" id="printBtn"></button></div></div>
+    <div class="inline-err" id="tableMsg" role="alert" tabindex="-1" hidden></div>
     <div class="tcards" id="tablesBox"></div>
   </section>
 
@@ -402,7 +403,21 @@ $('#dishDelete').onclick = async () => {
 };
 
 /* --- Tables --- */
-$('#addTable').onclick = async () => { const { ok, data } = await send(UI.R('/tables'), 'POST', {}); if (!ok) return alert(data.error || 'Could not add a table.'); load(); };
+// The table limit is shown in the page (not a browser pop-up), says "free trial" while on the trial, and gives a way to reach ChopCue.
+function tableMsg(html) { const el = $('#tableMsg'); el.innerHTML = html ? icon('alert') + '<span>' + html + '</span>' : ''; el.hidden = !html; if (html) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.focus({ preventScroll: true }); } }
+async function limitHtml(data) {
+  const [{ ok, data: b }, p] = await Promise.all([api(UI.R('/billing')), UI.platform()]);
+  const contact = UI.supportHtml(p && p.support);
+  if (!ok || !b || !b.tableLimit) return esc(data.error || 'You have reached your table limit.') + (contact ? ' Contact ChopCue: ' + contact : '');
+  const lead = b.status === 'trial' ? `Your free trial includes up to ${b.tableLimit} tables.` : `Your ${esc(b.planName || 'current')} plan includes up to ${b.tableLimit} tables.`;
+  return lead + (b.paymentsOpen === false ? ' To add more, contact ChopCue' + (contact ? ': ' + contact : '.') : ' To add more, choose a bigger plan under <a href="' + esc($('#billingLink').href) + '">Plan &amp; billing</a>.');
+}
+$('#addTable').onclick = async () => {
+  tableMsg('');
+  const { ok, data } = await send(UI.R('/tables'), 'POST', {});
+  if (!ok) return tableMsg(data.code === 'PLAN_LIMIT' ? await limitHtml(data) : esc(data.error || 'Could not add a table.'));
+  load();
+};
 $('#tablesBox').addEventListener('click', async e => {
   const c = e.target.closest('[data-clear]');
   if (c) { if (!confirm('Clear this table? The next diner starts with an empty order list and bill.')) return; const { ok } = await send(UI.R('/tables/') + c.dataset.clear + '/close', 'POST'); if (!ok) alert('Could not clear the table.'); return; }
