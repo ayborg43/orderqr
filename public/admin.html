@@ -295,9 +295,17 @@ function renderSummary(reqs) {
 window.doneAssist = async (id) => { await send(UI.R('/assist/') + id + '/done', 'POST'); load(); };
 window.toggleAvail = async (id, available) => { await send(UI.R('/menu/') + id + '/availability', 'PATCH', { available }); load(); };
 async function saveSettings() {
+  // A comma would be read as a thousands separator ("7,5" became 75), so a percentage must use a dot.
+  const pctBad = (el) => { const v = el.value.trim(); if (/,/.test(v)) return PCT_COMMA_MSG; return v === '' || !Number.isNaN(parseNum(v, { max: 100 })) ? '' : PCT_MSG; };
+  for (const id of ['cardPct', 'holPct']) $('#' + id).removeAttribute('aria-invalid');
+  const badEl = ['cardPct', 'holPct'].map((id) => $('#' + id)).find((el) => pctBad(el));
+  if (badEl) {
+    badEl.setAttribute('aria-invalid', 'true');
+    $('#savedMsg').innerHTML = `<span class="muted" role="alert" style="color:var(--paprika-deep)">${pctBad(badEl)}</span>`;
+    badEl.focus(); $('#savedMsg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return;
+  }
   const card = $('#cardPct').value.trim() === '' ? 0 : parseNum($('#cardPct').value, { max: 100 });
   const hol = $('#holPct').value.trim() === '' ? 0 : parseNum($('#holPct').value, { max: 100 });
-  if (Number.isNaN(card) || Number.isNaN(hol)) { $('#savedMsg').innerHTML = `<span class="muted" role="alert" style="color:var(--paprika-deep)">${PCT_MSG}</span>`; return; }
   const btn = $('#saveBtn'); btn.disabled = true;
   const { ok, data } = await send(UI.R('/settings'), 'PATCH', { restaurantName: $('#restNameInput').value, cardSurchargePct: card, holidaySurchargePct: hol, holidayMode: $('#holMode').checked, address: $('#restAddress').value.trim(), phone: $('#restPhone').value.trim() });
   btn.disabled = false; settingsDirty = !ok;
@@ -366,7 +374,7 @@ function openDish(id) {
   $('#dCat').value = it?.category || ''; $('#dStation').value = it?.station || 'Kitchen';
   $$('#dDiet input').forEach(c => { c.checked = !!it && it.dietary.includes(c.value); });
   $('#catList').innerHTML = [...new Set(menuItems.map(m => m.category))].map(c => `<option value="${esc(c)}">`).join('');
-  $('#dishDelete').hidden = !it; $('#dishErr').hidden = true;
+  $('#dishDelete').hidden = !it; $('#dishErr').hidden = true; $('#dPrice').removeAttribute('aria-invalid');
   photo = { blob: null, thumb: null, remove: false }; showPhoto(it?.photo ? photoUrl(it) : null);
   $('#dishDlg').showModal(); $('#dName').focus();
 }
@@ -380,18 +388,32 @@ function parseNum(raw, { max = Infinity } = {}) {
 }
 const PRICE_MSG = 'Type the price as a plain number, like 2500 or 4,500. Do not type ₦ or N.';
 const PCT_MSG = 'Type a percentage between 0 and 100, like 7.5. Leave 0 for none.';
+const PCT_COMMA_MSG = 'Use a dot, not a comma, in a percentage: type 7.5, not 7,5.';
+const PRICE_ZERO_MSG = 'The price must be more than 0. Type it as a plain number, like 2500.';
+// Show a dish-form error where the owner can see it: scroll to it and mark the price box red (on a phone it sat below the visible area).
+function dishError(msg, input) {
+  $('#dishErr').innerHTML = icon('alert') + '<span>' + msg + '</span>'; $('#dishErr').hidden = false;
+  $$('#dishForm [aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+  if (input) { input.setAttribute('aria-invalid', 'true'); input.focus({ preventScroll: true }); }
+  $('#dishErr').scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
 $('#dishForm').onsubmit = async (e) => {
   e.preventDefault();
   const price = parseNum($('#dPrice').value);
-  if (Number.isNaN(price) || price <= 0) { $('#dishErr').innerHTML = icon('alert') + '<span>' + PRICE_MSG + '</span>'; $('#dishErr').hidden = false; $('#dPrice').focus(); return; }
+  if (Number.isNaN(price) || price <= 0) {
+    // "0" and "-5" are plain numbers, so say the price must be above 0 instead of "do not type N".
+    const raw = $('#dPrice').value.trim().replace(/,/g, '');
+    return dishError(/^-?\d+(\.\d+)?$/.test(raw) && Number(raw) <= 0 ? PRICE_ZERO_MSG : PRICE_MSG, $('#dPrice'));
+  }
+  $('#dPrice').removeAttribute('aria-invalid');
   const body = { name: $('#dName').value, desc: $('#dDesc').value, price, category: $('#dCat').value, station: $('#dStation').value, dietary: $$('#dDiet input:checked').map(c => c.value) };
   const btn = $('#dishSave'); btn.disabled = true;
   const { ok, data } = editingId ? await send(UI.R('/menu/') + editingId, 'PATCH', body) : await send(UI.R('/menu'), 'POST', body);
-  if (!ok) { btn.disabled = false; $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not save the dish.') + '</span>'; $('#dishErr').hidden = false; return; }
+  if (!ok) { btn.disabled = false; dishError(esc(data.error || 'Could not save the dish.')); return; }
   editingId = data.item.id; // a retry after a failed photo upload edits this dish instead of adding it twice
   const photoErr = await savePhoto(editingId);
   btn.disabled = false;
-  if (photoErr) { $('#dishErr').innerHTML = icon('alert') + '<span>' + esc(photoErr) + '</span>'; $('#dishErr').hidden = false; load(); return; }
+  if (photoErr) { dishError(esc(photoErr)); load(); return; }
   $('#dishDlg').close(); load();
 };
 $('#dishDelete').onclick = async () => {
