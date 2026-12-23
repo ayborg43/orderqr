@@ -99,7 +99,7 @@ function fakeEl(attrs) {
 }
 const runSiteWith = (patch) => {
   let src = readFileSync(pub("site.js"), "utf8");
-  src = src.replace("email: ''", `email: '${patch.email || ""}'`).replace(/number: ''/, `number: '${patch.number || ""}'`);
+  src = src.replace(/email: '[^']*'/, `email: '${patch.email || ""}'`).replace(/number: '[^']*'/, `number: '${patch.number || ""}'`);
   const legal = fakeEl({ legal: "email" }), wa = fakeEl({ wa: "help" }), demo = fakeEl({ demo: "" });
   const doc = {
     readyState: "complete", getElementById: () => null, addEventListener() {}, createElement: () => fakeEl({}),

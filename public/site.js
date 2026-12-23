@@ -17,10 +17,10 @@
     currency: '₦',
     company: 'ABIC Consults (trading as ChopCue)', // legal operator name for Terms and Privacy
     regNo: '8142436',         // CAC registered business name number, shown in Terms and Privacy (no tax ID or street address)
-    email: '',                // OWNER: support and privacy email
+    email: 'info@chopcue.com.ng', // support and privacy email
     onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
     whatsapp: {
-      number: '',
+      number: '2349116896747',
       demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
       helpText: 'Hello ChopCue, I have a question about your QR ordering.',
     },
