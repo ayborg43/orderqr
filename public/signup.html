@@ -38,7 +38,7 @@
   <div class="signup__intro">
     <p class="n-kicker">Get started</p>
     <h1>Create your restaurant</h1>
-    <p class="n-sub">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up.</p>
+    <p class="n-sub">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up. Every new restaurant starts with a 14-day free trial, no card needed.</p>
     <ul class="n-checks signup__points">
       <li><span data-ic="checkCircle"></span> A menu builder with photos, prices and categories</li>
       <li><span data-ic="checkCircle"></span> Printable QR cards for every table</li>
@@ -87,7 +87,7 @@
       <div class="fld">
         <label for="tables">Number of tables</label>
         <input type="text" id="tables" name="tables" value="10" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-describedby="h-tables e-tables">
-        <p class="hint" id="h-tables">Between 1 and 60. You can add more later.</p>
+        <p class="hint" id="h-tables">Between 1 and 30. Your 14-day free trial includes up to 30 tables. You can add more on a bigger plan later.</p>
         <p class="field-err" id="e-tables" aria-live="polite"></p>
       </div>
 
@@ -120,7 +120,7 @@ const RULES = {
   username: (v) => /\s/.test(v) ? 'Username can’t contain spaces.' : /^kitchen(-screen)?$/i.test(v) ? 'That username is kept for the kitchen screen.' : !/^[A-Za-z0-9._-]{3,32}$/.test(v) ? 'Use 3–32 letters, numbers, dots, dashes or underscores.' : '',
   password: (v) => v.length < 8 ? 'Password must be at least 8 characters.' : '',
   email: (v) => !v.trim() ? 'Enter your email address.' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Enter a valid email address.',
-  tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 60 ? 'Enter a whole number from 1 to 60.' : ''; },
+  tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 30 ? 'Enter a whole number from 1 to 30. The free trial includes up to 30 tables.' : ''; },
   kitchenPassword: (v) => !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
 };
 // The hint promises a reset link only when this server can actually send email.

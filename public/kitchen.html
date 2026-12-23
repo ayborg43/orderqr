@@ -130,7 +130,7 @@ function ticket(o) {
       <span class="t-item__name">${esc(i.name)}<span class="tag">${esc(i.station)}</span></span>
       ${(i.modifiers || []).length ? `<span class="t-item__mods">${(i.modifiers || []).map(m => esc(m.group) + ': ' + esc(m.name)).join(' · ')}</span>` : ''}
       ${i.note ? `<span class="t-item__note">${icon('note')}<span>${esc(i.note)}</span></span>` : ''}</div>`).join('')}</div>
-    <div class="ticket__foot">${action(o)}${o.payment?.state === 'paid' ? '<span class="badge Ready">Paid</span>' : `<button class="btn secondary" type="button" onclick="confirmPay('${esc(o.id)}')">Confirm collected</button>`}<button class="btn plain" type="button" onclick="cancelOrder('${esc(o.id)}')">Can’t fulfil</button></div>
+    <div class="ticket__foot">${action(o)}${o.payment?.state === 'paid' ? '<span class="badge Ready">Paid</span>' : `<button class="btn secondary" type="button" onclick="confirmPay('${esc(o.id)}')">Confirm collected</button>`}${o.payment?.state === 'paid' ? '<span class="muted t-paidnote">Paid. Only a manager can void it, after refunding the guest.</span>' : `<button class="btn plain" type="button" onclick="cancelOrder('${esc(o.id)}')">Can’t fulfil</button>`}</div>
   </article>`;
 }
 function render() {

@@ -333,6 +333,7 @@ body.kds .chip.on .count{background:rgba(14,35,25,.18)}
 .ticket__foot{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:6px 16px 22px}
 .ticket__foot .btn.lg{flex:1 1 170px;min-height:58px;font-size:18px}
 .ticket__foot .btn.plain{color:#5c7163;flex:0 0 auto;margin:0 auto}
+.ticket__foot .t-paidnote{flex:1 1 100%;font-size:14px;margin-top:4px}
 .ticket.fresh{animation:fresh 2.6s var(--ease)}
 @keyframes fresh{0%{transform:translateY(-18px) scale(.97);opacity:0;box-shadow:0 0 0 0 rgba(244,196,48,.9)}18%{opacity:1;transform:none;box-shadow:0 0 0 8px rgba(244,196,48,.55)}100%{box-shadow:0 14px 28px -14px rgba(0,0,0,.7),0 0 0 0 rgba(244,196,48,0)}}
 /* Large text: for a wall-mounted screen read from across the kitchen. About 1.4x on the parts cooks read. */
