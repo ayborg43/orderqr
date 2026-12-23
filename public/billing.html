@@ -27,7 +27,7 @@
 
   <section class="panel pad b-status" id="status" aria-live="polite" style="margin-top:20px"><p class="muted">Loading your plan…</p></section>
 
-  <section id="plans" hidden style="margin-top:28px" aria-labelledby="plansH">
+  <section id="payPlans" hidden style="margin-top:28px" aria-labelledby="plansH">
     <div class="a-sec__head"><div><h2 id="plansH">Choose a plan</h2>
       <p class="muted">Every plan has the same features. The only difference is how many tables you can have. Pay for a whole year and get 2 months free.</p></div></div>
     <div class="b-plans" id="list"></div>
@@ -69,13 +69,14 @@ function render(b) {
   $('#status').innerHTML = `<span class="badge ${bd[1]}" style="justify-self:start">${esc(bd[0])}</span><h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>` + (v.contact ? `<p>${(supportLine || UI.supportHtml()) ? 'Questions? Contact ChopCue: ' + (supportLine || UI.supportHtml()) : 'We will tell you here when you can pay.'}</p>` : '') +
     (b.status === 'exempt' ? '' : `<div class="b-meter ${pct >= 100 ? 'is-full' : ''}" role="img" aria-label="${b.tables} of ${b.tableLimit} tables in use"><i style="width:${pct}%"></i></div><p class="muted">Tables in use: <b>${b.tables}</b> of ${b.tableLimit}</p>`);
   $('#list').innerHTML = b.plans.map((p) => {
-    const small = p.tables < b.tables, cur = p.id === b.plan && b.status === 'active';
+    const off = b.paystack === 'off' || b.paymentsOpen === false;
+    const small = p.tables < b.tables || off, cur = p.id === b.plan && b.status === 'active';
     return `<article class="b-plan ${cur ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">Up to ${p.tables} tables</p>` +
       `<div class="b-plan__price"><button class="btn" type="button" data-plan="${esc(p.id)}" data-int="monthly"${small ? ' disabled' : ''}>${naira(p.monthly)}<small>for 1 month</small></button>` +
       `<button class="btn secondary" type="button" data-plan="${esc(p.id)}" data-int="annual"${small ? ' disabled' : ''}>${naira(p.annual)}<small>for 1 year</small></button></div>` +
-      (small ? `<p class="muted">You have ${b.tables} tables, more than this plan allows.</p>` : '') + '</article>';
+      (p.tables < b.tables ? `<p class="muted">You have ${b.tables} tables, more than this plan allows.</p>` : off ? '<p class="muted">Online payment opens soon.</p>' : '') + '</article>';
   }).join('');
-  $('#plans').hidden = b.status === 'exempt';
+  $('#payPlans').hidden = b.status === 'exempt';
   const pays = b.payments || [];
   $('#pays').innerHTML = pays.length ? `<table class="dt"><thead><tr><th scope="col">Date</th><th scope="col">Plan</th><th scope="col">Amount</th><th scope="col">Reference</th></tr></thead><tbody>` +
     pays.map((x) => `<tr><td data-label="Date">${esc(day(x.at))}</td><td data-label="Plan">${esc(x.plan)} (${esc(x.interval === 'annual' ? 'a year' : 'a month')})</td><td data-label="Amount" class="num">${naira(x.amountKobo / 100)}</td><td data-label="Reference">${x.source === 'manual' ? 'Added by ChopCue' : '<code>' + esc(x.reference) + '</code>'}</td></tr>`).join('') + '</tbody></table>' : '';
