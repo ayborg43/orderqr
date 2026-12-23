@@ -387,9 +387,21 @@ function showDone(o) {
   $('#doneItems').innerHTML = (o.items || []).map(i => `<li><span>${i.qty} × ${esc(i.name)}${(i.modifiers || []).length ? `<span class="sub">${(i.modifiers || []).map(m => esc(m.name || m)).join(', ')}</span>` : ''}</span><span class="amt">${fm(i.lineTotal ?? 0)}</span></li>`).join('')
     + (o.surcharges || []).map(s => `<li class="quiet"><span>${esc(s.name)}</span><span class="amt">${fm(s.amount)}</span></li>`).join('')
     + `<li class="total"><span>Total</span><span class="amt">${fm(o.total)}</span></li>`;
-  $('#donePay').textContent = `Your waiter will collect ${fm(o.total)} at your table. Order more any time from the same menu.`;
-  $('#doneTrack').innerHTML = trackHtml(o);
+  renderDoneState(o, fm);
   $('#doneDlg').showModal(); $('#doneDlg').scrollTop = 0;
+}
+// The title, tick and payment line follow the order. If the kitchen cancels while this sheet is open, it must say so
+// and must not keep promising that a waiter will collect money.
+function renderDoneState(o, fm) {
+  const gone = o.cancelled || o.status === 'Cancelled', voided = o.payment?.state === 'void';
+  fm = fm || moneyFor([o.total]);
+  $('#doneTitle').textContent = gone ? 'Order cancelled' : 'Order sent to the kitchen';
+  $('#doneTick').innerHTML = icon(gone ? 'alert' : 'check');
+  $('#doneTick').classList.toggle('is-cancelled', gone);
+  $('#donePay').textContent = gone
+    ? (voided ? 'The payment is VOID. Please ask staff about your refund.' : 'Nothing to pay for this order. You can order again from the menu.')
+    : `Your waiter will collect ${fm(o.total)} at your table. Order more any time from the same menu.`;
+  $('#doneTrack').innerHTML = trackHtml(o);
 }
 const followOrders = () => { $('#doneDlg').open && $('#doneDlg').close(); $('#myOrders').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('#doneFollow').onclick = followOrders;
@@ -443,7 +455,7 @@ async function loadOrders() {
     activeOrder = paid.filter(o => o.status !== 'Served' && o.status !== 'Cancelled').at(-1) || null;
     renderStatus();
     const shown = doneId && $('#doneDlg').open && paid.find(o => o.id === doneId);
-    if (shown) $('#doneTrack').innerHTML = trackHtml(shown);
+    if (shown) renderDoneState(shown);
   } catch { /* offline: try again on the next tick */ }
   finally { loadingOrders = false; if (reloadOrders) { reloadOrders = false; loadOrders(); } }
 }

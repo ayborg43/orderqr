@@ -1014,6 +1014,7 @@ button.btn.small,.btn.small.plain{min-height:44px}
 .done{text-align:center}
 .done__tick{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 14px;border-radius:50%;background:var(--basil);color:#fff;box-shadow:0 0 0 8px var(--basil-tint);animation:tick-in .6s var(--ease) both}
 .done__tick .ic{width:32px;height:32px;stroke-width:2.6}
+.done__tick.is-cancelled{background:var(--paprika);box-shadow:0 0 0 8px var(--paprika-tint,rgba(201,58,34,.14))}
 .done__meta{margin-top:6px;color:var(--muted);font-weight:650}
 .done .track{margin-top:22px}
 .done .cancelled{justify-content:center}
