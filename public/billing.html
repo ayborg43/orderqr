@@ -54,9 +54,10 @@ UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
-const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
+const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
 function view(b) {
   if (b.status === 'exempt') return { h: 'Your plan is free of charge', p: 'There is nothing for you to pay.' };
+  if (b.status === 'free') return { h: 'You are on the Free plan', p: 'It never ends and costs nothing. You can have up to ' + b.tableLimit + ' tables. To have more tables, choose a paid plan below.' };
   if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so guests can keep ordering.') };
   if (b.status === 'pilot') return { h: 'Your free trial has ended', p: 'Guest ordering stays on while online payment is being set up.', contact: true };
   if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. To add another period, choose a plan below.' };
@@ -71,6 +72,12 @@ function render(b) {
   $('#list').innerHTML = b.plans.map((p) => {
     const off = b.paystack === 'off' || b.paymentsOpen === false;
     const small = p.tables < b.tables || off, cur = p.id === b.plan && b.status === 'active';
+    if (p.monthly === 0) {
+      const onFree = p.id === b.plan && b.status === 'free', tooMany = p.tables < b.tables;
+      return `<article class="b-plan ${onFree ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">Up to ${p.tables} tables</p>` +
+        `<div class="b-plan__price">` + (onFree ? '<p class="muted">This is your plan now.</p>' : `<button class="btn secondary" type="button" data-free="${esc(p.id)}"${tooMany ? ' disabled' : ''}>Switch to ${esc(p.name)}<small>free forever, no card</small></button>`) + `</div>` +
+        (tooMany && !onFree ? `<p class="muted">You have ${b.tables} tables, more than this plan allows.</p>` : '') + '</article>';
+    }
     return `<article class="b-plan ${cur ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">Up to ${p.tables} tables</p>` +
       `<div class="b-plan__price"><button class="btn" type="button" data-plan="${esc(p.id)}" data-int="monthly"${small ? ' disabled' : ''}>${naira(p.monthly)}<small>for 1 month</small></button>` +
       `<button class="btn secondary" type="button" data-plan="${esc(p.id)}" data-int="annual"${small ? ' disabled' : ''}>${naira(p.annual)}<small>for 1 year</small></button></div>` +
@@ -92,6 +99,15 @@ async function load(path) {
   render(data); return data;
 }
 $('#list').onclick = async (e) => {
+  const f = e.target.closest('button[data-free]');
+  if (f) {
+    if (!confirm('Switch to the Free plan? It allows up to 5 tables and never ends.')) return;
+    fail(''); f.disabled = true;
+    const { ok, data } = await send(UI.R('/billing/free'), 'POST', {});
+    if (ok) { await load(); return; }
+    f.disabled = false;
+    fail(data.error || 'We could not switch your plan. Please try again.'); return;
+  }
   const b = e.target.closest('button[data-plan]'); if (!b) return;
   fail(''); b.disabled = true;
   const { ok, data } = await send(UI.R('/billing/checkout'), 'POST', { plan: b.dataset.plan, interval: b.dataset.int });
