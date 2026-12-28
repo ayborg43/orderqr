@@ -53,15 +53,15 @@ const loadSite = () => {
   return win.CHOPCUE;
 };
 
-test("site.js is the single source of plans: Starter, Standard and Large, in Naira", () => {
+test("site.js is the single source of plans: Free, Starter, Standard and Large, in Naira", () => {
   const site = loadSite();
   assert.equal(site.brand, "ChopCue");
   assert.equal(site.domain, "chopcue.com.ng");
   assert.equal(site.currency, "₦");
-  assert.deepEqual(site.plans.map((p) => p.id), ["starter", "standard", "large"]);
+  assert.deepEqual(site.plans.map((p) => p.id), ["free", "starter", "standard", "large"]);
   for (const p of site.plans) {
     // a positive whole Naira amount, and a yearly price of 10 months
-    assert.ok(Number.isInteger(p.price) && p.price > 0, `${p.id}: price must be a positive integer`);
+    assert.ok(Number.isInteger(p.price) && p.price >= 0 && (p.id === "free" || p.price > 0), `${p.id}: price must be a whole Naira amount (0 only for free)`);
     assert.equal(p.yearly, p.price * 10, `${p.id}: yearly is 10 months`);
   }
   assert.ok(/^\d{0,15}$/.test(site.whatsapp.number), "whatsapp.number must be digits only (no +, spaces or dashes)");

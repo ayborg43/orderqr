@@ -30,6 +30,13 @@
     trial: { days: 14, tables: 30 },
     plans: [
       {
+        id: 'free', name: 'Free', price: 0, yearly: 0,
+        blurb: 'To try ChopCue, or for a very small spot.',
+        tables: 5,
+        features: ['Up to 5 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display split by station', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        cta: { label: 'Start free', href: '/signup' },
+      },
+      {
         id: 'starter', name: 'Starter', price: 10000, yearly: 100000,
         blurb: 'For a cafe or a small restaurant.',
         tables: 10,
@@ -97,7 +104,7 @@
 
   function priceHtml(p, yearly) {
     const v = yearly && p.yearly != null ? p.yearly : p.price;
-    if (v === 0) return '<p class="n-plan__price">' + money(0) + '<small>per month · no card needed</small></p>';
+    if (v === 0) return '<p class="n-plan__price">' + money(0) + '<small>free forever · no card needed</small></p>';
     if (v == null) return '<p class="n-plan__price n-plan__price--tbc">' + SITE.currency + '<span class="tbc">price to be confirmed</span><small>Ask us on WhatsApp for the current price</small></p>';
     return '<p class="n-plan__price">' + money(v) + '<small>per ' + (yearly && p.yearly != null ? 'year · 2 months free' : 'month') + '</small></p>';
   }
