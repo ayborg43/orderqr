@@ -863,7 +863,7 @@ function requireSuper(req, res) {
   if (!sa) { json(res, 401, { error: "Super admin sign-in required", code: "AUTH_REQUIRED" }); return null; }
   return sa;
 }
-const billingBrief = (rest) => { const { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering } = BILL.stateOf(BCFG, rest); return { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering }; };
+const billingBrief = (rest) => { const { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, noticeEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering } = BILL.stateOf(BCFG, rest); return { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, noticeEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering }; };
 const restSummary = (rest) => {
   const paid = rest.orders.filter((o) => o.payment?.state === "paid");
   return {
@@ -1164,12 +1164,23 @@ async function paystackWebhook(req, res) {
   }
   return json(res, 200, { ok: true, result });
 }
+/* Every mail that warns about a deadline also says what the Free plan is, so a restaurant knows it can switch instead of locking. */
+const freeLine = (r) => {
+  const free = BCFG.plans.find(BILL.isFreePlan);
+  if (!free) return "";
+  const n = (r.tables || []).length;
+  return n <= free.tables
+    ? ` Or switch to the ${free.name} plan: up to ${free.tables} tables, free forever. You have ${n}, so you can switch in Billing right now.`
+    : ` Or switch to the ${free.name} plan: up to ${free.tables} tables, free forever. You have ${n} tables, so remove tables down to ${free.tables} first, then switch in Billing.`;
+};
 const REMINDER_TEXT = {
-  "trial-7d": (r, st) => ["Your ChopCue trial ends in a week", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan any time before then so guests can keep ordering.`],
-  "trial-2d": (r, st) => ["Your ChopCue trial ends in 2 days", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan so guests can keep ordering.`],
+  "trial-7d": (r, st) => ["Your ChopCue trial ends in a week", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan any time before then so guests can keep ordering.${freeLine(r)}`],
+  "trial-2d": (r, st) => ["Your ChopCue trial ends in 2 days", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan so guests can keep ordering.${freeLine(r)}`],
   "renew-3d": (r, st) => ["Your ChopCue plan renews in 3 days", `${oneLine(r.name)} is paid until ${fmtDay(st.endsAt)}. Renew before then so guests can keep ordering.`],
-  grace: (r, st) => ["Action needed: ChopCue ordering will pause", `The plan for ${oneLine(r.name)} ended. Guests can keep ordering until ${fmtDay(st.graceEndsAt)}; after that ordering is paused (you can still sign in, and nothing is deleted). Pick a plan to continue.`],
-  locked: (r, st) => ["ChopCue ordering is paused", `Guest ordering for ${oneLine(r.name)} is paused because no plan is active. Your menu, orders and settings are kept until ${fmtDay(st.dataKeptUntil)}. Sign in and pick a plan to turn ordering back on.`],
+  notice: (r, st) => ["Notice: ChopCue plan change for your restaurant", `${oneLine(r.name)} has been using ChopCue without a paid plan, and it has more tables than the Free plan allows. Nothing changes until ${fmtDay(st.endsAt)}: guests keep ordering and nothing is locked. After that date, please either reduce to 5 tables or pick a paid plan.${freeLine(r)}`],
+  "notice-7d": (r, st) => ["Reminder: your ChopCue notice ends in a week", `The notice period for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. After that, please either reduce to 5 tables or pick a paid plan so guests can keep ordering.${freeLine(r)}`],
+  grace: (r, st) => ["Action needed: ChopCue ordering will pause", `The plan for ${oneLine(r.name)} ended. Guests can keep ordering until ${fmtDay(st.graceEndsAt)}; after that ordering is paused (you can still sign in, and nothing is deleted). Pick a plan to continue.${freeLine(r)}`],
+  locked: (r, st) => ["ChopCue ordering is paused", `Guest ordering for ${oneLine(r.name)} is paused because no plan is active. Your menu, orders and settings are kept until ${fmtDay(st.dataKeptUntil)}. Sign in and pick a plan to turn ordering back on.${freeLine(r)}`],
 };
 async function billingSweep() {
   let changed = false;

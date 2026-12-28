@@ -313,6 +313,7 @@ test("reminder emails go out once", async () => {
     const first = await sent();
     assert.equal(first.length, 1, "one reminder for the one trial that is about to end");
     assert.equal(first[0].to, "admin@test.example"); assert.match(first[0].text, /https:\/\/chopcue\.com\.ng\/r\/test-restaurant\/billing/);
+    assert.match(first[0].text, /Free plan: up to 5 tables, free forever/, "the reminder tells a restaurant it can switch to Free");
     assert.equal((await sent()).length, 1, "the next sweeps do not repeat it");
   } finally { s.stop(); }
 });
@@ -441,5 +442,68 @@ test("super admin sets the default trial length without a redeploy; it applies t
       assert.equal((await api2("GET", url, sa2)).body.trialDays, 30, "kept after restart");
       assert.deepEqual((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
     } finally { s2.stop(); }
+  } finally { s.stop(); }
+});
+
+/* ---- notice period for restaurants that outgrew the Free plan ---- */
+test("a notice period keeps everything working, then the normal grace and lock follow", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const big = mk(c, 8, t0);
+  assert.equal(c.noticeDays, 30); assert.equal(cfg({ NOTICE_DAYS: "45" }).noticeDays, 45); assert.throws(() => cfg({ NOTICE_DAYS: "0" }), /NOTICE_DAYS/);
+  assert.equal(B.stateOf(c, big, now).status, "locked", "without a notice this restaurant would already be locked");
+  assert.deepEqual(B.giveNotice(c, big, undefined, "superadmin:owner", now), { ok: true, noticeEndsAt: new Date(now + 30 * DAY).toISOString() });
+  for (const d of [0, 15, 29]) { const st = B.stateOf(c, big, now + d * DAY); assert.deepEqual([st.status, st.ordering, st.canAddTable], ["notice", true, true]); }
+  assert.equal(B.stateOf(c, big, now).daysLeft, 30); assert.equal(B.stateOf(c, big, now).noticeEndsAt, new Date(now + 30 * DAY).toISOString());
+  assert.equal(B.stateOf(c, big, now + 31 * DAY).status, "grace");
+  assert.equal(B.stateOf(c, big, now + 38 * DAY).status, "locked");
+  assert.equal(big.billing.log.at(-1).action, "give-notice");
+});
+
+test("a notice only ever extends, and a restaurant that moves to Free or pays is unaffected by it", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const r = mk(c, 4, t0);
+  B.giveNotice(c, r, 30, "x", now); const first = r.billing.noticeEndsAt;
+  B.giveNotice(c, r, 10, "x", now + DAY); assert.equal(r.billing.noticeEndsAt, first, "a shorter notice never shortens");
+  assert.ok(B.giveNotice(c, r, 0, "x", now).error); assert.ok(B.giveNotice(c, r, 1.5, "x", now).error); assert.ok(B.giveNotice(c, r, 366, "x", now).error);
+  assert.equal(B.chooseFree(c, r, "m", now).ok, true); assert.equal(B.stateOf(c, r, now + 90 * DAY).status, "free");
+  const p = mk(c, 4, t0); B.applyPayment(c, p, { reference: "r", plan: "starter", interval: "annual", amountKobo: 1e7, now }); B.giveNotice(c, p, 5, "x", now);
+  assert.equal(B.stateOf(c, p, now + 10 * DAY).status, "active", "a paid year is not shortened or relabelled");
+  assert.equal(B.adminAction(c, mk(c, 6, t0), { action: "give-notice", days: "abc" }, "sa", now).error, "Days must be a whole number from 1 to 365.");
+});
+
+test("opening payments gives a restaurant over the Free limit the full notice, a small one a final week", () => {
+  const closed = B.loadConfig({}), open = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const big = mk(closed, 9, t0), small = mk(closed, 5, t0);
+  B.onPaymentsOpen(open, big, now); B.onPaymentsOpen(open, small, now);
+  assert.deepEqual([B.stateOf(open, big, now).status, B.stateOf(open, big, now).daysLeft], ["notice", 30]);
+  assert.deepEqual([B.stateOf(open, small, now).status, B.stateOf(open, small, now).daysLeft], ["trial", 7]);
+});
+
+test("the notice is mailed when given and again a week before it ends, with the Free plan explained", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY, closed = B.loadConfig({});
+  const r = mk(c, 8, t0); B.giveNotice(c, r, 30, "sa", now);
+  assert.deepEqual(B.dueReminders(c, r, now), ["notice"]);
+  assert.deepEqual(B.dueReminders(closed, r, now), ["notice"], "mailed even while payments are still closed: an operator chose to give it");
+  r.billing.notified.notice = "x";
+  assert.deepEqual(B.dueReminders(c, r, now + 10 * DAY), []);
+  assert.deepEqual(B.dueReminders(c, r, now + 24 * DAY), ["notice-7d"]);
+  const short = mk(c, 8, t0); B.giveNotice(c, short, 3, "sa", now);
+  assert.deepEqual(B.dueReminders(c, short, now), ["notice"], "a notice shorter than a week must not send both mails at once");
+});
+
+test("super admin can give notice over HTTP and the restaurant gets one email naming the Free plan", async () => {
+  const outbox = mkdtempSync(path.join(tmpdir(), "chopcue-notice-mail-"));
+  const s = await startServer(3340, { env: { SESSION_SECRET: "billing-test-secret-billing-test", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", MAIL_OUTBOX_DIR: outbox, BILLING_SWEEP_MS: "150" } });
+  try {
+    const api = client(s.base);
+    const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
+    const url = `/api/superadmin/restaurants/${DEMO}/billing`;
+    assert.equal((await api("POST", url, { ...sa, body: { action: "give-notice", days: -3 } })).status, 400);
+    const r = await api("POST", url, { ...sa, body: { action: "give-notice" } });
+    assert.equal(r.status, 200); assert.equal(r.body.billing.status, "notice"); assert.ok(r.body.billing.noticeEndsAt);
+    const mails = async () => { await new Promise((x) => setTimeout(x, 900)); return readdirSync(outbox).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(outbox, f), "utf8"))).filter((m) => /Notice:/.test(m.subject)); };
+    const got = await mails();
+    assert.equal(got.length, 1); assert.match(got[0].text, /Free plan: up to 5 tables, free forever/); assert.match(got[0].text, /Nothing changes until/);
+    assert.equal((await mails()).length, 1, "sent once");
   } finally { s.stop(); }
 });
