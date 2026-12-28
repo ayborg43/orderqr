@@ -175,7 +175,7 @@ window.cancelOrder = async (id) => {
   if (!confirm('Cancel this order because the kitchen cannot fulfil it? The guest will be told.')) return;
   const { ok, data } = await kSend(UI.R('/orders/') + id, 'PATCH', { status: 'Cancelled' });
   // A paid order can only be voided by a manager (after refunding the guest): say so instead of failing silently.
-  if (!ok && data?.code === 'PAID_ORDER') alert(data.error);
+  if (!ok) alert(data?.code === 'PAID_ORDER' ? data.error : 'Could not cancel the order. Try again.');
   load();
 };
 $('#stations').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; station = b.dataset.s; render(); });
