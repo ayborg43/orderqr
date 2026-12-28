@@ -1257,7 +1257,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (p === "/account" || p === "/kitchen-password") {
     const staff = staffOnly(["manager"]); if (!staff) return;
     const acct = rest.staff.find((a) => a.username === staff.username);
-    if (req.method === "GET" && p === "/account") return json(res, 200, { username: acct.username, email: acct.email || "", mail: MAIL_ON && !!resetBase(req), kitchen: rest.staff.some((a) => a.role === "kitchen") });
+    if (req.method === "GET" && p === "/account") return json(res, 200, { username: acct.username, email: acct.email || "", mail: MAIL_ON && !!resetBase(req), kitchen: rest.staff.some((a) => a.username === "kitchen" && a.role === "kitchen") });
     if (req.method === "PATCH" && p === "/account") {
       const b = await bodyJson(req);
       const wantsEmail = Object.prototype.hasOwnProperty.call(b, "email"), wantsPw = b.newPassword !== undefined && b.newPassword !== "";
@@ -1291,7 +1291,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const b = await bodyJson(req), problem = passwordProblem(b.password);
       if (problem) return json(res, 400, { error: problem, field: "password" });
       if (await checkPassword(b.password, acct.hash)) return json(res, 400, { error: "Use a different password from your own.", field: "password" });
-      let k = rest.staff.find((a) => a.role === "kitchen");
+      let k = rest.staff.find((a) => a.username === "kitchen" && a.role === "kitchen");
       if (!k) { k = { username: "kitchen", role: "kitchen", hash: "" }; rest.staff.push(k); }
       k.hash = await hashPassword(b.password); clearAccountFails(slug, k.username);
       await persist(rest); endAll(clients.get(slug));
@@ -1431,6 +1431,13 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const recent = rest.orders.filter((o) => open(o) || Date.parse(o.createdAt) >= cutoff).reverse();
       list = recent.slice(0, limit); hasMore = recent.length > limit || rest.orders.length > recent.length || archivedOf(slug).orders > 0;
     }
+    // C6: an open ticket holding a dish that has been switched off since is marked, so the kitchen sees it before cooking.
+    const off = new Set(rest.menu.filter((m) => !m.available).map((m) => m.id));
+    if (off.size) list = list.map((o) => {
+      if (FINAL.has(o.status)) return o;
+      const gone = [...new Set((o.items || []).filter((i) => off.has(i.menuItemId)).map((i) => i.name))];
+      return gone.length ? { ...o, soldOutItems: gone } : o;
+    });
     return json(res, 200, { orders: list, hasMore, total: rest.orders.length + archivedOf(slug).orders });
   }
   if (req.method === "GET" && orderMatch) {
@@ -1565,6 +1572,16 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     Object.assign(item, c.value); await persist(rest); broadcast(slug, "menu", item);
     return json(res, 200, { item });
   }
+  // The kitchen can mark a dish sold out (and back) without a manager. Editing the menu stays manager-only.
+  const menuSold = p.match(/^\/menu\/([\w-]+)\/sold-out$/);
+  if (req.method === "PATCH" && menuSold) {
+    if (!staffOnly()) return;
+    const item = rest.menu.find((m) => m.id === menuSold[1]);
+    if (!item) return json(res, 404, { error: "Item not found" });
+    const b = await bodyJson(req); if (typeof b.soldOut !== "boolean") return json(res, 400, { error: "Send soldOut: true or false.", field: "soldOut" });
+    item.available = !b.soldOut;
+    await persist(rest); broadcast(slug, "menu", item); return json(res, 200, { item });
+  }
   const menuAvail = p.match(/^\/menu\/([\w-]+)\/availability$/);
   if (req.method === "PATCH" && menuAvail) {
     if (!staffOnly(["manager"])) return;
@@ -1572,6 +1589,34 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (!item) return json(res, 404, { error: "Item not found" });
     const b = await bodyJson(req); item.available = !!b.available;
     await persist(rest); broadcast(slug, "menu", item); return json(res, 200, { item });
+  }
+
+  // --- named staff logins (manager): one login per person, so changes show who made them ---
+  if (p === "/staff" || p.startsWith("/staff/")) {
+    if (!staffOnly(["manager"])) return;
+    const list = () => rest.staff.map((a) => ({ username: a.username, role: a.role }));
+    if (req.method === "GET" && p === "/staff") return json(res, 200, { staff: list() });
+    if (req.method === "POST" && p === "/staff") {
+      const b = await bodyJson(req), username = String(b.username ?? "").trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,23}$/.test(username)) return json(res, 400, { error: "Username: 3 to 24 letters, digits, dot, dash or underscore.", field: "username" });
+      if (b.role !== "waiter" && b.role !== "kitchen") return json(res, 400, { error: "Role must be waiter or kitchen.", field: "role" });
+      const problem = passwordProblem(b.password); if (problem) return json(res, 400, { error: problem, field: "password" });
+      if (rest.staff.some((a) => a.username.toLowerCase() === username.toLowerCase())) return json(res, 409, { error: "That username is already taken here.", field: "username" });
+      if (rest.staff.length >= 20) return json(res, 400, { error: "A restaurant can have up to 20 staff logins." });
+      rest.staff.push({ username, role: b.role, hash: await hashPassword(b.password) });
+      await persist(rest);
+      return json(res, 201, { staff: list() });
+    }
+    const one = p.match(/^\/staff\/([^/]+)$/);
+    if (req.method === "DELETE" && one) {
+      const name = decodeURIComponent(one[1]).toLowerCase(), acct = rest.staff.find((a) => a.username.toLowerCase() === name);
+      if (!acct) return json(res, 404, { error: "Staff login not found" });
+      if (acct.role === "manager") return json(res, 400, { error: "A manager login cannot be removed here.", code: "MANAGER_LOGIN" });
+      rest.staff = rest.staff.filter((a) => a !== acct);
+      await persist(rest); endAll(clients.get(slug)); // their open screens drop at once
+      return json(res, 200, { staff: list() });
+    }
+    return json(res, 404, { error: "Not found" });
   }
 
   // --- tables (manager) ---
