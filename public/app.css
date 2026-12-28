@@ -1090,3 +1090,5 @@ button.btn.small,.btn.small.plain{min-height:44px}
 .b-tools{display:flex;flex-wrap:wrap;gap:8px}
 .b-tools .btn{min-height:40px;padding:0 12px;font-size:14px}
 .dish.paused{cursor:default}
+
+.ticket .t-whole{margin:0;padding:0 16px 6px;font-size:13.5px;color:#5c7163}

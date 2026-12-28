@@ -93,9 +93,11 @@
         document.body.appendChild(gate);
       }
       const wrongRole = me && roles && !roles.includes(me.role);
+      let expired = false; try { expired = sessionStorage.getItem('chopcue-expired') === '1'; sessionStorage.removeItem('chopcue-expired'); } catch {}
       gate.innerHTML = `<form class="auth-card" id="authForm">
         <span class="auth-card__brand">${esc(rest?.name || 'Staff')}</span>
         <h2>Staff sign in</h2>
+        ${expired && !me ? '<p class="auth-card__msg" role="status"><b>You were signed out.</b> Sign in again to carry on. Orders are safe.</p>' : ''}
         ${wrongRole ? `<p class="auth-card__msg">You are signed in as <b>${esc(me.user)}</b> (${esc(me.role)}). This screen needs a ${esc(roles.join(' or '))} account.</p>` : '<p class="auth-card__msg">Kitchen and admin screens are for staff only. Guests order from the table QR code.</p>'}
         ${wrongRole ? '<button class="btn block" type="button" id="authSwitch">Sign in as someone else</button>' : `<label class="field"><span>Username</span><input type="text" id="authUser" autocomplete="username" required></label>
         <label class="field"><span>Password</span><input type="password" id="authPass" autocomplete="current-password" required></label>
