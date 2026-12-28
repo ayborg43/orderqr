@@ -1431,7 +1431,8 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       if (b.voidPaid !== true) return json(res, 409, { error: "This order is already paid. Cancel it only if you have refunded the guest: confirm to void it.", code: "PAID_ORDER", needs: "voidPaid" });
       o.payment = { ...o.payment, state: "void", voidedAt: new Date().toISOString(), voidedBy: staff.username };
     }
-    o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString() }); touchSession(rest, o);
+    if (o.status === b.status) return json(res, 200, { order: o }); // same status again: nothing to record
+    o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString(), by: staff.username }); touchSession(rest, o);
     await persist(rest, o); broadcast(slug, "order", o);
     return json(res, 200, { order: o });
   }
@@ -1447,6 +1448,19 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       o.payment = { state: "paid", method: "manual", confirmedAt: new Date().toISOString(), confirmedBy: staff.username }; touchSession(rest, o);
       await persist(rest, o); broadcast(slug, "order", o);
     }
+    return json(res, 200, { order: o });
+  }
+  // A wrong "Confirm collected" can be taken back by a manager, without cancelling the order. The old confirmation stays in paymentLog.
+  const undoMatch = p.match(/^\/orders\/([\w-]+)\/undo-payment$/);
+  if (req.method === "POST" && undoMatch) {
+    const staff = staffOnly(["manager"]); if (!staff) return;
+    const o = rest.orders.find((x) => x.id === undoMatch[1]);
+    if (!o) return orderGone(res, rest, undoMatch[1]);
+    if (o.payment.state === "void") return json(res, 409, { error: "This order was voided and cannot be changed.", code: "ORDER_VOID" });
+    if (o.payment.state !== "paid") return json(res, 409, { error: "This order is not marked as collected.", code: "NOT_PAID" });
+    (o.paymentLog ||= []).push({ action: "undo", at: new Date().toISOString(), by: staff.username, wasConfirmedAt: o.payment.confirmedAt, wasConfirmedBy: o.payment.confirmedBy });
+    o.payment = { state: "awaiting-collection" }; touchSession(rest, o);
+    await persist(rest, o); broadcast(slug, "order", o);
     return json(res, 200, { order: o });
   }
   // Invoice / receipt: opened from the guest's own order card via its private token, once collection is confirmed.
