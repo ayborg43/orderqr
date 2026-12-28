@@ -1090,3 +1090,4 @@ button.btn.small,.btn.small.plain{min-height:44px}
 .b-tools{display:flex;flex-wrap:wrap;gap:8px}
 .b-tools .btn{min-height:40px;padding:0 12px;font-size:14px}
 .dish.paused{cursor:default}
+.dt .o-note{display:inline-block;font-size:13.5px}

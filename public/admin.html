@@ -142,6 +142,9 @@ async function setOrderStatus(id, to, revert) {
   if (to === 'Cancelled' && paid) {
     if (!confirm(`Void paid order ${id}?\n\nThis order is already PAID (${fmt(o.total)}). Voiding it cancels the order and marks its receipt and invoice VOID. Only continue if you have refunded the guest.\n\nThis cannot be undone.`)) { revert && revert(); return; }
   } else if (to === 'Cancelled' && !confirm('Cancel order ' + id + '? The guest will see it as cancelled.')) { revert && revert(); return; }
+  // C14: moving an order backwards, or marking it served, changes what the guest and the kitchen see, so ask first.
+  else if (to !== 'Cancelled' && o && STATUS_FLOW.indexOf(to) < STATUS_FLOW.indexOf(o.status) && !confirm(`Put order ${id} back from ${o.status} to ${to}? The guest and the kitchen will see the change.`)) { revert && revert(); return; }
+  else if (to === 'Served' && o && o.status !== 'Served' && !confirm(`Mark order ${id} (${o.tableLabel}) as served?`)) { revert && revert(); return; }
   let { ok, status: code, data } = await send(UI.R('/orders/' + encodeURIComponent(id)), 'PATCH', paid && to === 'Cancelled' ? { status: to, voidPaid: true } : { status: to });
   if (code === 401) return location.reload();
   // The order was paid after this list loaded: ask once more, in the same words, before voiding it.
@@ -179,7 +182,7 @@ function renderOrders() {
   $('#ordersBox').innerHTML = list.length ? `<table class="dt"><thead><tr><th>Order</th><th>Table</th><th>Items</th><th class="num">Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
     ${list.map(o => `<tr><td data-label="Order"><span class="id">${esc(o.id)}</span><br><span class="muted">${new Date(o.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
       <td data-label="Table"><strong>${esc(o.tableLabel)}</strong></td>
-      <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}`).join('<br>')}</td>
+      <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}${i.note ? `<br><span class="muted o-note">Note: ${esc(i.note)}</span>` : ''}`).join('<br>')}</td>
       <td data-label="Total" class="num">${fmt(o.total)}</td>
       <td data-label="Payment">${o.payment?.state === 'void' ? `<strong>VOID</strong><br><span class="muted">Paid, then cancelled. Refund the guest.</span>` : o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
       <td data-label="Status">${statusCell(o)}</td></tr>`).join('')}</tbody></table>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
@@ -197,6 +200,8 @@ $('#ordersBox').addEventListener('click', async e => {
   const st = e.target.closest('[data-status]');
   if (st) { st.disabled = true; setOrderStatus(st.dataset.status, st.dataset.to, () => { st.disabled = false; }); return; }
   const c = e.target.closest('[data-confirm]'); if (!c) return;
+  const co = allOrders.find(x => x.id === c.dataset.confirm);
+  if (!confirm(`Confirm that ${co ? fmt(co.total) + ' was collected for ' + co.tableLabel + ' (' + co.id + ')' : c.dataset.confirm}?\n\nIt can only be reversed by voiding the order.`)) return;
   c.disabled = true;
   const { ok, data } = await send(UI.R('/orders/' + encodeURIComponent(c.dataset.confirm) + '/confirm-payment'), 'POST');
   if (ok) load();
@@ -290,7 +295,7 @@ function renderSummary(reqs) {
   $('#summary').innerHTML = [
     tile(cooking ? 'is-busy' : '', 'In the kitchen', cooking, ready ? `${ready} ready to serve` : 'None waiting to serve', '#orders'),
     tile(unpaid.length ? 'is-owed' : '', 'To collect', fmt(owed), unpaid.length ? `${unpaid.length} order${unpaid.length === 1 ? '' : 's'} not yet paid` : 'Everything collected', '#orders'),
-    tile('', 'Collected today', fmt(takings), `${ordersToday} order${ordersToday === 1 ? '' : 's'} today`, '#orders'),
+    tile('', 'Collected today', fmt(takings), `${paidToday.length} paid of ${ordersToday} order${ordersToday === 1 ? '' : 's'} today`, '#orders'),
     tile(reqs.length ? 'is-alert' : '', 'Staff calls', reqs.length, reqs.length ? esc(reqs.map(r => r.tableLabel).join(', ')) : 'No one waiting', reqs.length ? '#assist' : '#orders'),
   ].join('');
 }
