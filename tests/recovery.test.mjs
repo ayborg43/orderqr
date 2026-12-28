@@ -26,12 +26,12 @@ test("email reset: request, single-use link, old sessions end, notices are sent"
     assert.equal((await api("GET", `${base}/`)).body.passwordReset, true);
 
     // Email is set by the manager, who must prove the current password.
-    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "nope" } })).status, 403);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@diner.ng", currentPassword: "nope" } })).status, 403);
     assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "not-an-email", currentPassword: "admin123" } })).status, 400);
-    assert.equal((await api("PATCH", `${base}/account`, { body: { email: "boss@example.com", currentPassword: "admin123" } })).status, 401, "signed in only");
-    const set = await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "Boss@Example.com", currentPassword: "admin123" } });
-    assert.equal(set.status, 200); assert.equal(set.body.email, "boss@example.com");
-    assert.equal((await api("GET", `${base}/account`, { cookie: s.cookie })).body.email, "boss@example.com");
+    assert.equal((await api("PATCH", `${base}/account`, { body: { email: "boss@diner.ng", currentPassword: "admin123" } })).status, 401, "signed in only");
+    const set = await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "Boss@Diner.ng", currentPassword: "admin123" } });
+    assert.equal(set.status, 200); assert.equal(set.body.email, "boss@diner.ng");
+    assert.equal((await api("GET", `${base}/account`, { cookie: s.cookie })).body.email, "boss@diner.ng");
     await settle(outbox);
 
     // Unknown names and accounts without email get the same reply and no mail.
@@ -44,7 +44,7 @@ test("email reset: request, single-use link, old sessions end, notices are sent"
     assert.equal((await api("POST", `${base}/auth/forgot`, { body: { identifier: "ADMIN" } })).status, 200);
     const [first] = await waitFor(() => { const m = mails(outbox); return m.length ? m : null; }) || [];
     assert.ok(first, "a reset mail was written");
-    assert.equal(first.to, "boss@example.com");
+    assert.equal(first.to, "boss@diner.ng");
     assert.match(first.text, new RegExp(`/r/${DEMO}/reset#t=`), "token is in the fragment, never the query string");
     const token = tokenIn(first);
 
@@ -70,18 +70,18 @@ test("a reset link made for one restaurant or one account does not work for anot
   const s = await startServer(3262, { env: { SESSION_SECRET: SECRET, MAIL_OUTBOX_DIR: outbox } });
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`;
-    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "admin123" } });
-    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
+    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@diner.ng", currentPassword: "admin123" } });
+    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@diner.ng" } });
     const token = tokenIn((await waitFor(() => mails(outbox)[0])));
     // Another restaurant on the same server refuses it.
     const other = await api("POST", "/api/restaurants", { body: { name: "Other Place", slug: "other-place", username: "owner1", password: "owner-pass-1", email: "other@place.example", tables: 2 } });
     assert.equal(other.status, 201);
     assert.equal((await api("POST", "/api/r/other-place/auth/reset", { body: { token, password: "fresh-password-1" } })).status, 400);
     // Changing the email on the account kills links already sent.
-    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "new@example.com", currentPassword: "admin123" } })).status, 200);
+    assert.equal((await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "new@diner.ng", currentPassword: "admin123" } })).status, 200);
     assert.equal((await api("POST", `${base}/auth/reset`, { body: { token, password: "fresh-password-1" } })).status, 400);
     // The old address is told.
-    assert.ok(await waitFor(() => mails(outbox).find((m) => m.to === "boss@example.com" && /email/i.test(m.subject) && /changed/.test(m.subject))));
+    assert.ok(await waitFor(() => mails(outbox).find((m) => m.to === "boss@diner.ng" && /email/i.test(m.subject) && /changed/.test(m.subject))));
   } finally { s.stop(); }
 });
 
@@ -334,9 +334,9 @@ test("a staff reset link does not work as a super admin link, or the other way r
   const s = await startServer(3299, { env: saEnv(outbox) });
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`;
-    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@example.com", currentPassword: "admin123" } });
+    await api("PATCH", `${base}/account`, { cookie: s.cookie, body: { email: "boss@diner.ng", currentPassword: "admin123" } });
     await settle(outbox);
-    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@example.com" } });
+    await api("POST", `${base}/auth/forgot`, { body: { identifier: "boss@diner.ng" } });
     const staffToken = tokenIn(await waitFor(() => mails(outbox)[0]));
     assert.equal((await api("POST", "/api/superadmin/auth/reset", { body: { token: staffToken, password: NEW_PW } })).body.code, "BAD_TOKEN");
     await api("POST", "/api/superadmin/auth/forgot", { body: { username: "owner" } });
