@@ -1152,9 +1152,15 @@ const FINAL = new Set(["Served", "Cancelled"]);
 const orderToken = () => crypto.randomBytes(12).toString("hex");
 // A table's "visit": orders belong to it until the table sits idle for 2 hours, the visit passes
 // 12 hours, or staff clear the table. A new diner therefore never sees the previous diner's orders or bill.
+// A visit whose orders are all finished and settled (served or cancelled, and paid or void or cancelled) ends after
+// 20 quiet minutes, so the next party is not shown the last party's bill even if nobody pressed "Clear table".
+const SETTLED_IDLE_MS = 20 * 60e3;
+const settled = (o) => FINAL.has(o.status) && (o.status === "Cancelled" || o.payment?.state === "paid" || o.payment?.state === "void");
 function currentSession(rest, tableId) {
   const s = rest.sessions?.[tableId], now = Date.now();
-  return s && now - s.lastAt <= SESSION_IDLE_MS && now - s.startedAt <= SESSION_MAX_MS ? s : null;
+  if (!s || now - s.lastAt > SESSION_IDLE_MS || now - s.startedAt > SESSION_MAX_MS) return null;
+  if (now - s.lastAt > SETTLED_IDLE_MS && rest.orders.every((o) => o.sessionId !== s.id || settled(o))) return null;
+  return s;
 }
 function openSession(rest, tableId) {
   rest.sessions ||= {};
@@ -1605,6 +1611,44 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const t = rest.tables.find((x) => x.id === closeTable[1]); if (!t) return json(res, 404, { error: "Table not found" });
     delete rest.sessions?.[t.id]; await persist(rest); notifyTable(slug, t.id);
     return json(res, 200, { ok: true });
+  }
+
+  // --- end-of-day report (manager): one day of orders and money, as JSON or CSV ---
+  if (req.method === "GET" && p === "/report") {
+    if (!staffOnly(["manager"])) return;
+    const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: APP_TZ }) : "");
+    const date = String(url.searchParams.get("date") || day(new Date().toISOString()));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return json(res, 400, { error: "Use a date like 2026-12-28.", field: "date" });
+    let pool_ = rest.orders;
+    if (archivedOf(slug).orders && pool) { // finished orders older than the archive window live only in the database
+      const lo = new Date(Date.parse(date) - 2 * 86400e3).toISOString(), hi = new Date(Date.parse(date) + 3 * 86400e3).toISOString();
+      const { rows } = await pool.query("SELECT data FROM orders WHERE slug = $1 AND data->>'createdAt' >= $2 AND data->>'createdAt' < $3", [slug, lo, hi]);
+      const have = new Set(pool_.map((o) => o.id));
+      pool_ = pool_.concat(rows.map((r) => r.data).filter((o) => !have.has(o.id)));
+    }
+    const made = pool_.filter((o) => day(o.createdAt) === date);
+    const collectedToday = pool_.filter((o) => o.payment?.state === "paid" && day(o.payment.confirmedAt) === date);
+    const sum = (l) => money(l.reduce((t, o) => t + (Number(o.total) || 0), 0));
+    const live = made.filter((o) => o.status !== "Cancelled");
+    const awaiting = live.filter((o) => o.payment?.state === "awaiting-collection");
+    const voided = made.filter((o) => o.payment?.state === "void");
+    if (url.searchParams.get("format") === "csv") {
+      const cell = (v) => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+      const rows = [["Order", "Time", "Table", "Status", "Payment", "Total (NGN)", "Collected by", "Collected at"]];
+      for (const o of made.sort((a, b) => orderSeq(a) - orderSeq(b))) rows.push([o.id, docTime(o.createdAt), o.tableLabel, o.status, o.payment?.state, o.total, o.payment?.confirmedBy || "", o.payment?.confirmedAt ? docTime(o.payment.confirmedAt) : ""]);
+      res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="orders-${date}.csv"`, "Cache-Control": "private, no-store" });
+      return res.end(rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n");
+    }
+    const byStaff = {}, items = {};
+    for (const o of collectedToday) { const k = o.payment.confirmedBy || "unknown"; const e = (byStaff[k] ||= { by: k, count: 0, total: 0 }); e.count++; e.total = money(e.total + (Number(o.total) || 0)); }
+    for (const o of live) for (const i of o.items || []) { const e = (items[i.name] ||= { name: i.name, qty: 0, revenue: 0 }); e.qty += i.qty; e.revenue = money(e.revenue + (Number(i.lineTotal) || 0)); }
+    return json(res, 200, {
+      date, timezone: APP_TZ,
+      orders: { placed: made.length, cancelled: made.filter((o) => o.status === "Cancelled").length, voided: voided.length, stillOpen: live.filter((o) => !FINAL.has(o.status)).length },
+      collected: { count: collectedToday.length, total: sum(collectedToday), byStaff: Object.values(byStaff) },
+      awaitingCollection: { count: awaiting.length, total: sum(awaiting) },
+      topItems: Object.values(items).sort((a, b) => b.qty - a.qty).slice(0, 10),
+    });
   }
 
   // --- settings (manager) ---
