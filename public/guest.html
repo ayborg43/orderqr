@@ -451,7 +451,7 @@ async function loadOrders() {
       if (seenStatus[o.id] && seenStatus[o.id] !== o.status && o.status === 'Ready') toast(`<strong>Order ${esc(o.id)} is ready</strong><br>It’s on its way to your table.`, 'ok');
       seenStatus[o.id] = o.status;
     }
-    $('#myOrders').innerHTML = paid.length ? `<h2>Your orders at this table</h2>` + paid.slice().reverse().map(orderCard).join('') : '';
+    $('#myOrders').innerHTML = paid.length ? `<h2>Your orders at this table</h2><p class="muted g-change">Need to change or cancel something? Tap <b>Call staff</b> and a waiter will help.</p>` + paid.slice().reverse().map(orderCard).join('') : '';
     activeOrder = paid.filter(o => o.status !== 'Served' && o.status !== 'Cancelled').at(-1) || null;
     renderStatus();
     const shown = doneId && $('#doneDlg').open && paid.find(o => o.id === doneId);
