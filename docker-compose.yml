@@ -49,6 +49,7 @@ services:
       GRACE_DAYS: ${GRACE_DAYS:-}
       RETENTION_DAYS: ${RETENTION_DAYS:-}
       BILLING_ENFORCE: ${BILLING_ENFORCE:-}
+      COLLECT_MANAGER_ONLY: ${COLLECT_MANAGER_ONLY:-}
       # Finished, paid orders leave memory (they stay in Postgres) after this many days; 0 = never.
       ARCHIVE_AFTER_DAYS: ${ARCHIVE_AFTER_DAYS:-14}
       MEMORY_WARN_MB: ${MEMORY_WARN_MB:-700}
