@@ -20,6 +20,7 @@ export const DAY = 86400e3;
 export const CURRENCY = "NGN";
 
 export const DEFAULT_PLANS = [
+  { id: "free", name: "Free", tables: 5, monthly: 0, annual: 0 },
   { id: "starter", name: "Starter", tables: 10, monthly: 10000, annual: 100000 },
   { id: "standard", name: "Standard", tables: 30, monthly: 15000, annual: 150000 },
   { id: "large", name: "Large", tables: 80, monthly: 30000, annual: 300000 },
@@ -43,11 +44,12 @@ export function parsePlans(raw) {
     const id = String(p?.id ?? "");
     if (!/^[a-z0-9-]{2,24}$/.test(id) || seen.has(id)) throw new Error(`BILLING_PLANS: bad or repeated plan id "${id}"`);
     seen.add(id);
-    const monthly = posInt(p.monthly, `plan ${id} monthly`, { min: 100, max: 1e8 });
+    const monthly = posInt(p.monthly, `plan ${id} monthly`, { min: 0, max: 1e8 });
+    if (monthly !== 0 && monthly < 100) throw new Error(`plan ${id} monthly must be 0 (a free plan) or at least 100`);
     return {
       id, name: String(p.name || id).slice(0, 40),
       tables: posInt(p.tables, `plan ${id} tables`, { min: 1, max: 1000 }),
-      monthly, annual: posInt(p.annual, `plan ${id} annual`, { min: 100, max: 1e9, fallback: monthly * 10 }),
+      monthly, annual: monthly === 0 ? 0 : posInt(p.annual, `plan ${id} annual`, { min: 100, max: 1e9, fallback: monthly * 10 }),
     };
   });
 }
@@ -75,6 +77,7 @@ export function loadConfig(env = process.env, { isProd = false } = {}) {
   };
 }
 
+export const isFreePlan = (plan) => !!plan && plan.monthly === 0;
 export const planById = (cfg, id) => cfg.plans.find((p) => p.id === id) || null;
 export const publicPlans = (cfg) => cfg.plans.map((p) => ({ ...p }));
 
@@ -123,6 +126,7 @@ export function stateOf(cfg, rest, now = Date.now()) {
   const endsAt = Math.max(trialEnds, paidUntil), graceEnds = endsAt + cfg.graceDays * DAY;
   let status;
   if (b.exempt) status = "exempt";
+  else if (isFreePlan(plan) && b.plan === plan.id) status = "free"; // a free plan never ends and never locks
   else if (now < endsAt) status = paidUntil > now ? "active" : "trial";
   else if (!cfg.paymentsOpen) status = "pilot";
   else if (now < graceEnds) status = "grace";
@@ -145,6 +149,7 @@ export function stateOf(cfg, rest, now = Date.now()) {
 export function quote(cfg, rest, planId, interval) {
   const plan = planById(cfg, planId);
   if (!plan) return { error: "Choose one of the listed plans.", field: "plan" };
+  if (isFreePlan(plan)) return { error: `${plan.name} needs no payment. Use “Switch to ${plan.name}” instead.`, field: "plan", code: "FREE_PLAN" };
   if (interval !== "monthly" && interval !== "annual") return { error: "Choose monthly or annual billing.", field: "interval" };
   const tables = (rest.tables || []).length;
   if (tables > plan.tables) return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. Remove tables or choose a bigger plan.`, field: "plan", code: "TOO_MANY_TABLES" };
@@ -172,7 +177,7 @@ export function applyPayment(cfg, rest, { reference, plan: planId, interval, amo
   const b = rest.billing;
   if (b.payments.some((p) => p.reference === reference)) return { duplicate: true };
   const plan = planById(cfg, planId);
-  if (!plan || (interval !== "monthly" && interval !== "annual")) return { error: "unknown plan or interval" };
+  if (!plan || isFreePlan(plan) || (interval !== "monthly" && interval !== "annual")) return { error: "unknown plan or interval" };
   const paidUntil = ms(b.paidUntil);
   const extend = b.plan === plan.id && b.interval === interval && paidUntil > now;
   const from = extend ? paidUntil : now;
@@ -189,6 +194,18 @@ export function applyPayment(cfg, rest, { reference, plan: planId, interval, amo
 export function audit(rest, by, action, detail = {}, now = Date.now()) {
   const log = rest.billing.log; log.push({ at: iso(now), by, action, ...detail });
   if (log.length > 100) log.splice(0, log.length - 100);
+}
+
+/* A manager moves to the free plan. It must fit the tables they already have, and it must not throw away a period
+   they have paid for: that one has to run out first. */
+export function chooseFree(cfg, rest, by, now = Date.now()) {
+  const plan = cfg.plans.find(isFreePlan);
+  if (!plan) return { error: "There is no free plan.", code: "NO_FREE_PLAN" };
+  const b = rest.billing, tables = (rest.tables || []).length;
+  if (b.plan === plan.id) return { ok: true, already: true };
+  if (tables > plan.tables) return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. Remove tables or choose a paid plan.`, field: "plan", code: "TOO_MANY_TABLES" };
+  if (ms(b.paidUntil) > now) return { error: "Your paid plan is still running. You can switch to Free when it ends.", code: "PAID_RUNNING" };
+  b.plan = plan.id; b.interval = null; audit(rest, by, "choose-free", { plan: plan.id }, now); return { ok: true };
 }
 
 /* Super admin controls. Each returns { error } or { ok }. */

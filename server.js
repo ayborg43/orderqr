@@ -1309,6 +1309,12 @@ async function handleRestaurantApi(req, res, url, rest, p) {
         return json(res, 502, { error: "Could not start the payment. Please try again in a moment.", code: "PAYSTACK" });
       }
     }
+    if (req.method === "POST" && p === "/billing/free") {
+      const r = BILL.chooseFree(BCFG, rest, `manager:${staff.username}`);
+      if (r.error) return json(res, r.code === "NO_FREE_PLAN" ? 404 : 400, { error: r.error, field: r.field, code: r.code });
+      await persist(rest);
+      return json(res, 200, bill());
+    }
     // The page Paystack sends the manager back to calls this, so the plan turns on at once even if the webhook is late.
     if (req.method === "GET" && p === "/billing/verify") {
       const ref = String(url.searchParams.get("reference") || "").slice(0, 120);

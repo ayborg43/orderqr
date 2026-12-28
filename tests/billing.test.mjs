@@ -15,7 +15,7 @@ const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const 
 /* ---- rules (pure, explicit clock) ---- */
 test("plans are config-driven and a bad config stops loudly", () => {
   const c = cfg();
-  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
+  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
   assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
   const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
   assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
@@ -371,4 +371,46 @@ test("a restaurant created while payments are open is never touched by the openi
   assert.ok(!(r.billing.log || []).some((l) => l.action === "payments-opened"));
   // created while closed: no stamp until payments open
   const c = mk(B.loadConfig({}), 5, t0); assert.equal(c.billing.openedAt, undefined);
+});
+
+test("a free plan never locks, cannot be paid for, and fits only small restaurants", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z");
+  const big = mk(c, 6, t0), small = mk(c, 4, t0);
+  assert.equal(B.chooseFree(c, big, "m", t0).code, "TOO_MANY_TABLES");
+  assert.equal(big.billing.plan, "standard", "a refused switch changes nothing");
+  assert.equal(B.chooseFree(c, small, "m", t0).ok, true);
+  for (const d of [1, 20, 400]) {
+    const st = B.stateOf(c, small, t0 + d * DAY);
+    assert.equal(st.status, "free"); assert.equal(st.ordering, true); assert.equal(st.tableLimit, 5); assert.equal(st.planName, "Free");
+  }
+  assert.equal(B.stateOf(c, small, t0).canAddTable, true);
+  small.tables.push({ id: "5" });
+  assert.equal(B.stateOf(c, small, t0).canAddTable, false, "the 5-table cap still applies");
+  assert.deepEqual(B.dueReminders(c, small, t0 + 400 * DAY), [], "no payment reminders on a free plan");
+  assert.equal(B.quote(c, small, "free", "monthly").code, "FREE_PLAN");
+  assert.ok(B.applyPayment(c, small, { reference: "x", plan: "free", interval: "monthly", now: t0 }).error);
+  assert.equal(B.chooseFree(c, small, "m", t0).already, true);
+  // a paid period that is still running is not thrown away
+  const paid = mk(c, 3, t0);
+  B.applyPayment(c, paid, { reference: "p1", plan: "starter", interval: "monthly", amountKobo: 1e6, now: t0 });
+  assert.equal(B.chooseFree(c, paid, "m", t0 + DAY).code, "PAID_RUNNING");
+  assert.equal(B.chooseFree(c, paid, "m", t0 + 40 * DAY).ok, true);
+  // a paid plan can be bought again from free
+  B.applyPayment(c, small, { reference: "p2", plan: "standard", interval: "monthly", amountKobo: 1e6, now: t0 + 50 * DAY });
+  assert.equal(B.stateOf(c, small, t0 + 51 * DAY).status, "active");
+  assert.throws(() => cfg({ BILLING_PLANS: JSON.stringify([{ id: "tiny", tables: 1, monthly: 50 }]) }), /0 \(a free plan\) or at least 100/);
+});
+
+test("free plan over HTTP: listed, cannot be checked out, and switching is checked against the tables", async () => {
+  const s = await startServer(3353, { env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  try {
+    const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
+    const plans = await api("GET", "/api/billing/plans");
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ["free", "starter", "standard", "large"]);
+    const c = await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "free", interval: "monthly" } });
+    assert.equal(c.status, 400); assert.equal(c.body.code, "FREE_PLAN");
+    const f = await api("POST", `${base}/billing/free`, { ...as, body: {} });
+    assert.equal(f.status, 400); assert.equal(f.body.code, "TOO_MANY_TABLES", "the demo has more than 5 tables");
+    assert.notEqual((await api("GET", `${base}/billing`, as)).body.plan, "free");
+  } finally { s.stop(); }
 });
