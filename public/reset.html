@@ -32,6 +32,7 @@
     <label class="field"><span>Type it again</span><input type="password" id="again" maxlength="200" autocomplete="new-password" required></label>
     <p class="hint">At least 8 characters</p>
     <p class="inline-err" id="err" role="alert" hidden></p>
+    <p id="newLink" hidden><a class="btn secondary" id="newLinkA" href="/login#forgot">Ask for a new link</a></p>
     <button class="btn lg block" type="submit" id="go">Save new password</button>
   </form>
   <div class="hub__card" id="done" hidden>
@@ -48,19 +49,20 @@ $$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
 const token = new URLSearchParams(location.hash.slice(1)).get('t') || '';
 history.replaceState(null, '', location.pathname);
 $('#loginLink').href = '/login?r=' + encodeURIComponent(UI.rid || '');
-function fail(msg, field) { $('#err').innerHTML = icon('alert') + '<span>' + UI.esc(msg) + '</span>'; $('#err').hidden = false; const el = field && $('#' + field); if (el) el.focus(); }
-if (!token) fail('This reset link is incomplete. Open the link from your email again, or ask for a new one.');
+$('#newLinkA').href = '/login?r=' + encodeURIComponent(UI.rid || '') + '#forgot';
+function fail(msg, field, offerNew) { $('#newLink').hidden = !offerNew; $('#err').innerHTML = icon('alert') + '<span>' + UI.esc(msg) + '</span>'; $('#err').hidden = false; const el = field && $('#' + field); if (el) el.focus(); }
+if (!token) fail('This reset link is incomplete. Open the link from your email again, or ask for a new one.', null, true);
 $('#form').onsubmit = async (e) => {
   e.preventDefault(); $('#err').hidden = true;
   const pw = $('#password').value;
-  if (!token) return fail('This reset link is incomplete. Ask for a new one.');
+  if (!token) return fail('This reset link is incomplete. Ask for a new one.', null, true);
   if (pw.length < 8) return fail('Password must be at least 8 characters.', 'password');
   if (pw !== $('#again').value) return fail('The two passwords don’t match.', 'again');
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Saving…';
   const { ok, data } = await send(UI.R('/auth/reset'), 'POST', { token, password: pw });
   if (ok) { $('#form').hidden = true; $('#done').hidden = false; return; }
   btn.disabled = false; btn.textContent = 'Save new password';
-  fail(data.error || 'Could not save the password. Try again.', data.code === 'BAD_TOKEN' ? null : 'password');
+  fail(data.error || 'Could not save the password. Try again.', data.code === 'BAD_TOKEN' ? null : 'password', data.code === 'BAD_TOKEN');
 };
 </script>
 </body>
