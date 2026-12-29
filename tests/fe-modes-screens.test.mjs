@@ -141,7 +141,10 @@ test('QA round 2: shop WhatsApp uses waNum, month names, quote error clears, no 
 
 test('pricing page: Share a menu and Events plan cards are built from the server, no prices written on the page', () => {
   const p = readFileSync(new URL('../public/pricing.html', import.meta.url), 'utf8');
-  assert.match(p, /\/api\/billing\/plans\?mode=/);
+  const hm = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(readFileSync(new URL('../public/site.js', import.meta.url), 'utf8'), /\/api\/billing\/plans\?mode=/);
+  assert.match(hm, /id="plans-shop"/); assert.match(hm, /id="plans-events"/); assert.match(hm, /role="tab"/);
+  assert.ok(!/₦5,000|₦10,000|500 items|100 confirmed/.test(hm), 'no hard-coded mode prices on home');
   assert.match(p, /id="plans-shop"/); assert.match(p, /id="plans-events"/);
   assert.ok(!/₦5,000|₦10,000|500 items|100 confirmed/.test(p), 'no hard-coded mode prices');
   const j = readFileSync(new URL('../public/site.js', import.meta.url), 'utf8');
