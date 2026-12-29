@@ -1237,3 +1237,25 @@ button.cal__c{cursor:pointer;font-weight:700}
 .ckev h3{margin:0 0 6px}
 .cal__c--busy{background:#fde4e0;color:#7a1d12;border-color:#c0392b}
 .cal__dot--busy{background:#c0392b}
+
+/* Sheet: the error sits in the sticky footer so it is always visible next to Save */
+.sheet__foot{flex-wrap:wrap}
+.sheet__foot>.inline-err{flex:1 0 100%;margin:0}
+/* Share a menu item rows: text first, buttons below on a phone */
+@media (max-width:720px){
+  .avail-row.srow{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"thumb name" "thumb btns";row-gap:8px}
+  .avail-row.srow>div:nth-child(2){grid-area:name}
+  .avail-row.srow>.srow__btns{grid-area:btns;margin-left:0!important;justify-self:start;flex-wrap:wrap}
+/* Phones: legal tables stack into cards, and the WhatsApp button is smaller and leaves room under the last line. */
+@media(max-width:600px){
+  .legal__table,.legal__table tbody{display:block}
+  .legal__table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .legal__table tr{display:block;border:1px solid var(--line-soft);border-radius:12px;padding:6px 0;margin-bottom:12px}
+  .legal__table td{display:block;border:0;padding:6px 14px;min-width:0!important}
+  .legal__table td::before{content:attr(data-label);display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:700}
+}
+@media(max-width:480px){
+  .wa-fab{width:44px;min-height:44px;height:44px;right:12px;opacity:.94}
+  .wa-fab svg{width:20px;height:20px}
+  body:has(.wa-fab:not([hidden])){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+}

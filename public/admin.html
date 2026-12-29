@@ -82,7 +82,6 @@ if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
   <a href="#menu" data-spy><span data-ic="menu"></span>Menu</a>
   <a href="#stock" data-spy><span data-ic="receipt"></span>Stock</a>
   <a href="#tables" data-spy><span data-ic="qr"></span>Tables</a>
-  <a href="#settings" data-spy><span data-ic="sliders"></span>Charges</a>
 </nav>
 <dialog class="sheet" id="dishDlg" aria-labelledby="dishTitle">
   <div class="sheet__strip glaze glaze-mains"></div>
@@ -221,8 +220,13 @@ $('#ordersBox').addEventListener('click', async e => {
   else { c.disabled = false; alert(data?.code === 'ORDER_CANCELLED' ? data.error : 'Could not confirm collection. Try again.'); if (data?.code === 'ORDER_CANCELLED') load(); }
 });
 
+let menuSig = null;
 function renderMenu(m) {
   menuItems = m.items;
+  // The Stock panel follows the menu: refresh it when a dish is added, removed, renamed or switched.
+  const sig = m.items.map((i) => i.id + '|' + i.name + '|' + i.available).join(',');
+  if (menuSig !== null && sig !== menuSig && typeof M !== 'undefined' && $('#stockBox')) M.stock($('#stockBox'));
+  menuSig = sig;
   const cats = [...new Set(m.items.map(i => i.category))];
   $('#menuAdmin').innerHTML = cats.map(cat => `<div class="panel avail-group"><h3><i class="${glaze(cat)}"></i>${esc(cat)}</h3>
     ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}<div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>

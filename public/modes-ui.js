@@ -39,8 +39,8 @@ const M = (() => {
   function sheet(title, body, onSubmit, { submit = 'Save', danger } = {}) {
     let d = $('#mSheet'); if (d) d.remove();
     d = document.createElement('dialog'); d.className = 'sheet'; d.id = 'mSheet'; d.setAttribute('aria-labelledby', 'mSheetT');
-    d.innerHTML = `<button type="button" class="sheet__close" aria-label="Close" data-close></button><form novalidate><div class="sheet__body"><h3 class="sheet__title" id="mSheetT">${esc(title)}</h3>${body}<p class="inline-err" role="alert" hidden id="mErr"></p></div>
-      <div class="sheet__foot">${danger ? `<button class="btn danger plainish" type="button" id="mDanger">${esc(danger.label)}</button>` : ''}<button class="btn secondary" type="button" data-close>Cancel</button><button class="btn block" type="submit">${esc(submit)}</button></div></form>`;
+    d.innerHTML = `<button type="button" class="sheet__close" aria-label="Close" data-close></button><form novalidate><div class="sheet__body"><h3 class="sheet__title" id="mSheetT">${esc(title)}</h3>${body}</div>
+      <div class="sheet__foot"><p class="inline-err" role="alert" hidden id="mErr"></p>${danger ? `<button class="btn danger plainish" type="button" id="mDanger">${esc(danger.label)}</button>` : ''}<button class="btn secondary" type="button" data-close>Cancel</button><button class="btn block" type="submit">${esc(submit)}</button></div></form>`;
     document.body.appendChild(d);
     $$('[data-close]', d).forEach((b) => { if (b.classList.contains('sheet__close')) b.innerHTML = icon('x'); b.onclick = () => d.close(); });
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
@@ -111,5 +111,7 @@ const M = (() => {
     }, { submit: 'Save' });
   }
 
-  return { frame, err, copy, sheet, sharePanel, stock, num, day, when, origin, qrSvg };
+  /* Nigerian numbers as people type them (0803..., +234 803..., 803...) to the digits WhatsApp links need (234803...). */
+  const waNum = (v) => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '234' + d.slice(1); else if (/^[789]\d{9}$/.test(d)) d = '234' + d; return d; };
+  return { waNum, frame, err, copy, sheet, sharePanel, stock, num, day, when, origin, qrSvg };
 })();

@@ -38,7 +38,7 @@
   <div class="signup__intro">
     <p class="n-kicker">Get started</p>
     <h1 id="h1">Create your restaurant</h1>
-    <p class="n-sub">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up. Every new restaurant starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (up to 5 tables, free forever).</p>
+    <p class="n-sub" id="intro">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up. Every new restaurant starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (up to 5 tables, free forever).</p>
     <ul class="n-checks signup__points">
       <li data-m="restaurant"><span data-ic="checkCircle"></span> A menu builder with photos, prices and categories</li>
       <li data-m="restaurant"><span data-ic="checkCircle"></span> Printable QR cards for every table</li>
@@ -50,7 +50,7 @@
       <li data-m="events"><span data-ic="checkCircle"></span> Deposit and balance records, calendar and checklist</li>
       <li data-m="events"><span data-ic="checkCircle"></span> Staff, suppliers and a shopping list. No tables, no kitchen screen</li>
     </ul>
-    <p class="muted signup__note">Guests order from the table; a waiter collects payment in person, and confirmed orders unlock invoice and receipt downloads for the guest. Already have a restaurant? <a href="/login">Log in</a>.</p>
+    <p class="muted signup__note" id="note">Guests order from the table; a waiter collects payment in person, and confirmed orders unlock invoice and receipt downloads for the guest. Already have a restaurant? <a href="/login">Log in</a>.</p>
   </div>
 
   <form class="hub__card signup__form" id="form" novalidate>
@@ -127,27 +127,44 @@ $('#origin').textContent = location.host + '/r/';
 
 
 /* ---------- Step 1: what do you run? ---------- */
+let freeSay = { shop: 'a small number of items', events: 'a few confirmed events a month' };
 const MODES = {
-  restaurant: { h1: 'Create your restaurant', name: 'Restaurant name', ph: 'Lagos Grill House', btn: 'Create restaurant', pre: '/r/' },
-  shop: { h1: 'Create your shop link', name: 'Business name', ph: 'Mama Put Kitchen', btn: 'Create my shop link', pre: '/r/' },
-  events: { h1: 'Create your events page', name: 'Business name', ph: 'Zaza Events and Catering', btn: 'Create my events page', pre: '/r/' },
+  restaurant: { title: 'Create your restaurant', who: 'restaurant', h1: 'Create your restaurant', name: 'Restaurant name', ph: 'Lagos Grill House', btn: 'Create restaurant', pre: '/r/' },
+  shop: { title: 'Create your shop link', who: 'business', h1: 'Create your shop link', name: 'Business name', ph: 'Mama Put Kitchen', btn: 'Create my shop link', pre: '/r/' },
+  events: { title: 'Create your events page', who: 'business', h1: 'Create your events page', name: 'Business name', ph: 'Zaza Events and Catering', btn: 'Create my events page', pre: '/r/' },
 };
+const INTRO = {
+  restaurant: $('#intro').innerHTML, note: $('#note').innerHTML,
+};
+const introFor = (m) => m === 'shop'
+  ? 'Your business gets its own link, a page with your items and photos, and a basket that sends each order to your WhatsApp. You can add items and photos after signing up. Every new account starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (' + freeSay.shop + ', free forever).'
+  : 'Your business gets its own link, a public enquiry form, packages, quotes, a calendar and a checklist for each event. You can add packages and dishes after signing up. Every new account starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (' + freeSay.events + ', free forever).';
+const noteFor = (m) => m === 'shop'
+  ? 'Customers choose items on your page and send the order to your WhatsApp. You agree payment and delivery with them directly. Already have an account? <a href="/login">Log in</a>.'
+  : 'Customers send an enquiry, and you reply with a quote. Deposits and balances are records you keep; ChopCue does not take payment for you. Already have an account? <a href="/login">Log in</a>.';
 const modeNow = () => $('input[name=mode]:checked').value;
 function applyMode() {
   const m = modeNow(), c = MODES[m], rest = m === 'restaurant';
   $('#h1').textContent = c.h1; $('#nameLbl').textContent = c.name; $('#name').placeholder = c.ph; $('#go').textContent = c.btn;
+  document.title = c.title + ' · ChopCue';
+  $('#intro').innerHTML = rest ? INTRO.restaurant : esc(introFor(m)); $('#note').innerHTML = rest ? INTRO.note : noteFor(m);
   $('#tablesFld').hidden = !rest; $('#kitchenFld').hidden = !rest;
   $$('.signup__points li').forEach((li) => { li.hidden = li.dataset.m && li.dataset.m !== m; });
   try { history.replaceState(null, '', m === 'restaurant' ? location.pathname : '?mode=' + m); } catch {}
 }
 { const q = new URLSearchParams(location.search).get('mode'); const el = q && $('input[name=mode][value="' + q + '"]'); if (el) el.checked = true; }
 $$('input[name=mode]').forEach((r) => r.addEventListener('change', applyMode));
+// Free-plan wording comes from the plans the server really offers, so it never goes stale.
+['shop', 'events'].forEach((m) => api('/api/billing/plans?mode=' + m).then((r) => {
+  const list = r.ok && (Array.isArray(r.data) ? r.data : r.data.plans); const f = list && list.find((p) => p.monthly === 0);
+  if (f && f.limit && f.limit.label) { freeSay[m] = 'up to ' + f.limit.label; if (modeNow() === m) applyMode(); }
+}).catch(() => {}));
 
 /* ---------- Rules (the server enforces the same ones) ---------- */
 const USER_BAD = /[^A-Za-z0-9._-]/g;
 const SLUG_OK = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RULES = {
-  name: (v) => { v = v.trim(); return v.length < 2 || v.length > 60 ? 'Enter your restaurant name (2–60 characters).' : ''; },
+  name: (v) => { v = v.trim(); return v.length < 2 || v.length > 60 ? 'Enter your ' + (modeNow() === 'restaurant' ? 'restaurant' : 'business') + ' name (2–60 characters).' : ''; },
   slug: (v) => !v ? 'Choose a web address.' : (v.length < 3 || v.length > 40 || !SLUG_OK.test(v)) ? 'Use 3–40 letters, numbers and single hyphens.' : slugState.bad && slugState.slug === v ? slugState.bad : '',
   username: (v) => /\s/.test(v) ? 'Username can’t contain spaces.' : /^kitchen(-screen)?$/i.test(v) ? 'That username is kept for the kitchen screen.' : !/^[A-Za-z0-9._-]{3,32}$/.test(v) ? 'Use 3–32 letters, numbers, dots, dashes or underscores.' : '',
   password: (v) => v.length < 8 ? 'Password must be at least 8 characters.' : '',

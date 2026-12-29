@@ -83,3 +83,38 @@ test('terms and privacy carry a clearly marked draft section for the legal revie
     assert.match(h, /id="draft-modes"/); assert.match(h, /DRAFT for the legal reviewer/); assert.match(h, /Not yet part of/);
   }
 });
+
+test('QA fixes: sign-up wording follows the mode, plan page counts items or events, no "0 tables"', () => {
+  const s = read('signup.html');
+  assert.match(s, /introFor/); assert.match(s, /noteFor/); assert.match(s, /document\.title = c\.title/);
+  assert.match(s, /'business'/);
+  const b = read('billing.html');
+  assert.match(b, /MODEW/); assert.match(b, /limit\.label/); assert.match(b, /eventsThisMonth/); assert.match(b, /freeText/);
+  assert.ok(!/allows up to 5 tables and never ends/.test(b));
+});
+
+test('QA fixes: WhatsApp numbers get the country code, sheet errors sit by Save, limit note is visible', () => {
+  const m = read('modes-ui.js');
+  assert.match(m, /waNum/); assert.match(read('events-admin.html'), /wa\.me\/\$\{esc\(M\.waNum\(e\.phone\)\)\}/);
+  assert.match(m, /<div class="sheet__foot"><p class="inline-err"[^>]*id="mErr"/);
+  const a = read('shop-admin.html'); assert.match(a, /id="limitNote"/); assert.match(a, /reached the limit of/);
+  // the number helper itself
+  const waNum = new Function('return ' + m.match(/const waNum = (\(v\) => \{.*?\});\n/)[1].replace(/\n/g, ' '))();
+  for (const [i, o] of [['08031234567', '2348031234567'], ['+234 803 123 4567', '2348031234567'], ['2348031234567', '2348031234567'], ['8031234567', '2348031234567'], ['0803-123-4567', '2348031234567']]) assert.equal(waNum(i), o, i);
+});
+
+test('QA fixes: login, staff popup and pricing sections no longer say restaurant-only things on other modes', () => {
+  assert.ok(!/Logins belong to one restaurant/.test(read('login.html')));
+  assert.match(read('ui.js'), /the account owner/);
+  const p = read('pricing.html');
+  for (const m of ['restaurant', 'shop', 'events']) assert.ok(p.includes('data-for="' + m + '"'), m);
+  assert.match(p, /el\.dataset\.for !== t/);
+});
+
+test('QA fixes: booking errors clear, packages without a maximum say "or more", restaurant Stock follows the menu, five tabs fit', () => {
+  assert.match(read('book.html'), /addEventListener\('input', \(\) => setErr\(f, ''\)\)/);
+  assert.match(read('events-admin.html'), /or more/);
+  assert.match(read('admin.html'), /menuSig/);
+  const tabs = read('admin.html').match(/<nav class="a-tabs"[\s\S]*?<\/nav>/)[0];
+  assert.ok((tabs.match(/<a /g) || []).length <= 4);
+});
