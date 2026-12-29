@@ -39,8 +39,8 @@
       {
         id: 'starter', name: 'Starter', price: 10000, yearly: 100000,
         blurb: 'For a cafe or a small restaurant.',
-        tables: 10,
-        features: ['Up to 10 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display with station filters', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        tables: 15,
+        features: ['Up to 15 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display with station filters', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
         cta: { label: 'Start free trial', href: '/signup' },
       },
       {
@@ -53,8 +53,8 @@
       {
         id: 'large', name: 'Large', price: 30000, yearly: 300000,
         blurb: 'For big rooms and lounges.',
-        tables: 80,
-        features: ['Up to 80 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display with station filters', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
+        tables: 120,
+        features: ['Up to 120 tables with QR cards', 'Your own menu, prices and dish photos', 'Kitchen display with station filters', 'Admin dashboard and receipts', 'Manager and kitchen logins'],
         cta: { label: 'Start free trial', href: '/signup' },
       },
     ],
@@ -113,7 +113,7 @@
     el.innerHTML = SITE.plans.map((p) => {
       const href = p.cta.demo ? '#' : p.cta.href;
       return '<article class="n-plan' + (p.featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
-        (p.featured ? '<span class="n-plan__tag">Most restaurants start here</span>' : '') +
+        (p.featured ? '<span class="n-plan__tag">Most popular</span>' : '') +
         '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(p.blurb) + '</p>' +
         priceHtml(p, yearly) +
         '<ul>' + p.features.map((f) => '<li>' + esc(f) + '</li>').join('') + '</ul>' +

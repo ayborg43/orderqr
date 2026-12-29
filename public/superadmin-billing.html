@@ -131,7 +131,7 @@ $('#dlgForm').onsubmit = async (e) => {
 (async () => {
   const { ok, data } = await api('/api/superadmin/settings');
   if (!ok || typeof data.trialDays !== 'number') return;
-  $('#trialDays').value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays != null ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; $('#trialBox').style.display = 'grid'; $('#trialBox').hidden = false;
+  $('#trialDays').value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays === true ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; $('#trialBox').style.display = 'grid'; $('#trialBox').hidden = false;
 })();
 // Share a menu and Events plan limits and prices.
 const MP = { mpFreeItems: ['shop', 'freeItems'], mpPaidItems: ['shop', 'paidItems'], mpShopPrice: ['shop', 'paidMonthly'], mpFreeEv: ['events', 'freeEventsPerMonth'], mpPaidEv: ['events', 'paidEventsPerMonth'], mpEvPrice: ['events', 'paidMonthly'] };
@@ -166,7 +166,7 @@ $('#trialBox').onsubmit = async (e) => {
   const { ok, data } = await send('/api/superadmin/settings', 'PUT', { trialDays: raw === '' ? null : Number(raw) });
   btn.disabled = false; btn.textContent = 'Save';
   if (!ok) { say(data.error || 'Could not save. Try again.', true); inp.focus(); return; }
-  inp.value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays != null ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; say('Saved. New restaurants now get ' + data.trialDays + ' trial day' + (data.trialDays === 1 ? '' : 's') + '.', false);
+  inp.value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays === true ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; say('Saved. New restaurants now get ' + data.trialDays + ' trial day' + (data.trialDays === 1 ? '' : 's') + '.', false);
 };
 load();
 </script>
