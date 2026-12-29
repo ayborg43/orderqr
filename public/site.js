@@ -9,7 +9,7 @@
      - onlinePayment   : set to true on the day the Paystack keys are live. Until then the pages say "Online payment opens soon".
      - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
      - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
-     - plans[].tables  : keep equal to the backend limits (PLAN_TABLES_* in billing config) once billing is on. */
+     - plans[].tables  : keep equal to the backend limits (BILLING_PLANS in billing.js) once billing is on. */
 (() => {
   const SITE = {
     brand: 'ChopCue',
