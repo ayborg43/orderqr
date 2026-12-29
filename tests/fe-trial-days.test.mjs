@@ -6,7 +6,7 @@ test("super admin billing page has a default trial days box wired to the setting
   assert.match(page, /id="trialDays"/);
   assert.match(page, /Default trial days/);
   assert.match(page, /\/api\/superadmin\/settings/);
-  assert.match(page, /'PATCH', \{ trialDays: Number\(raw\) \}/);
+  assert.match(page, /'PUT', \{ trialDays: raw === '' \? null : Number\(raw\) \}/);
   assert.match(page, /0 to 365/);
 });
 test("the box stays hidden when the server has no such setting", () => {
