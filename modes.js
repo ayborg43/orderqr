@@ -81,6 +81,9 @@ function cleanEnquiryUpdate(e, b) {
   }
   if (b.note !== undefined) v.note = oneLine(b.note, 600);
   const next = { ...e, ...v };
+  if (!next.quoteAmount && ["quoteAmount", "depositAmount", "depositPaid", "balancePaid"].some((x) => x in v)) { // only when money fields are being edited
+    if (["depositAmount", "depositPaid", "balancePaid"].some((x) => next[x] > 0)) return { error: "Add the quote first. A deposit or payment can only be recorded once the event has a quote.", field: "quoteAmount", code: "QUOTE_REQUIRED" };
+  }
   if ((next.depositAmount || 0) > (next.quoteAmount || 0) && next.quoteAmount) return { error: "The deposit can't be more than the quote.", field: "depositAmount" };
   if ((next.depositPaid || 0) + (next.balancePaid || 0) > (next.quoteAmount || 0) && next.quoteAmount) return { error: "Payments recorded are more than the quote.", field: "balancePaid" };
   return { value: v };
@@ -163,6 +166,18 @@ function takeStock(rest, lines, ref) {
   }
   return changed;
 }
+/* An order was cancelled: put its dishes back on the shelf (only counted dishes). Returns the dishes that changed. */
+function returnStock(rest, lines, ref) {
+  const changed = [];
+  for (const [id, qty] of sumLines(lines)) {
+    const m = rest.menu.find((x) => x.id === id);
+    if (!m || !isTracked(m)) continue;
+    const before = m.stock; m.stock = Math.min(1e6, before + qty); syncSoldOut(m);
+    logStock(rest, { itemId: m.id, name: m.name, type: "return", qty, before, after: m.stock, by: "", note: ref || "" });
+    changed.push(m);
+  }
+  return changed;
+}
 /* What guests may see: counts stay private. */
 const publicItem = (m) => { const { stock, lowStockAt, autoSoldOut, ingredients, ...rest } = m; return rest; };
 const inventoryView = (rest) => rest.menu.filter(isTracked).map((m) => ({ id: m.id, name: m.name, category: m.category, stock: m.stock, lowStockAt: Number.isInteger(m.lowStockAt) ? m.lowStockAt : null, low: isLow(m), out: m.stock <= 0, available: m.available !== false }));
@@ -231,5 +246,5 @@ function calendar(rest, ym) {
 }
 
 export { MODES, modeOf, cleanWhatsapp, buildShopOrder, cleanPackage, cleanEnquiry, cleanEnquiryUpdate, STATUSES, owing,
-  cleanStockFields, cleanIngredients, isTracked, isLow, syncSoldOut, adjustStock, checkStock, takeStock, publicItem, inventoryView, STOCK_TYPES,
+  cleanStockFields, cleanIngredients, isTracked, isLow, syncSoldOut, adjustStock, checkStock, takeStock, returnStock, publicItem, inventoryView, STOCK_TYPES,
   cleanContact, cleanChecklistItem, cleanEventMenu, cleanTeam, shoppingList, calendar, CONTACT_KINDS };
