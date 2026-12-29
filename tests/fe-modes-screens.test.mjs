@@ -63,7 +63,7 @@ test('screens use the real routes: no "not available on this server yet" text an
 
 test('super admin can set the Share a menu and Events plan limits and prices', () => {
   const s = read('superadmin-billing.html');
-  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'mpBasicItems', 'mpShopBasicPrice', 'mpBasicEv', 'mpEvBasicPrice', 'basicMonthly', 'basicItems', 'basicEventsPerMonth', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
+  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'mpBasicItems', 'mpBasicShopPrice', 'mpBasicEv', 'mpBasicEvPrice', 'basicMonthly', 'basicItems', 'basicEventsPerMonth', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
 });
 
 test('pricing: a tab per mode, restaurant prices exact, other modes have no placeholder notes', () => {

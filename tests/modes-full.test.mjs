@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { startServer, client, cookieOf, REST } from "./helpers.mjs";
+import { cleanWhatsapp } from "../modes.js";
 
 const SA_ENV = { SESSION_SECRET: "modes-test-secret-modes-test-secret", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", SIGNUP_PER_HOUR: "50" };
 const signup = (c, slug, mode) => c("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, mode } });
@@ -65,18 +68,23 @@ test("Share a menu: item limit is a setting, Powered by ChopCue on free, seller 
       assert.equal((await c("PATCH", SET, { ...sa, body: { modePlans: bad } })).status, 400, JSON.stringify(bad));
     const set = await c("PATCH", SET, { ...sa, body: { modePlans: { shop: { freeItems: 2 } } } });
     assert.equal(set.body.modePlans.shop.freeItems, 2); assert.equal(set.body.modePlans.shop.paidItems, 500, "other numbers stay");
+    const shopPlans = (await c("GET", "/api/billing/plans?mode=shop")).body.plans, evPlans = (await c("GET", "/api/billing/plans?mode=events")).body.plans;
+    assert.deepEqual(shopPlans.map((p) => [p.name, p.monthly, p.annual, p.items]), [["Free", 0, 0, 2], ["Seller", 2500, 25000, 100], ["Seller Plus", 5000, 50000, 500]], "proposed Share a menu prices (free items were set to 2 just above)");
+    assert.deepEqual(evPlans.map((p) => [p.name, p.monthly, p.annual, p.events]), [["Free", 0, 0, 2], ["Caterer", 7500, 75000, 10], ["Planner", 15000, 150000, 100]], "proposed Events prices");
+    for (const bad of [{ shop: { basicItems: 500 } }, { shop: { basicMonthly: 5000 } }, { events: { basicEventsPerMonth: 100 } }, { events: { basicMonthly: 20000 } }])
+      assert.equal((await c("PATCH", SET, { ...sa, body: { modePlans: bad } })).status, 400, "middle plan must stay below the top plan: " + JSON.stringify(bad));
     assert.equal(set.body.trialDays, 14, "saving plan numbers does not touch the trial length");
 
     const R = "/api/r/cake-lady", mgr = { cookie: cookieOf((await signup(c, "cake-lady", "shop")).cookie) };
     const b0 = (await c("GET", `${R}/billing`, mgr)).body;
-    assert.deepEqual(b0.plans.map((p) => p.id), ["shop-free", "shop-pro"], "a shop sees shop plans only");
+    assert.deepEqual(b0.plans.map((p) => p.id), ["shop-free", "shop-basic", "shop-pro"], "a shop sees shop plans only");
     assert.equal(b0.plan, "shop-pro"); assert.equal(b0.status, "trial"); assert.equal(b0.limit.unit, "items"); assert.equal(b0.poweredBy, false, "no badge during the trial");
     const rb = (await c("GET", `/api/r/${REST}/billing`, { cookie: s.cookie })).body;
     assert.deepEqual(rb.plans.map((p) => p.id), ["free", "starter", "standard", "large"], "restaurant plans and prices are untouched");
     assert.deepEqual(rb.plans.map((p) => p.monthly), [0, 10000, 15000, 30000]);
     assert.equal(rb.limit.unit, "tables");
     assert.deepEqual((await c("GET", "/api/billing/plans")).body.plans.map((p) => p.id), ["free", "starter", "standard", "large"]);
-    assert.deepEqual((await c("GET", "/api/billing/plans?mode=events")).body.plans.map((p) => p.id), ["events-free", "events-pro"]);
+    assert.deepEqual((await c("GET", "/api/billing/plans?mode=events")).body.plans.map((p) => p.id), ["events-free", "events-basic", "events-pro"]);
     assert.equal((await c("POST", `${R}/billing/checkout`, { ...mgr, body: { plan: "starter", interval: "monthly" } })).body.code, "WRONG_MODE");
     assert.equal((await c("POST", `/api/r/${REST}/billing/checkout`, { cookie: s.cookie, body: { plan: "shop-pro", interval: "monthly" } })).body.code, "WRONG_MODE");
 
@@ -254,4 +262,42 @@ test("Cancelled orders give stock back (restaurant and Share a menu), and Events
     assert.equal((await upd({ balancePaid: 80000 })).status, 400, "payments above the quote are still refused");
     assert.equal((await upd({ balancePaid: 70000 })).body.enquiry.owing, 0);
   } finally { s.stop(); }
+});
+
+test("Share a menu WhatsApp number: local numbers become 234 format on save, in public data and order links; old saved numbers are fixed once", async () => {
+  assert.equal(cleanWhatsapp("0801 234 5678"), "2348012345678");
+  for (const v of ["08012345678", "8012345678", "+234 801 234 5678", "2348012345678", "2340801234567 8", "002348012345678", "(0801) 234-5678"]) assert.equal(cleanWhatsapp(v), "2348012345678", v);
+  assert.equal(cleanWhatsapp("447911123456"), "447911123456", "other country codes pass through");
+  for (const v of ["0801234567", "080123456789", "12345", "abc", "", null, "234801234567"]) assert.equal(cleanWhatsapp(v), null, String(v));
+
+  const s = await startServer(3387, { env: SA_ENV });
+  let dir;
+  try {
+    dir = s.dir;
+    const c = client(s.base), S = "/api/r/num-shop", sm = { cookie: cookieOf((await signup(c, "num-shop", "shop")).cookie) };
+    const save = (whatsapp) => c("PATCH", `${S}/settings`, { ...sm, body: { whatsapp } });
+    const saved = await save("0801 234 5678"); assert.equal(saved.status, 200);
+    assert.equal(saved.body.settings.whatsapp, "2348012345678", "saved in 234 format");
+    assert.equal((await c("GET", `${S}/menu`)).body.settings.whatsapp, "2348012345678", "the public menu data matches");
+    const it = (await dish(c, S, sm, "Cake", 4000)).body.item;
+    assert.equal((await c("GET", `${S}/shop`)).body.whatsapp, "2348012345678");
+    const order = await c("POST", `${S}/shop-order`, { body: { items: [{ id: it.id, qty: 1 }] } });
+    assert.match(order.body.whatsappUrl, /^https:\/\/wa\.me\/2348012345678\?text=/);
+    for (const bad of ["0801234", "abc", "234801"]) { const r = await save(bad); assert.equal(r.status, 400, bad); assert.equal(r.body.field, "whatsapp"); assert.match(r.body.error, /country code/); }
+    assert.equal((await save("")).status, 200); assert.equal((await c("GET", `${S}/shop`)).body.whatsapp, null, "cleared");
+  } finally { s.stop(); }
+
+  // one-time fix: a number stored in local format before this change is rewritten when the server starts
+  await new Promise((r) => setTimeout(r, 400));
+  const file = path.join(dir, "store.json"), store = JSON.parse(readFileSync(file, "utf8"));
+  store.restaurants["num-shop"].settings.whatsapp = "08012345678";
+  store.restaurants["num-shop"].settings.v = 2;
+  writeFileSync(file, JSON.stringify(store));
+  const s2 = await startServer(3388, { env: SA_ENV, dir });
+  try {
+    const c = client(s2.base);
+    assert.equal((await c("GET", "/api/r/num-shop/shop")).body.whatsapp, "2348012345678", "public data is fixed");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).restaurants["num-shop"].settings.whatsapp, "2348012345678", "and the saved copy is rewritten");
+  } finally { s2.stop(); }
 });
