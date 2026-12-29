@@ -20,7 +20,7 @@ import crypto from "node:crypto";
 export const DAY = 86400e3;
 export const CURRENCY = "NGN";
 
-const DEFAULT_PLANS = [
+export const DEFAULT_PLANS = [
   { id: "free", name: "Free", tables: 5, monthly: 0, annual: 0 },
   { id: "starter", name: "Starter", tables: 10, monthly: 10000, annual: 100000 },
   { id: "standard", name: "Standard", tables: 30, monthly: 15000, annual: 150000 },
