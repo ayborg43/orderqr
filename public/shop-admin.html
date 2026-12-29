@@ -10,7 +10,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css?v=14">
+<link rel="stylesheet" href="/app.css?v=17">
 </head>
 <body>
 <main class="wrap">
@@ -143,6 +143,15 @@ $('#addItem').onclick = () => itemSheet(null);
 
 /* Menu orders: the last orders sent to WhatsApp, with Cancel */
 let shopOrders = [];
+function orderWho(o) {
+  const name = (o.name || '').trim(), phone = (o.phone || '').trim(), note = (o.note || '').trim();
+  if (!name && !phone && !note) return '<p class="ord__who muted">No customer details on this order.</p>';
+  const wa = phone ? M.waNum(phone) : '', tel = phone.replace(/[^+\d]/g, '');
+  return `<div class="ord__who"><b>${name ? esc(name) : 'No name given'}</b>${phone ? `<span class="ord__ph">${esc(phone)}</span>
+      ${wa ? `<a class="btn small secondary" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${tel ? `<a class="btn small secondary" href="tel:${esc(tel)}">Call</a>` : ''}` : ''}
+    ${note ? `<p class="ord__note">Note: ${esc(note)}</p>` : ''}</div>`;
+}
 function renderOrders() {
   const box = $('#ordersBox');
   box.innerHTML = shopOrders.length ? shopOrders.map((o) => {
@@ -150,6 +159,7 @@ function renderOrders() {
     return `<div class="panel pad ord ${cancelled ? 'off' : ''}" data-ord="${esc(o.id)}">
       <div class="enq__top"><div><b>${esc(o.id)}</b><span class="muted"> · ${esc(when.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></div>
         <span class="badge ${cancelled ? 'Cancelled' : 'Received'}">${cancelled ? 'Cancelled' : 'Sent'}</span></div>
+      ${orderWho(o)}
       <ul class="ord__lines">${(o.lines || []).map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
       <div class="ord__foot"><b>${fmt(o.total)}</b>${cancelled ? '' : `<button class="btn small secondary" type="button" data-cancel="${esc(o.id)}">Cancel order</button>`}</div>
     </div>`;

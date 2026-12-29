@@ -26,7 +26,7 @@
 <link rel="icon" href="/brand/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/app.css?v=15">
+<link rel="stylesheet" href="/app.css?v=16">
 <style>
 /* Pricing page only. Everything else comes from /app.css; this block uses literal
    colour/radius values so the card cannot lose its box if a utility class changes. */
@@ -97,12 +97,10 @@
     </div>
     </div>
     <div role="tabpanel" id="p-shop" aria-labelledby="t-shop" hidden>
-      <p class="n-tbc" role="note"><b>Placeholder prices.</b> The Share a menu plans below are working numbers while we finish the research. They are not final.</p>
       <div class="n-plans" id="plans-shop" aria-live="polite"><p>Loading plans…</p></div>
       <p class="n-note">Orders go to your WhatsApp and you collect payment yourself. No money passes through ChopCue.</p>
     </div>
     <div role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
-      <p class="n-tbc" role="note"><b>Placeholder prices.</b> The Events plans below are working numbers while we finish the research. They are not final.</p>
       <div class="n-plans" id="plans-events" aria-live="polite"><p>Loading plans…</p></div>
       <p class="n-note">You collect deposits and balances yourself. ChopCue only keeps the record.</p>
     </div>
@@ -132,13 +130,13 @@
     <h2>Questions about the price</h2>
     <div class="n-faq">
       <details><summary>Which mode should I pick?<span data-ic="plus"></span></summary><p><b>Restaurant</b> if guests order from a table and your kitchen needs a screen. <b>Share a menu</b> if you sell from a link, such as food, cakes or drinks, and take orders on WhatsApp. <b>Events</b> if you cater or plan events and send quotes.</p></details>
-      <details><summary>Do the Share a menu and Events plans cost the same as a restaurant?<span data-ic="plus"></span></summary><p>No. They have their own plans, shown on the tabs above. Share a menu and Events prices are placeholders until we finish our research. Restaurant prices are current.</p></details>
+      <details><summary>Do the Share a menu and Events plans cost the same as a restaurant?<span data-ic="plus"></span></summary><p>No. They have their own plans, shown on the tabs above. Prices are in Naira, and every plan shows its limit.</p></details>
       <details><summary>Does money pass through ChopCue in Share a menu or Events?<span data-ic="plus"></span></summary><p>No. Customers pay you directly. ChopCue only prepares the WhatsApp message and keeps your records of quotes, deposits and balances.</p></details>
       <details><summary>Can I change my mode later?<span data-ic="plus"></span></summary><p>Not yet. If you need another mode, create a second account with another web address, or <a href="#" data-wa="help">ask us on WhatsApp</a>.</p></details>
       <details><summary>Is there a free plan?<span data-ic="plus"></span></summary><p data-for="restaurant">Yes. The Free plan has up to 5 tables and all the features, and it never expires. No card is needed. Move to a bigger plan when you add more tables.</p><p data-for="shop" hidden>Yes. The Free plan has <span data-free-lim="shop">a small number of items</span> and never expires. No card is needed. Move to a bigger plan when you add more items.</p><p data-for="events" hidden>Yes. The Free plan lets you confirm <span data-free-lim="events">a few confirmed events a month</span> and never expires. No card is needed. Move to a bigger plan when you have more events.</p></details>
       <details data-for="restaurant"><summary>I already use ChopCue free with more than 5 tables. What happens?<span data-ic="plus"></span></summary><p>You get a notice period before anything changes. Nobody is moved or locked without notice, and you can choose a paid plan or reduce to 5 tables in that time. <a href="#" data-wa="help">Ask us on WhatsApp</a> if you are unsure.</p></details>
-      <details><summary>Is there a free trial?<span data-ic="plus"></span></summary><p data-for="restaurant">Yes. You get 14 days free with all features and up to 30 tables. No card is needed.</p><p data-for="shop" hidden>Yes. You get 14 days free with all features and the paid plan's limit, <span data-paid-lim="shop">many more items</span>. No card is needed.</p><p data-for="events" hidden>Yes. You get 14 days free with all features and the paid plan's limit, <span data-paid-lim="events">many more events a month</span>. No card is needed.</p></details>
-      <details><summary>How do I pick a plan?<span data-ic="plus"></span></summary><p data-for="restaurant">Count your tables. Free is up to 5, Starter is up to 15, Standard up to 30 and Large up to 120. Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you need help choosing.</p><p data-for="shop" hidden>Count the items you sell. Free is <span data-free-lim="shop">a small number</span>, and the paid plan allows <span data-paid-lim="shop">many more</span>. Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you are unsure.</p><p data-for="events" hidden>Count the events you confirm in a month. Free allows <span data-free-lim="events">a few</span>, and the paid plan allows <span data-paid-lim="events">many more</span>. Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you are unsure.</p></details>
+      <details><summary>Is there a free trial?<span data-ic="plus"></span></summary><p data-for="restaurant">Yes. You get 14 days free with all features and up to 30 tables. No card is needed.</p><p data-for="shop" hidden>Yes. You get 14 days free with all features and the top plan's limit, <span data-paid-lim="shop">many more items</span>. No card is needed.</p><p data-for="events" hidden>Yes. You get 14 days free with all features and the top plan's limit, <span data-paid-lim="events">many more events a month</span>. No card is needed.</p></details>
+      <details><summary>How do I pick a plan?<span data-ic="plus"></span></summary><p data-for="restaurant">Count your tables. Free is up to 5, Starter is up to 15, Standard up to 30 and Large up to 120. Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you need help choosing.</p><p data-for="shop" hidden>Count the items you sell. Free is <span data-free-lim="shop">a small number</span>. <span data-paid-all="shop">The paid plans allow more.</span> Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you are unsure.</p><p data-for="events" hidden>Count the events you confirm in a month. Free allows <span data-free-lim="events">a few</span>. <span data-paid-all="events">The paid plans allow more.</span> Paying for a year costs 10 months, so 2 months are free. Ask us on WhatsApp if you are unsure.</p></details>
       <details data-for="restaurant"><summary>Do guests pay through ChopCue?<span data-ic="plus"></span></summary><p>Not today. Guests pay at the counter, the way they do now, and your staff confirm it in the app.</p></details>
       <details><summary>Do I need to download anything?<span data-ic="plus"></span></summary><p>No. Your customers use the camera and browser on their phone. You use ChopCue in a browser on any phone, tablet or computer.</p></details>
       <details><summary>Can I stop at any time?<span data-ic="plus"></span></summary><p>Yes. You can stop at any time and ask us to delete your account. That is in <a href="/terms">the Terms</a>.</p></details>
@@ -180,7 +178,7 @@
 </footer>
 
 <script src="/ui.js?v=12"></script>
-<script src="/site.js?v=4" defer></script>
+<script src="/site.js?v=5" defer></script>
 <script>
 const { $, $$, icon, esc } = UI;
 // Fill icon placeholders with the shared icon set.

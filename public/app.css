@@ -1220,7 +1220,6 @@ button.cal__c{cursor:pointer;font-weight:700}
 .n-tabs{display:flex;gap:8px;margin:16px 0 22px;flex-wrap:wrap}
 .n-tabs [role=tab]{min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--line);background:#fff;font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
 .n-tabs [role=tab][aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
-.n-tbc{background:#fff7ed;border-left:5px solid #b45309;padding:12px 14px;border-radius:10px;margin:0 0 18px}
 .legal__draft{border:2px dashed #b45309;border-radius:14px;padding:16px;margin-top:32px;background:#fffaf0}
 .legal__draftnote{margin-bottom:10px}
 
@@ -1261,6 +1260,7 @@ button.cal__c{cursor:pointer;font-weight:700}
 }
 
 .ord{margin-bottom:12px}.ord__lines{margin:8px 0;padding-left:20px;overflow-wrap:anywhere}
+.ord__who{margin:8px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;overflow-wrap:anywhere;min-width:0}.ord__note{flex-basis:100%;margin:0}
 .ord__foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .field>.inline-err{margin:6px 0 0}
 
