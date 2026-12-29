@@ -426,7 +426,7 @@ test("super admin sets the default trial length without a redeploy; it applies t
     const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
     assert.deepEqual((await api("GET", url, sa)).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false });
     for (const bad of [-1, 366, 1.5, "abc", "", undefined]) assert.equal((await api("PUT", url, { ...sa, body: { trialDays: bad } })).status, 400, `rejects ${bad}`);
-    assert.deepEqual((await api("PUT", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
+    assert.deepEqual((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
     assert.equal((await api("GET", "/api/billing/plans")).body.trialDays, 30, "public pages show the new length");
     const signup = (slug) => api("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, tables: 5 } });
     assert.equal((await signup("new-one")).status, 201);

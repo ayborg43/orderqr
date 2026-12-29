@@ -938,7 +938,7 @@ async function handleSuperadmin(req, res, url) {
   if (req.method === "GET" && p === "/api/superadmin/auth/me") return json(res, 200, { user: sa.username, role: sa.role });
   if (p === "/api/superadmin/settings") {
     if (req.method === "GET") return json(res, 200, platformSettings());
-    if (req.method === "PUT") {
+    if (req.method === "PUT" || req.method === "PATCH") {
       const b = await bodyJson(req);
       if (b.trialDays === null) { await savePlatformSettings({ trialDays: null }); BCFG.trialDays = ENV_TRIAL_DAYS; }
       else {
