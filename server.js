@@ -1482,6 +1482,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     };
     rest.orders.push(order);
     const used = MODE.takeStock(rest, order.items, order.id); // counted dishes go down; at zero they show as sold out
+    if (used.length) order.stockTaken = true; // so a cancel knows to put it back
     await persist(rest, order);
     broadcast(slug, "order", order); for (const m of used) broadcast(slug, "menu", m);
     return json(res, 201, { order: publicOrder(order) });
@@ -1549,8 +1550,13 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       o.payment = { ...o.payment, state: "void", voidedAt: new Date().toISOString(), voidedBy: staff.username };
     }
     if (o.status === b.status) return json(res, 200, { order: o }); // same status again: nothing to record
+    const wasCancelled = o.status === "Cancelled";
     o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString(), by: staff.username }); touchSession(rest, o);
-    await persist(rest, o); broadcast(slug, "order", o);
+    // A cancelled order gives its counted dishes back; reopening it takes them again.
+    let moved = [];
+    if (o.stockTaken && b.status === "Cancelled" && !o.stockReturned) { moved = MODE.returnStock(rest, o.items, `${o.id} cancelled`); o.stockReturned = true; }
+    else if (o.stockTaken && wasCancelled && o.stockReturned) { moved = MODE.takeStock(rest, o.items, `${o.id} reopened`); o.stockReturned = false; }
+    await persist(rest, o); broadcast(slug, "order", o); for (const m of moved) broadcast(slug, "menu", m);
     return json(res, 200, { order: o });
   }
 
@@ -1624,9 +1630,28 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (r.error) return json(res, r.status, { error: r.error, field: r.field, code: r.code, soldOut: r.soldOut });
     const short = MODE.checkStock(rest, r.lines);
     if (short) return json(res, 409, { error: short.error, soldOut: short.soldOut, code: short.code, left: short.left });
-    const used = MODE.takeStock(rest, r.lines, "whatsapp order");
-    if (used.length) { await persist(rest); for (const m of used) broadcast(slug, "menu", m); }
-    return json(res, 200, { lines: r.lines, total: r.total, message: r.message, whatsappUrl: r.whatsappUrl });
+    const id = crypto.randomUUID().slice(0, 8), used = MODE.takeStock(rest, r.lines, `menu order ${id}`);
+    // Keep the last 200 so the seller can cancel one and get the stock back.
+    const list = (rest.shopOrders ||= []); list.push({ id, at: new Date().toISOString(), lines: r.lines, total: r.total, status: "sent", stockTaken: used.length > 0 }); if (list.length > 200) list.splice(0, list.length - 200);
+    await persist(rest); for (const m of used) broadcast(slug, "menu", m);
+    return json(res, 200, { id, lines: r.lines, total: r.total, message: r.message, whatsappUrl: r.whatsappUrl });
+  }
+  if (req.method === "GET" && p === "/shop-orders") {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (!staffOnly(["manager", "kitchen"])) return;
+    return json(res, 200, { orders: (rest.shopOrders || []).slice().reverse() });
+  }
+  const shopCancel = p.match(/^\/shop-orders\/([\w-]+)\/cancel$/);
+  if (req.method === "POST" && shopCancel) {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (!staffOnly(["manager", "kitchen"])) return;
+    const o = (rest.shopOrders || []).find((x) => x.id === shopCancel[1]);
+    if (!o) return json(res, 404, { error: "Order not found" });
+    if (o.status === "cancelled") return json(res, 409, { error: "This order was already cancelled.", code: "ALREADY_CANCELLED" });
+    const back = o.stockTaken ? MODE.returnStock(rest, o.lines, `menu order ${o.id} cancelled`) : [];
+    o.status = "cancelled"; o.cancelledAt = new Date().toISOString(); await persist(rest);
+    for (const m of back) broadcast(slug, "menu", m);
+    return json(res, 200, { order: o, restocked: back.map((m) => ({ id: m.id, name: m.name, stock: m.stock })) });
   }
   if (req.method === "GET" && p === "/packages") {
     if (mode !== "events") return json(res, 404, { error: "This page has no packages." });

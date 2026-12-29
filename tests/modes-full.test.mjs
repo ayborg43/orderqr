@@ -184,3 +184,74 @@ test("Events: calendar, checklist, staff and suppliers, menu choices, shopping l
     assert.equal((await c("GET", `/api/r/${REST}/enquiries/${e1}/shopping-list`, { cookie: s.cookie })).status, 404);
   } finally { s.stop(); }
 });
+
+test("Cancelled orders give stock back (restaurant and Share a menu), and Events takes no money before a quote", async () => {
+  const s = await startServer(3386, { env: SA_ENV });
+  try {
+    const c = client(s.base), R = `/api/r/${REST}`, mgr = { cookie: s.cookie };
+    // restaurant: cancel puts the dish back and logs it; reopening takes it again; a second cancel does not double up
+    const it = (await dish(c, R, mgr, "Jollof", 1500, { stock: 5 })).body.item;
+    const stockOf = async (base, who, id) => (await c("GET", `${base}/menu`, who)).body.items.find((m) => m.id === id);
+    const o = (await c("POST", `${R}/orders`, { body: { ...s.k(1), items: [{ menuItemId: it.id, qty: 2 }] } })).body.order;
+    assert.equal((await stockOf(R, mgr, it.id)).stock, 3);
+    const setStatus = (status) => c("PATCH", `${R}/orders/${o.id}`, { ...mgr, body: { status } });
+    assert.equal((await setStatus("Cancelled")).status, 200);
+    assert.equal((await stockOf(R, mgr, it.id)).stock, 5, "cancelled order gave its dishes back");
+    assert.equal((await setStatus("Cancelled")).status, 200);
+    assert.equal((await stockOf(R, mgr, it.id)).stock, 5, "cancelling twice does not add twice");
+    assert.equal((await setStatus("Received")).status, 200);
+    assert.equal((await stockOf(R, mgr, it.id)).stock, 3, "reopened order takes them again");
+    await setStatus("Cancelled");
+    const log = (await c("GET", `${R}/inventory/log?itemId=${it.id}`, mgr)).body.log;
+    assert.deepEqual(log.map((l) => l.type), ["return", "order", "return", "order", "set"]); // newest first
+    assert.equal(log[2].qty, 2); assert.match(log[2].note, /cancelled/);
+    // a dish that sold out by itself comes back on sale when the order is cancelled
+    const last = (await dish(c, R, mgr, "Last one", 900, { stock: 1 })).body.item;
+    const o2 = (await c("POST", `${R}/orders`, { body: { ...s.k(1), items: [{ menuItemId: last.id, qty: 1 }] } })).body.order;
+    assert.equal((await stockOf(R, mgr, last.id)).available, false);
+    await c("PATCH", `${R}/orders/${o2.id}`, { ...mgr, body: { status: "Cancelled" } });
+    const back = await stockOf(R, mgr, last.id); assert.equal(back.stock, 1); assert.equal(back.available, true);
+    // an uncounted dish is untouched
+    const plain = (await dish(c, R, mgr, "Water", 200)).body.item;
+    const o3 = (await c("POST", `${R}/orders`, { body: { ...s.k(1), items: [{ menuItemId: plain.id, qty: 1 }] } })).body.order;
+    await c("PATCH", `${R}/orders/${o3.id}`, { ...mgr, body: { status: "Cancelled" } });
+    assert.equal((await stockOf(R, mgr, plain.id)).stock, undefined);
+
+    // Share a menu: the seller cancels a menu order and the stock returns
+    const S = "/api/r/cake-lady", sm = { cookie: cookieOf((await signup(c, "cake-lady", "shop")).cookie) };
+    await c("PATCH", `${S}/settings`, { ...sm, body: { whatsapp: "2348012345678" } });
+    const cake = (await dish(c, S, sm, "Cake", 4000, { stock: 4 })).body.item;
+    const sent = await c("POST", `${S}/shop-order`, { body: { items: [{ id: cake.id, qty: 3 }] } });
+    assert.equal(sent.status, 200); assert.ok(sent.body.id);
+    assert.equal((await stockOf(S, sm, cake.id)).stock, 1);
+    assert.equal((await c("GET", `${S}/shop-orders`)).status, 401, "staff only");
+    assert.equal((await c("GET", `${S}/shop-orders`, sm)).body.orders[0].status, "sent");
+    assert.equal((await c("POST", `${S}/shop-orders/${sent.body.id}/cancel`)).status, 401);
+    const can = await c("POST", `${S}/shop-orders/${sent.body.id}/cancel`, sm);
+    assert.equal(can.status, 200); assert.equal(can.body.order.status, "cancelled"); assert.equal(can.body.restocked[0].stock, 4);
+    assert.equal((await stockOf(S, sm, cake.id)).stock, 4);
+    assert.equal((await c("POST", `${S}/shop-orders/${sent.body.id}/cancel`, sm)).status, 409, "cannot cancel twice");
+    assert.equal((await c("POST", `${S}/shop-orders/nope/cancel`, sm)).status, 404);
+    assert.equal((await c("GET", `/api/r/${REST}/shop-orders`, mgr)).status, 404, "restaurants have no menu orders");
+    const other = { cookie: cookieOf((await signup(c, "cake-two", "shop")).cookie) };
+    assert.equal((await c("POST", `/api/r/cake-two/shop-orders/${sent.body.id}/cancel`, other)).status, 404, "another business cannot cancel it");
+    const types = (await c("GET", `${S}/inventory/log?itemId=${cake.id}`, sm)).body.log.map((l) => l.type);
+    assert.deepEqual(types, ["return", "order", "set"]);
+
+    // Events: no deposit or payment before there is a quote
+    const E = "/api/r/party-pro", em = { cookie: cookieOf((await signup(c, "party-pro", "events")).cookie) };
+    const year = new Date().getUTCFullYear() + 1;
+    const id = (await c("POST", `${E}/enquiries`, { body: { name: "Tolu", phone: "08031234567", date: `${year}-06-10`, guests: 50 } })).body.id;
+    const upd = (body) => c("PATCH", `${E}/enquiries/${id}`, { ...em, body });
+    for (const body of [{ depositAmount: 1000 }, { depositPaid: 1000 }, { balancePaid: 500 }]) {
+      const r = await upd(body); assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(r.body.code, "QUOTE_REQUIRED"); assert.match(r.body.error, /quote first/i);
+    }
+    assert.equal((await upd({ quoteAmount: 0, depositPaid: 1000 })).status, 400, "a zero quote is no quote");
+    assert.equal((await upd({ note: "call back" })).status, 200, "other edits still work without a quote");
+    assert.equal((await upd({ quoteAmount: 100000, depositAmount: 30000 })).status, 200);
+    assert.equal((await upd({ depositPaid: 30000 })).body.enquiry.owing, 70000);
+    assert.equal((await upd({ quoteAmount: 0 })).status, 400, "the quote cannot be removed while money is recorded");
+    assert.equal((await upd({ balancePaid: 80000 })).status, 400, "payments above the quote are still refused");
+    assert.equal((await upd({ balancePaid: 70000 })).body.enquiry.owing, 0);
+  } finally { s.stop(); }
+});
