@@ -414,3 +414,32 @@ test("free plan over HTTP: listed, cannot be checked out, and switching is check
     assert.notEqual((await api("GET", `${base}/billing`, as)).body.plan, "free");
   } finally { s.stop(); }
 });
+
+test("super admin sets the default trial length without a redeploy; it applies to new sign-ups and survives a restart", async () => {
+  const env = { SESSION_SECRET: "billing-test-secret-billing-test", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: KEY, SIGNUP_PER_HOUR: "50" };
+  const s = await startServer(3347, { env });
+  let dir = s.dir;
+  try {
+    const api = client(s.base);
+    const url = "/api/superadmin/settings";
+    assert.equal((await api("GET", url)).status, 401, "super admin only");
+    const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
+    assert.deepEqual((await api("GET", url, sa)).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false });
+    for (const bad of [-1, 366, 1.5, "abc", "", undefined]) assert.equal((await api("PUT", url, { ...sa, body: { trialDays: bad } })).status, 400, `rejects ${bad}`);
+    assert.deepEqual((await api("PUT", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
+    assert.equal((await api("GET", "/api/billing/plans")).body.trialDays, 30, "public pages show the new length");
+    const signup = (slug) => api("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, tables: 5 } });
+    assert.equal((await signup("new-one")).status, 201);
+    const detail = (await api("GET", `/api/superadmin/restaurants/new-one/billing`, sa)).body;
+    assert.equal(detail.billing.daysLeft, 30, "a new restaurant gets 30 days");
+    assert.equal((await api("GET", `/api/superadmin/restaurants/${DEMO}/billing`, sa)).body.billing.daysLeft, 14, "restaurants already running keep theirs");
+    s.stop(); await new Promise((r) => setTimeout(r, 300));
+    const s2 = await startServer(3347, { env, dir });
+    try {
+      const api2 = client(s2.base);
+      const sa2 = { cookie: (await api2("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
+      assert.equal((await api2("GET", url, sa2)).body.trialDays, 30, "kept after restart");
+      assert.deepEqual((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
+    } finally { s2.stop(); }
+  } finally { s.stop(); }
+});

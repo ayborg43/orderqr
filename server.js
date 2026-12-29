@@ -359,6 +359,7 @@ async function loadStore() {
   }
   if (!store) store = { restaurants: {} };
   superOverride = await loadSuperOverride();
+  await loadPlatformSettings();
   if (importedFromFile) markAllDirty();
   // Production cleanup: the pre-launch demo tenant is deleted, never recreated.
   if (store.restaurants[LEGACY_DEMO_SLUG]) {
@@ -822,6 +823,25 @@ async function saveSuperOverride(o) {
   } catch (e) { console.error("platform write failed:", e.message); throw new StorageError(e.message); }
   superOverride = o;
 }
+/* Settings the super admin can change from the dashboard without a redeploy. Today: the default free-trial length for NEW
+   sign-ups. The environment's TRIAL_DAYS is the starting value; a saved value wins until the super admin clears it. */
+const SETTINGS_FILE = path.join(DATA_DIR, "platform-billing.json");
+const ENV_TRIAL_DAYS = BCFG.trialDays;
+async function loadPlatformSettings() {
+  let o = null;
+  if (pool) o = (await pool.query("SELECT data FROM platform WHERE key = 'billing-settings'")).rows[0]?.data || null;
+  else if (existsSync(SETTINGS_FILE)) {
+    try { o = JSON.parse(await readFile(SETTINGS_FILE, "utf8")); } catch (e) { console.error(`platform-billing.json unreadable (${e.message}); using TRIAL_DAYS from the environment`); }
+  }
+  if (o && Number.isInteger(o.trialDays) && o.trialDays >= 0 && o.trialDays <= 365) BCFG.trialDays = o.trialDays;
+}
+async function savePlatformSettings(o) {
+  try {
+    if (pool) await pool.query("INSERT INTO platform (key, data, updated_at) VALUES ('billing-settings', $1, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [JSON.stringify(o)]);
+    else { await mkdir(DATA_DIR, { recursive: true }); await writeFile(`${SETTINGS_FILE}.tmp`, JSON.stringify(o), { mode: 0o600 }); await rename(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE); }
+  } catch (e) { console.error("platform settings write failed:", e.message); throw new StorageError(e.message); }
+}
+const platformSettings = () => ({ trialDays: BCFG.trialDays, envTrialDays: ENV_TRIAL_DAYS, customTrialDays: BCFG.trialDays !== ENV_TRIAL_DAYS });
 const SA_COOKIE = "qr_superadmin";
 // Bound to the current super admin password: rotating it in the environment, or resetting it by email, ends every session.
 const superFingerprint = () => { const c = superCred(); return crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${c.hash || c.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22); };
@@ -916,6 +936,20 @@ async function handleSuperadmin(req, res, url) {
   }
   const sa = requireSuper(req, res); if (!sa) return;
   if (req.method === "GET" && p === "/api/superadmin/auth/me") return json(res, 200, { user: sa.username, role: sa.role });
+  if (p === "/api/superadmin/settings") {
+    if (req.method === "GET") return json(res, 200, platformSettings());
+    if (req.method === "PUT") {
+      const b = await bodyJson(req);
+      if (b.trialDays === null) { await savePlatformSettings({ trialDays: null }); BCFG.trialDays = ENV_TRIAL_DAYS; }
+      else {
+        const days = typeof b.trialDays === "number" ? b.trialDays : /^\d{1,3}$/.test(String(b.trialDays ?? "").trim()) ? Number(b.trialDays) : NaN;
+        if (!Number.isInteger(days) || days < 0 || days > 365) return json(res, 400, { error: "Trial days must be a whole number from 0 to 365.", field: "trialDays" });
+        await savePlatformSettings({ trialDays: days, by: sa.username, at: new Date().toISOString() }); BCFG.trialDays = days;
+      }
+      console.log(`super admin ${sa.username} set the default trial to ${BCFG.trialDays} days`);
+      return json(res, 200, platformSettings());
+    }
+  }
   if (req.method === "GET" && p === "/api/superadmin/overview") {
     const restaurants = Object.values(store.restaurants).map(restSummary).sort((a, b) => a.name.localeCompare(b.name));
     return json(res, 200, {
