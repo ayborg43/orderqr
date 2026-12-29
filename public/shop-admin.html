@@ -38,7 +38,7 @@
   <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Count what you have. Low items are flagged, and an item that reaches 0 is switched to sold out for you.</p></div></div><div id="stockBox"></div></section>
 
   <section class="a-sec" id="whatsapp">
-    <div class="a-sec__head"><div><h2>WhatsApp number</h2><p class="muted">Orders open in this number. Use digits with the country code, for example 2348012345678.</p></div></div>
+    <div class="a-sec__head"><div><h2>WhatsApp number</h2><p class="muted">Orders open in this number. Enter a valid phone number, for example 0801 234 5678 or 2348012345678.</p></div></div>
     <form class="panel pad" id="waForm" novalidate>
       <div class="setrow"><label class="field" style="flex:1"><span>WhatsApp number</span><input type="text" id="wa" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="2348012345678"></label>
         <button class="btn" type="submit" id="waSave">Save</button></div>
@@ -195,15 +195,24 @@ async function boot() {
 }
 $('#waForm').onsubmit = async (e) => {
   e.preventDefault(); const er = $('#waErr'), ok = $('#waOk'); er.hidden = true; ok.hidden = true;
-  const v = $('#wa').value.replace(/[\s()+.-]/g, '');
-  if (v && !/^\d{8,15}$/.test(v)) { M.err(er, 'Use digits with the country code, for example 2348012345678.'); return; }
+  const raw = $('#wa').value.trim(), v = M.waNum(raw);
+  if (raw && !/^\d{8,15}$/.test(v)) { M.err(er, 'Enter a valid phone number, for example 0801 234 5678 or 2348012345678.'); return; }
   const b = $('#waSave'); b.disabled = true;
   const r = await send(UI.R('/settings'), 'PATCH', { whatsapp: v });
   b.disabled = false;
   if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
   $('#wa').value = v; ok.innerHTML = icon('check') + 'Saved'; ok.hidden = false; $('#notice').innerHTML = $('#notice').innerHTML.replace(/<p class="panel pad shop-note">(?:(?!<\/p>).)*Add your WhatsApp number(?:(?!<\/p>).)*<\/p>/, '');
 };
-boot();
+let pollSig = '';
+async function poll() {
+  if (document.hidden || document.querySelector('dialog[open]')) return;
+  const [m, o] = await Promise.all([api(UI.R('/menu')), api(UI.R('/shop-orders'))]);
+  if (!m.ok || !o.ok) return;
+  const sig = JSON.stringify([m.data.items, o.data.orders]);
+  const changed = pollSig && sig !== pollSig; pollSig = sig;
+  if (changed) await Promise.all([load(), loadOrders()]);
+}
+boot().then(() => { poll(); setInterval(poll, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); });
 </script>
 </body>
 </html>

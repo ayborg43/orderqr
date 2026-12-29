@@ -220,7 +220,7 @@ $('#ordersBox').addEventListener('click', async e => {
   else { c.disabled = false; alert(data?.code === 'ORDER_CANCELLED' ? data.error : 'Could not confirm collection. Try again.'); if (data?.code === 'ORDER_CANCELLED') load(); }
 });
 
-let menuSig = null;
+let menuSig = null, ordSigPrev = null;
 function renderMenu(m) {
   menuItems = m.items;
   // The Stock panel follows the menu: refresh it when a dish is added, removed, renamed or switched.
@@ -293,7 +293,10 @@ async function load() {
   recentOrders = o.orders || []; serverTotal = o.total || 0;
   if (!olderOrders.length) serverHasMore = !!o.hasMore;
   mergeOrders();
+  const ordSig = recentOrders.map((x) => x.id + '|' + x.status).join(',');
+  const ordChanged = typeof ordSigPrev === 'string' && ordSig !== ordSigPrev; ordSigPrev = ordSig;
   renderOrders(); renderMenu(m); renderTables(t.tables || []); renderSettings(m.settings, m.restaurant);
+  if (ordChanged && typeof M !== 'undefined' && $('#stockBox')) M.stock($('#stockBox'));
   const reqs = a.requests || [];
   renderSummary(reqs);
   $('#assist').innerHTML = reqs.length ? `<div class="a-assist" role="alert">${icon('bell')}<strong>Guests need staff:</strong>${reqs.map(r => `<span class="row" style="gap:8px"><b>${esc(r.tableLabel)}</b><button class="btn small danger" type="button" onclick="doneAssist('${esc(r.id)}')">Done</button></span>`).join('')}</div>` : '';
