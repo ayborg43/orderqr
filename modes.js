@@ -87,4 +87,149 @@ function cleanEnquiryUpdate(e, b) {
 }
 const owing = (e) => money(Math.max(0, (e.quoteAmount || 0) - (e.depositPaid || 0) - (e.balancePaid || 0)));
 
-export { MODES, modeOf, cleanWhatsapp, buildShopOrder, cleanPackage, cleanEnquiry, cleanEnquiryUpdate, STATUSES, owing };
+/* ---------- Inventory (all modes): a dish may carry a stock count; null means "not tracked" ---------- */
+const whole = (v, lo, hi) => { const n = typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : v; return Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
+/* stock and lowStockAt: whole numbers 0..1,000,000, or null to stop tracking. Returns { value } holding only keys that were sent. */
+function cleanStockFields(b) {
+  const out = {}, has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+  for (const k of ["stock", "lowStockAt"]) {
+    if (!has(k)) continue;
+    if (b[k] === null || b[k] === "") { out[k] = null; continue; }
+    const n = whole(b[k], 0, 1e6);
+    if (n === null) return { error: `${k === "stock" ? "Stock" : "Low-stock level"} must be a whole number from 0 to 1,000,000.`, field: k };
+    out[k] = n;
+  }
+  return { value: out };
+}
+/* Ingredients per ONE portion of a dish, used for the shopping list: [{ name, qty, unit }]. */
+function cleanIngredients(v) {
+  if (!Array.isArray(v) || v.length > 40) return { error: "Ingredients must be a list of up to 40 items.", field: "ingredients" };
+  const out = [];
+  for (const x of v) {
+    const name = oneLine(x?.name, 60), unit = oneLine(x?.unit, 20), qty = Number(x?.qty);
+    if (!name) return { error: "Each ingredient needs a name.", field: "ingredients" };
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 1e6) return { error: `Ingredient "${name}" needs an amount above 0.`, field: "ingredients" };
+    out.push({ name, qty: Math.round(qty * 1000) / 1000, unit });
+  }
+  return { value: out };
+}
+const isTracked = (item) => Number.isInteger(item.stock);
+const isLow = (item) => isTracked(item) && Number.isInteger(item.lowStockAt) && item.stock <= item.lowStockAt;
+/* Out of stock marks the dish sold out by itself; stock coming back clears only a sold-out that WE set. */
+function syncSoldOut(item) {
+  if (!isTracked(item)) return;
+  if (item.stock <= 0) { if (item.available !== false) { item.available = false; item.autoSoldOut = true; } }
+  else if (item.autoSoldOut) { item.available = true; delete item.autoSoldOut; }
+}
+const STOCK_TYPES = ["add", "remove", "waste", "set"];
+function logStock(rest, entry) {
+  const log = (rest.stockLog ||= []);
+  log.push({ at: new Date().toISOString(), ...entry });
+  if (log.length > 500) log.splice(0, log.length - 500);
+}
+/* Add, remove, waste or set a count, with a log line. Returns { ok, item } or { error, status, ... }. */
+function adjustStock(rest, item, b, by) {
+  const type = String(b?.type ?? "");
+  if (!STOCK_TYPES.includes(type)) return { error: `Type must be one of: ${STOCK_TYPES.join(", ")}.`, status: 400, field: "type" };
+  const qty = whole(b?.qty, type === "set" ? 0 : 1, 1e6);
+  if (qty === null) return { error: type === "set" ? "Enter the count as a whole number from 0 to 1,000,000." : "Enter a whole number from 1 to 1,000,000.", status: 400, field: "qty" };
+  const before = isTracked(item) ? item.stock : null;
+  if ((type === "remove" || type === "waste") && (before === null || qty > before))
+    return { error: before === null ? "Stock is not counted for this item yet. Set a count first." : `Only ${before} in stock.`, status: 409, code: "NOT_ENOUGH_STOCK", field: "qty" };
+  item.stock = type === "set" ? qty : type === "add" ? (before ?? 0) + qty : before - qty;
+  if (item.stock > 1e6) { item.stock = before; return { error: "That is more than the largest count (1,000,000).", status: 400, field: "qty" }; }
+  syncSoldOut(item);
+  logStock(rest, { itemId: item.id, name: item.name, type, qty, before, after: item.stock, by: by || "", note: oneLine(b?.note, 200) });
+  return { ok: true, item };
+}
+const sumLines = (lines) => { const m = new Map(); for (const l of lines) { const id = l.menuItemId ?? l.id; m.set(id, (m.get(id) || 0) + l.qty); } return m; };
+/* Before an order is accepted: is there enough of every counted dish? */
+function checkStock(rest, lines) {
+  for (const [id, qty] of sumLines(lines)) {
+    const m = rest.menu.find((x) => x.id === id);
+    if (m && isTracked(m) && qty > m.stock) return { error: m.stock > 0 ? `Only ${m.stock} left of ${m.name}` : `Sold out: ${m.name}`, status: 409, soldOut: m.id, code: "OUT_OF_STOCK", left: m.stock };
+  }
+  return null;
+}
+/* An order was placed: take it off the shelf. Returns the dishes that changed. */
+function takeStock(rest, lines, ref) {
+  const changed = [];
+  for (const [id, qty] of sumLines(lines)) {
+    const m = rest.menu.find((x) => x.id === id);
+    if (!m || !isTracked(m)) continue;
+    const before = m.stock; m.stock = Math.max(0, before - qty); syncSoldOut(m);
+    logStock(rest, { itemId: m.id, name: m.name, type: "order", qty, before, after: m.stock, by: "", note: ref || "" });
+    changed.push(m);
+  }
+  return changed;
+}
+/* What guests may see: counts stay private. */
+const publicItem = (m) => { const { stock, lowStockAt, autoSoldOut, ingredients, ...rest } = m; return rest; };
+const inventoryView = (rest) => rest.menu.filter(isTracked).map((m) => ({ id: m.id, name: m.name, category: m.category, stock: m.stock, lowStockAt: Number.isInteger(m.lowStockAt) ? m.lowStockAt : null, low: isLow(m), out: m.stock <= 0, available: m.available !== false }));
+
+/* ---------- Events: contacts, checklist, menu choices, calendar, shopping list ---------- */
+const CONTACT_KINDS = ["staff", "supplier"];
+function cleanContact(b, partial = false) {
+  const out = {}, has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+  if (!partial || has("kind")) { if (!CONTACT_KINDS.includes(b.kind)) return { error: `Kind must be one of: ${CONTACT_KINDS.join(", ")}.`, field: "kind" }; out.kind = b.kind; }
+  if (!partial || has("name")) { const v = oneLine(b.name, 80); if (v.length < 2) return { error: "Enter a name (2 to 80 characters).", field: "name" }; out.name = v; }
+  if (has("phone")) { const v = oneLine(b.phone, 30); if (v && !/^[0-9+()\-.\s]{6,30}$/.test(v)) return { error: "Enter a valid phone number or leave it empty.", field: "phone" }; out.phone = v; }
+  else if (!partial) out.phone = "";
+  if (has("role")) out.role = oneLine(b.role, 60); else if (!partial) out.role = "";
+  if (has("note")) out.note = oneLine(b.note, 300); else if (!partial) out.note = "";
+  return { value: out };
+}
+function cleanChecklistItem(b, partial = false) {
+  const out = {}, has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+  if (!partial || has("text")) { const v = oneLine(b.text, 120); if (!v) return { error: "Write the task (up to 120 characters).", field: "text" }; out.text = v; }
+  if (has("done")) { if (typeof b.done !== "boolean") return { error: "done must be true or false.", field: "done" }; out.done = b.done; }
+  if (has("due")) { if (b.due === null || b.due === "") out.due = null; else if (typeof b.due === "string" && validDate(b.due)) out.due = b.due; else return { error: "Due date must look like 2026-12-31.", field: "due" }; }
+  return { value: out };
+}
+/* Which dishes, and how many portions of each, an event will serve. qty defaults to the guest count. */
+function cleanEventMenu(rest, e, b) {
+  if (!Array.isArray(b?.items) || b.items.length > 60) return { error: "Send a list of up to 60 dishes.", field: "items" };
+  const out = [];
+  for (const it of b.items) {
+    const m = rest.menu.find((x) => x.id === String(it?.itemId ?? ""));
+    if (!m) return { error: "One of those dishes is not on your menu.", field: "items" };
+    if (out.some((x) => x.itemId === m.id)) return { error: "Each dish can only appear once.", field: "items" };
+    const qty = it.qty === undefined || it.qty === null ? e.guests : whole(it.qty, 1, 100000);
+    if (qty === null) return { error: "Portions must be a whole number from 1 to 100,000.", field: "items" };
+    out.push({ itemId: m.id, name: m.name, qty });
+  }
+  return { value: out };
+}
+function cleanTeam(rest, b) {
+  if (!Array.isArray(b?.contactIds) || b.contactIds.length > 50) return { error: "Send contactIds as a list of up to 50.", field: "contactIds" };
+  const ids = [...new Set(b.contactIds.map(String))];
+  for (const id of ids) if (!(rest.contacts || []).some((c) => c.id === id)) return { error: "One of those people is not in your staff and supplier list.", field: "contactIds" };
+  return { value: ids };
+}
+/* Ingredients needed for an event: every chosen dish's recipe times its portions, same ingredient and unit added up. */
+function shoppingList(rest, e) {
+  const sums = new Map(), without = [];
+  for (const ch of e.menu || []) {
+    const m = rest.menu.find((x) => x.id === ch.itemId);
+    if (!m || !m.ingredients?.length) { without.push(ch.name || ch.itemId); continue; }
+    for (const ing of m.ingredients) {
+      const key = `${ing.name.toLowerCase()}|${(ing.unit || "").toLowerCase()}`, cur = sums.get(key);
+      const add = ing.qty * ch.qty;
+      if (cur) cur.qty += add; else sums.set(key, { name: ing.name, unit: ing.unit || "", qty: add });
+    }
+  }
+  const list = [...sums.values()].map((x) => ({ ...x, qty: Math.round(x.qty * 1000) / 1000 })).sort((a, b) => a.name.localeCompare(b.name));
+  return { items: list, dishesWithoutIngredients: without };
+}
+/* Events on the calendar for one month ("YYYY-MM"): everything except declined. */
+function calendar(rest, ym) {
+  const events = (rest.enquiries || []).filter((e) => e.status !== "declined" && String(e.date).startsWith(ym))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))
+    .map((e) => ({ id: e.id, date: e.date, name: e.name, guests: e.guests, status: e.status, packageId: e.packageId || null, checklistOpen: (e.checklist || []).filter((c) => !c.done).length }));
+  const perDay = {}; for (const e of events) if (e.status === "confirmed") perDay[e.date] = (perDay[e.date] || 0) + 1;
+  return { month: ym, events, busyDays: Object.keys(perDay).filter((d) => perDay[d] > 1) };
+}
+
+export { MODES, modeOf, cleanWhatsapp, buildShopOrder, cleanPackage, cleanEnquiry, cleanEnquiryUpdate, STATUSES, owing,
+  cleanStockFields, cleanIngredients, isTracked, isLow, syncSoldOut, adjustStock, checkStock, takeStock, publicItem, inventoryView, STOCK_TYPES,
+  cleanContact, cleanChecklistItem, cleanEventMenu, cleanTeam, shoppingList, calendar, CONTACT_KINDS };
