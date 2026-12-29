@@ -1674,8 +1674,9 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "GET" && p === "/tables") { if (!staffOnly(["manager"])) return; return json(res, 200, { tables: rest.tables }); }
   if (req.method === "POST" && p === "/tables") {
     if (!staffOnly(["manager"])) return;
-    if (rest.tables.length >= 100) return json(res, 400, { error: "A restaurant can have up to 100 tables." });
     { const st = BILL.stateOf(BCFG, rest); if (!st.canAddTable) return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.tableLimit} tables. ${BCFG.paymentsOpen ? "Choose a bigger plan to add more." : "Contact support to add more."}`, code: "PLAN_LIMIT", tableLimit: st.tableLimit }); }
+    const maxTables = Math.max(...BCFG.plans.map((x) => x.tables)); // the biggest plan sets the hard ceiling
+    if (rest.tables.length >= maxTables) return json(res, 400, { error: `A restaurant can have up to ${maxTables} tables.` });
     const b = await bodyJson(req);
     const nextId = String(rest.tables.reduce((mx, t) => Math.max(mx, parseInt(t.id, 10) || 0), 0) + 1);
     const label = String(b.label || "").trim().slice(0, 30) || `Table ${nextId}`;

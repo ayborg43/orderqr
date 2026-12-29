@@ -538,3 +538,51 @@ test("switching plan or interval carries unused time over by value, and never gi
   pay(l, "l2", "standard", "annual", t0 + 200 * DAY);
   assert.equal(l.billing.paidUntil, B.addMonths(t0 + 200 * DAY, 12).toISOString());
 });
+
+test("Starter fits 15 tables and Large fits 120: checkout and adding tables both respect the limits", async () => {
+  const c = cfg(), t0 = Date.now();
+  const mkTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), label: `Table ${i + 1}`, key: `k${i + 1}` }));
+  const quoteFor = (n) => { const r = mk(c, n, t0); return (plan) => B.quote(c, r, plan, "monthly"); };
+  assert.equal(quoteFor(15)("starter").error, undefined, "15 tables fit Starter");
+  assert.equal(quoteFor(16)("starter").code, "TOO_MANY_TABLES", "16 tables do not");
+  assert.equal(quoteFor(120)("large").error, undefined, "120 tables fit Large");
+  assert.equal(quoteFor(121)("large").code, "TOO_MANY_TABLES");
+  assert.equal(quoteFor(31)("standard").code, "TOO_MANY_TABLES");
+
+  const hashSync = (pw) => { const salt = "testsalt"; return `scrypt$${salt}$${crypto.scryptSync(pw, salt, 32).toString("base64url")}`; };
+  const mkRest = (slug, tables, plan) => {
+    const r = { slug, name: slug, createdAt: "2026-01-01T00:00:00.000Z", tables: mkTables(tables), menu: [], orders: [], assistRequests: [], settings: { cardSurchargePct: 0, holidaySurchargePct: 10, holidayMode: false, v: 2 }, seq: 1100, sessions: {}, staff: [{ username: "boss", role: "manager", email: "boss@diner.ng", hash: hashSync("boss-pass-1") }] };
+    B.ensureBilling(c, r, t0); B.applyPayment(c, r, { reference: `p_${slug}`, plan, interval: "annual", amountKobo: 1, now: t0 });
+    return r;
+  };
+  const s = await startServer(3371, { store: { restaurants: { "big-place": mkRest("big-place", 119, "large"), "mid-place": mkRest("mid-place", 30, "standard") } }, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  try {
+    const api = client(s.base);
+    const login = async (slug) => ({ cookie: (await api("POST", `/api/r/${slug}/auth/login`, { body: { username: "boss", password: "boss-pass-1" } })).cookie.split(";")[0] });
+    const big = await login("big-place"), mid = await login("mid-place");
+    assert.equal((await api("GET", "/api/r/big-place/billing", big)).body.tableLimit, 120);
+    assert.equal((await api("POST", "/api/r/big-place/tables", { ...big, body: {} })).status, 201, "the 120th table is allowed on Large");
+    const full = await api("POST", "/api/r/big-place/tables", { ...big, body: {} });
+    assert.equal(full.status, 402); assert.equal(full.body.code, "PLAN_LIMIT"); assert.equal(full.body.tableLimit, 120);
+    const midFull = await api("POST", "/api/r/mid-place/tables", { ...mid, body: {} });
+    assert.equal(midFull.status, 402); assert.equal(midFull.body.tableLimit, 30, "Standard still stops at 30");
+  } finally { s.stop(); }
+});
+
+test("live key path: with PAYSTACK_ALLOW_LIVE=1 payments open and the live key signs webhooks; without it everything stays closed", async () => {
+  const LIVE = "sk_live_unit_test_key_not_real";
+  const base = { SESSION_SECRET: "billing-test-secret-billing-test", BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: LIVE };
+  const closed = await startServer(3372, { env: base });
+  const open = await startServer(3373, { env: { ...base, PAYSTACK_ALLOW_LIVE: "1" } });
+  try {
+    assert.equal((await (await fetch(`${closed.base}/api/billing/plans`)).json()).paymentsOpen, false, "a live key without the allow flag keeps payments closed");
+    assert.equal((await hook(closed, charge("cc_x", 100), { key: LIVE })).status, 503, "and the webhook is off");
+    assert.equal((await (await fetch(`${open.base}/api/billing/plans`)).json()).paymentsOpen, true, "with the allow flag payments open");
+    const api = client(open.base);
+    assert.equal((await api("GET", `/api/r/${DEMO}/billing`, { cookie: open.cookie })).body.paystack, "live");
+    assert.equal((await hook(open, charge("cc_x", 100), { sig: "" })).status, 401, "no signature");
+    assert.equal((await hook(open, charge("cc_x", 100), { key: "sk_test_other" })).status, 401, "signed with another key");
+    const r = await hook(open, charge("cc_unknown", 100), { key: LIVE });
+    assert.equal(r.status, 200); assert.equal((await r.json()).result, "ignored", "signed with the live key but nothing was asked for: nothing granted");
+  } finally { closed.stop(); open.stop(); }
+});
