@@ -130,6 +130,13 @@
     const sw = document.getElementById('billingSwitch');
     if (sw) sw.hidden = !hasYearly;
     render(el, false);
+    // The server owns the real numbers. When it answers, its prices and table counts replace the fallback list above.
+    if (typeof fetch === 'function') fetch('/api/billing/plans').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const sp = d && Array.isArray(d.plans) ? d.plans : null; if (!sp || !sp.length) return;
+      let changed = false;
+      SITE.plans.forEach((p) => { const q = sp.find((x) => x.id === p.id); if (!q) return; p.price = q.monthly; p.yearly = q.annual; p.tables = q.tables; p.features = p.features.map((f) => /^Up to \d+ tables/.test(f) ? 'Up to ' + q.tables + ' tables with QR cards' : f); changed = true; });
+      if (changed) { SITE.trial.days = d.trialDays || SITE.trial.days; render(el, sw && sw.querySelector('[aria-pressed="true"]')?.dataset.term === 'year'); }
+    }).catch(() => {});
     if (hasYearly && sw) sw.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-term]'); if (!b) return;
       sw.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
