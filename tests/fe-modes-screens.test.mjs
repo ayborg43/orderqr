@@ -118,3 +118,10 @@ test('QA fixes: booking errors clear, packages without a maximum say "or more", 
   const tabs = read('admin.html').match(/<nav class="a-tabs"[\s\S]*?<\/nav>/)[0];
   assert.ok((tabs.match(/<a /g) || []).length <= 4);
 });
+
+test('shop admin lists menu orders with Cancel; events quote box shows QUOTE_REQUIRED', () => {
+  const s = readFileSync(new URL('../public/shop-admin.html', import.meta.url), 'utf8');
+  for (const t of ['id="orders"', "UI.R('/shop-orders')", "/cancel'", 'ALREADY_CANCELLED', 'restocked', 'data-cancel']) assert.ok(s.includes(t), t);
+  const e = readFileSync(new URL('../public/events-admin.html', import.meta.url), 'utf8');
+  for (const t of ['QUOTE_REQUIRED', 'id="eQuoteErr"', 'aria-describedby="eQuoteErr"']) assert.ok(e.includes(t), t);
+});

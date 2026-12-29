@@ -29,6 +29,12 @@
     <div id="itemsBox"></div>
   </section>
 
+  <section class="a-sec" id="orders">
+    <div class="a-sec__head"><div><h2>Menu orders</h2><p class="muted">The last orders customers sent to your WhatsApp. If an order will not happen, cancel it here and counted items go back into stock.</p></div></div>
+    <p class="inline-err" id="ordErr" role="alert" hidden></p><p class="saved" id="ordOk" role="status" hidden></p>
+    <div id="ordersBox"></div>
+  </section>
+
   <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Count what you have. Low items are flagged, and an item that reaches 0 is switched to sold out for you.</p></div></div><div id="stockBox"></div></section>
 
   <section class="a-sec" id="whatsapp">
@@ -47,7 +53,7 @@
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
 if (!UI.rid) location.replace('/login');
-M.frame({ kicker: 'Share a menu', sections: [['share', 'Share', 'qr'], ['items', 'Items', 'menu'], ['stock', 'Stock', 'receipt'], ['whatsapp', 'WhatsApp', 'bell']] });
+M.frame({ kicker: 'Share a menu', sections: [['share', 'Share', 'qr'], ['items', 'Items', 'menu'], ['orders', 'Orders', 'receipt'], ['stock', 'Stock', 'sliders'], ['whatsapp', 'WhatsApp', 'bell']] });
 $('#addItem').innerHTML = icon('plus') + 'Add item';
 const CATS_DEFAULT = ['Food', 'Drinks', 'Snacks', 'Other'];
 let items = [], me = null, rest = {}, stockById = {}, bill = {};
@@ -134,6 +140,38 @@ function itemSheet(it) {
 }
 $('#addItem').onclick = () => itemSheet(null);
 
+
+/* Menu orders: the last orders sent to WhatsApp, with Cancel */
+let shopOrders = [];
+function renderOrders() {
+  const box = $('#ordersBox');
+  box.innerHTML = shopOrders.length ? shopOrders.map((o) => {
+    const when = new Date(o.at), cancelled = o.status === 'cancelled';
+    return `<div class="panel pad ord ${cancelled ? 'off' : ''}" data-ord="${esc(o.id)}">
+      <div class="enq__top"><div><b>${esc(o.id)}</b><span class="muted"> · ${esc(when.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></div>
+        <span class="badge ${cancelled ? 'Cancelled' : 'Received'}">${cancelled ? 'Cancelled' : 'Sent'}</span></div>
+      <ul class="ord__lines">${(o.lines || []).map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
+      <div class="ord__foot"><b>${fmt(o.total)}</b>${cancelled ? '' : `<button class="btn small secondary" type="button" data-cancel="${esc(o.id)}">Cancel order</button>`}</div>
+    </div>`;
+  }).join('') : '<div class="panel pad"><p class="empty-row">No orders yet. They appear here after a customer sends one to your WhatsApp.</p></div>';
+  $$('[data-cancel]').forEach((b) => b.onclick = async () => {
+    const id = b.dataset.cancel, er = $('#ordErr'), ok = $('#ordOk'); er.hidden = true; ok.hidden = true;
+    if (!confirm('Cancel order ' + id + '? Counted items go back into stock. Tell the customer yourself.')) return;
+    b.disabled = true;
+    const r = await send(UI.R('/shop-orders/' + encodeURIComponent(id) + '/cancel'), 'POST', {});
+    if (r.ok) {
+      const back = (r.data.restocked || []).map((x) => x.name + ' (now ' + x.stock + ')');
+      ok.innerHTML = icon('check') + '<span>Order ' + esc(id) + ' cancelled. ' + (back.length ? 'Back in stock: ' + esc(back.join(', ')) + '.' : 'No counted items to put back.') + '</span>'; ok.hidden = false;
+    } else if (r.status === 409 && r.data.code === 'ALREADY_CANCELLED') {
+      M.err(er, 'Order ' + id + ' was already cancelled. Nothing was put back twice.');
+    } else if (r.status === 404) {
+      M.err(er, 'That order is no longer on the list.');
+    } else { M.err(er, r.data.error || 'Could not cancel. Try again.'); b.disabled = false; return; }
+    await loadOrders(); load();
+  });
+}
+async function loadOrders() { const r = await api(UI.R('/shop-orders')); if (r.ok) shopOrders = r.data.orders || []; renderOrders(); }
+
 async function load() {
   const [m, b] = await Promise.all([api(UI.R('/menu')), api(UI.R('/billing'))]);
   if (m.ok) items = m.data.items || [];
@@ -153,7 +191,7 @@ async function boot() {
   if (!$('#wa').value) notes.push('Add your WhatsApp number below. Customers cannot send orders until you do.');
   if (rest.poweredBy !== false) notes.push('You are on the Free plan, so your page shows “Powered by ChopCue”.');
   $('#notice').innerHTML = notes.map((n) => `<p class="panel pad shop-note">${icon('alert')}<span>${esc(n)}</span></p>`).join('');
-  await load();
+  await Promise.all([load(), loadOrders()]);
 }
 $('#waForm').onsubmit = async (e) => {
   e.preventDefault(); const er = $('#waErr'), ok = $('#waOk'); er.hidden = true; ok.hidden = true;
