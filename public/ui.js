@@ -60,7 +60,7 @@
   const send = (url, method, body) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
   /* --- Multi-restaurant: pages live under /r/<slug>/..., the API under /api/r/<slug>/... --- */
-  const rid = (location.pathname.match(/^\/r\/([a-z0-9-]+)/) || [])[1] || null;
+  const rid = (location.pathname.match(/^\/r\/([a-z0-9-]+)/) || [])[1] || (/^\/(shop|book|shop-admin|events-admin)\.html$/.test(location.pathname) && (new URLSearchParams(location.search).get('r') || '').toLowerCase().match(/^[a-z0-9-]+$/)?.[0]) || null;
   const R = (p = '') => '/api/r/' + rid + p;
   // Resolves to { slug, name }; swaps the page for a "not found" panel when the address is wrong.
   const info = rid ? api(R('/')).then(({ ok, data }) => {

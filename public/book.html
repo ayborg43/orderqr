@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<meta name="robots" content="noindex, nofollow">
+<title>Book an event · ChopCue</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css?v=14">
+</head>
+<body class="shop">
+<header class="shop-head"><div class="shop-head__in"><h1 id="name">&nbsp;</h1><p class="muted">Tell us about your event and we will send you a quote.</p></div></header>
+<main class="shop-main">
+  <section aria-labelledby="pkgH" id="pkgSec" hidden>
+    <h2 id="pkgH" class="book-h">Our packages</h2>
+    <div class="pkgs" id="pkgs"></div>
+  </section>
+  <section aria-labelledby="formH">
+    <h2 id="formH" class="book-h">Ask for a quote</h2>
+    <form class="panel pad" id="form" novalidate>
+      <div class="formgrid">
+        <label class="field"><span>Your name</span><input type="text" id="name1" maxlength="80" autocomplete="name" required aria-describedby="e-name"><small class="field-err" id="e-name" aria-live="polite"></small></label>
+        <label class="field"><span>Phone (WhatsApp if you can)</span><input type="tel" id="phone" maxlength="30" autocomplete="tel" inputmode="tel" required aria-describedby="e-phone"><small class="field-err" id="e-phone" aria-live="polite"></small></label>
+        <label class="field"><span>Event date</span><input type="date" id="date" required aria-describedby="e-date"><small class="field-err" id="e-date" aria-live="polite"></small></label>
+        <label class="field"><span>Number of guests</span><input type="text" id="guests" inputmode="numeric" maxlength="6" required aria-describedby="e-guests"><small class="field-err" id="e-guests" aria-live="polite"></small></label>
+        <label class="field span2"><span>Place of the event</span><input type="text" id="place" maxlength="160" autocomplete="street-address" placeholder="Venue or area, for example Lekki, Lagos" aria-describedby="e-place"><small class="field-err" id="e-place" aria-live="polite"></small></label>
+        <label class="field"><span>Budget in ₦ <em>(optional)</em></span><input type="text" id="budget" inputmode="numeric" maxlength="12" aria-describedby="e-budget"><small class="field-err" id="e-budget" aria-live="polite"></small></label>
+        <label class="field" id="pkgFld" hidden><span>Package <em>(optional)</em></span><select id="pkg"><option value="">Not sure yet</option></select></label>
+        <label class="field span2"><span>Email <em>(optional)</em></span><input type="email" id="email" maxlength="120" autocomplete="email" aria-describedby="e-email"><small class="field-err" id="e-email" aria-live="polite"></small></label>
+        <label class="field span2"><span>Anything else <em>(optional)</em></span><textarea id="message" maxlength="800" rows="3" placeholder="Type of event, food you like, allergies"></textarea></label>
+      </div>
+      <p class="inline-err" id="err" role="alert" hidden></p>
+      <button class="btn lg block" type="submit" id="go">Send enquiry</button>
+      <p class="muted shop-hint">We will contact you with a quote. You pay the caterer directly, not ChopCue.</p>
+    </form>
+    <div class="panel pad book-done" id="done" role="status" hidden><h2>Enquiry sent</h2><p>Thank you. We have your details and will contact you on the phone number you gave.</p><button class="btn secondary" type="button" id="another">Send another</button></div>
+  </section>
+  <p class="shop-powered" id="powered" hidden>Powered by <a href="https://chopcue.com.ng" target="_blank" rel="noopener">ChopCue</a></p>
+</main>
+<script src="/ui.js?v=13"></script>
+<script>
+const { $, $$, esc, fmt, icon, send, api } = UI;
+if (!UI.rid) location.replace('/');
+let pkgs = [];
+const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+$('#date').min = iso;
+function setErr(id, m) { $('#e-' + id).textContent = m || ''; const el = $('#' + (id === 'name' ? 'name1' : id)); if (el) el.setAttribute('aria-invalid', m ? 'true' : 'false'); }
+const FIELDS = ['name', 'phone', 'date', 'guests', 'place', 'budget', 'email'];
+function renderPkgs() {
+  $('#pkgSec').hidden = !pkgs.length; $('#pkgFld').hidden = !pkgs.length;
+  $('#pkgs').innerHTML = pkgs.map((p) => `<article class="pkg"><h3>${esc(p.name)}</h3><p class="pkg__price"><b>${fmt(p.pricePerHead)}</b> <span class="muted">per guest</span></p>
+    <p class="muted pkg__g">${p.minGuests > 1 || p.maxGuests < 5000 ? `For ${p.minGuests} to ${p.maxGuests} guests` : 'Any number of guests'}</p>
+    ${p.description ? `<p>${esc(p.description)}</p>` : ''}${(p.includes || []).length ? `<ul class="n-checks">${p.includes.map((x) => `<li><span class="ic-wrap">${icon('checkCircle')}</span>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <button class="btn secondary" type="button" data-pick="${esc(p.id)}">Ask about this package</button></article>`).join('');
+  $('#pkg').innerHTML = '<option value="">Not sure yet</option>' + pkgs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${fmt(p.pricePerHead)} per guest)</option>`).join('');
+  $$('[data-pick]').forEach((b) => b.onclick = () => { $('#pkg').value = b.dataset.pick; $('#name1').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#name1').focus(); });
+}
+$('#form').onsubmit = async (e) => {
+  e.preventDefault(); FIELDS.forEach((f) => setErr(f, '')); $('#err').hidden = true;
+  const g = Number($('#guests').value.replace(/,/g, '')), bud = $('#budget').value.replace(/[,₦\s]/g, '');
+  let bad = null; const need = (f, m) => { if (!bad) bad = f; setErr(f, m); };
+  if ($('#name1').value.trim().length < 2) need('name', 'Enter your name.');
+  if (!/^[+\d][\d\s().-]{6,}$/.test($('#phone').value.trim())) need('phone', 'Enter a phone number we can call or WhatsApp.');
+  if (!$('#date').value) need('date', 'Choose the event date.'); else if ($('#date').value < iso) need('date', 'The event date can’t be in the past.');
+  if (!Number.isInteger(g) || g < 1) need('guests', 'Enter the number of guests, as a whole number.');
+  if (bud && !/^\d+(\.\d+)?$/.test(bud)) need('budget', 'Budget must be a number.');
+  if (bad) { $('#' + (bad === 'name' ? 'name1' : bad)).focus(); return; }
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sending…';
+  const r = await send(UI.R('/enquiries'), 'POST', { name: $('#name1').value.trim(), phone: $('#phone').value.trim(), email: $('#email').value.trim(), date: $('#date').value, place: $('#place').value.trim(), guests: g, budget: bud === '' ? null : Number(bud), packageId: $('#pkg').value || undefined, message: $('#message').value.trim() });
+  btn.disabled = false; btn.textContent = 'Send enquiry';
+  if (r.ok) { $('#form').hidden = true; $('#done').hidden = false; $('#done h2').focus?.(); $('#done').scrollIntoView({ block: 'center' }); return; }
+  const f = r.data.field === 'name' ? 'name' : r.data.field; if (FIELDS.includes(f)) { setErr(f, r.data.error); $('#' + (f === 'name' ? 'name1' : f)).focus(); }
+  else { $('#err').innerHTML = icon('alert') + '<span>' + esc(r.data.error || 'Could not send. Try again.') + '</span>'; $('#err').hidden = false; }
+};
+$('#another').onclick = () => { $('#form').reset(); $('#form').hidden = false; $('#done').hidden = true; };
+UI.info.then(async (r) => {
+  $('#name').textContent = r.name; document.title = 'Book ' + r.name + ' · ChopCue';
+  if (r.mode && r.mode !== 'events') { $('main').innerHTML = '<p class="empty-row">This page takes no enquiries.</p>'; return; }
+  $('#powered').hidden = r.poweredBy === false;
+  const p = await api(UI.R('/packages')); if (p.ok) { pkgs = (p.data.packages || []).filter((x) => x.active !== false); renderPkgs(); }
+});
+</script>
+</body>
+</html>

@@ -16,6 +16,12 @@
 /* Toasts sit above the basket bar, never over the sticky category bar */
 #alert{top:auto;bottom:calc(88px + env(safe-area-inset-bottom))}
 </style>
+<script>
+(function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
+fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
+var to=d.mode==='shop'?(s?'/shop-admin.html':'/shop.html'):d.mode==='events'?(s?'/events-admin.html':'/book.html'):null;
+if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
+</script>
 </head>
 <body>
 <div id="alert" aria-live="polite"></div>
