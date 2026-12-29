@@ -34,3 +34,12 @@ test("wording fixes: sign-up hint, reset-link button, Free switch help, old-free
   assert.match(pub("pricing.html"), /notice period/);
   assert.match(pub("terms.html"), /Fees/);
 });
+
+test("pricing page plan sizes: Starter 15, Large 120, Standard is the Most popular card", () => {
+  const site = pub("site.js"), pr = pub("pricing.html");
+  assert.match(site, /id: 'starter'[\s\S]*?tables: 15,/);
+  assert.match(site, /id: 'large'[\s\S]*?tables: 120,/);
+  assert.match(site, /Most popular/);
+  assert.match(pr, /Starter \(15 tables\)[\s\S]*Large \(120\)/);
+  assert.match(pr, /Starter is up to 15, Standard up to 30 and Large up to 120/);
+});
