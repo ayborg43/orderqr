@@ -193,9 +193,23 @@ export function addPending(rest, q, email, now = Date.now()) {
   return reference;
 }
 
+/* What the restaurant still holds when a payment starts a NEW period (a different plan or interval, or the first
+   payment during the trial): unused trial days carry over one for one, and unused paid time carries over by value
+   (days left x old price per month / new price per month). Upgrading therefore neither loses time nor gives it away. */
+function carryOverMs(cfg, b, plan, interval, now) {
+  const perMonth = (p, i) => (i === "annual" ? p.annual / 12 : p.monthly);
+  if (ms(b.paidUntil) > now) {
+    const old = planById(cfg, b.plan);
+    if (!old || isFreePlan(old) || (b.interval !== "monthly" && b.interval !== "annual")) return 0;
+    const oldRate = perMonth(old, b.interval), newRate = perMonth(plan, interval);
+    return oldRate > 0 && newRate > 0 ? Math.floor((ms(b.paidUntil) - now) * oldRate / newRate) : 0;
+  }
+  return ms(b.trialEndsAt) > now ? ms(b.trialEndsAt) - now : 0;
+}
+
 /* Grant a paid period. Idempotent on the reference: the webhook, the return page and a Paystack retry may all
-   arrive for the same payment, and it counts once. Same plan extends the current period; a different plan (or a
-   lapsed/trial restaurant) starts now, and any unused time on the old plan is not carried over. */
+   arrive for the same payment, and it counts once. Same plan and interval extend the current period; a different
+   plan or interval (or a trial/lapsed restaurant) starts now plus whatever carryOverMs says is still owed. */
 export function applyPayment(cfg, rest, { reference, plan: planId, interval, amountKobo, source = "paystack", by = "paystack", now = Date.now() }) {
   const b = rest.billing;
   if (b.payments.some((p) => p.reference === reference)) return { duplicate: true };
@@ -204,13 +218,15 @@ export function applyPayment(cfg, rest, { reference, plan: planId, interval, amo
   const paidUntil = ms(b.paidUntil);
   const extend = b.plan === plan.id && b.interval === interval && paidUntil > now;
   const from = extend ? paidUntil : now;
-  const until = addMonths(from, interval === "annual" ? 12 : 1);
+  const carry = extend ? 0 : carryOverMs(cfg, b, plan, interval, now);
+  const until = new Date(addMonths(from, interval === "annual" ? 12 : 1).getTime() + carry);
+  const carriedDays = Math.round(carry / DAY * 10) / 10;
   b.plan = plan.id; b.interval = interval; b.paidUntil = until.toISOString();
-  b.payments.push({ reference, plan: plan.id, interval, amountKobo: amountKobo ?? null, at: iso(now), source, from: iso(from), until: b.paidUntil });
+  b.payments.push({ reference, plan: plan.id, interval, amountKobo: amountKobo ?? null, at: iso(now), source, from: iso(from), until: b.paidUntil, ...(carry ? { carriedDays } : {}) });
   if (b.payments.length > 200) b.payments.splice(0, b.payments.length - 200);
   delete b.pending[reference];
   b.notified = {}; // a fresh period re-arms the reminders
-  audit(rest, by, "payment", { reference, plan: plan.id, interval, until: b.paidUntil }, now);
+  audit(rest, by, "payment", { reference, plan: plan.id, interval, until: b.paidUntil, ...(carry ? { carriedDays } : {}) }, now);
   return { duplicate: false, paidUntil: b.paidUntil };
 }
 

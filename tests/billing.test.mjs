@@ -62,7 +62,8 @@ test("the plan has to fit the tables the restaurant already has", () => {
 test("a payment counts once, extends the same plan and restarts a different one", () => {
   const c = cfg(), t0 = Date.parse("2026-01-31T10:00:00Z"), rest = mk(c, 5, t0);
   const pay = (ref, plan, interval, now) => B.applyPayment(c, rest, { reference: ref, plan, interval, amountKobo: 1, now });
-  assert.equal(pay("r1", "standard", "monthly", t0 + DAY).paidUntil, "2026-02-28T10:00:00.000Z" === "x" ? "" : B.addMonths(t0 + DAY, 1).toISOString());
+  const trialLeft = Date.parse(rest.billing.trialEndsAt) - (t0 + DAY);
+  assert.equal(pay("r1", "standard", "monthly", t0 + DAY).paidUntil, new Date(B.addMonths(t0 + DAY, 1).getTime() + trialLeft).toISOString(), "unused trial days ride along");
   assert.equal(B.addMonths(Date.parse("2026-01-31T00:00:00Z"), 1).toISOString(), "2026-02-28T00:00:00.000Z", "month end is clamped");
   const first = rest.billing.paidUntil;
   assert.equal(pay("r1", "standard", "monthly", t0 + 2 * DAY).duplicate, true, "same reference again does nothing");
@@ -71,7 +72,7 @@ test("a payment counts once, extends the same plan and restarts a different one"
   assert.equal(rest.billing.paidUntil, B.addMonths(Date.parse(first), 1).toISOString(), "renewing early stacks on the end date");
   pay("r3", "large", "annual", t0 + 4 * DAY);
   assert.equal(rest.billing.plan, "large");
-  assert.equal(rest.billing.paidUntil, B.addMonths(t0 + 4 * DAY, 12).toISOString(), "a different plan starts at the payment date");
+  assert.ok(Date.parse(rest.billing.paidUntil) >= B.addMonths(t0 + 4 * DAY, 12).getTime(), "a different plan starts at the payment date and never loses time");
   assert.equal(B.stateOf(c, rest, t0 + 5 * DAY).status, "active");
 });
 
@@ -395,7 +396,7 @@ test("a free plan never locks, cannot be paid for, and fits only small restauran
   const paid = mk(c, 3, t0);
   B.applyPayment(c, paid, { reference: "p1", plan: "starter", interval: "monthly", amountKobo: 1e6, now: t0 });
   assert.equal(B.chooseFree(c, paid, "m", t0 + DAY).code, "PAID_RUNNING");
-  assert.equal(B.chooseFree(c, paid, "m", t0 + 40 * DAY).ok, true);
+  assert.equal(B.chooseFree(c, paid, "m", t0 + 70 * DAY).ok, true);
   // a paid plan can be bought again from free
   B.applyPayment(c, small, { reference: "p2", plan: "standard", interval: "monthly", amountKobo: 1e6, now: t0 + 50 * DAY });
   assert.equal(B.stateOf(c, small, t0 + 51 * DAY).status, "active");
@@ -506,4 +507,34 @@ test("super admin can give notice over HTTP and the restaurant gets one email na
     assert.equal(got.length, 1); assert.match(got[0].text, /Free plan: up to 5 tables, free forever/); assert.match(got[0].text, /Nothing changes until/);
     assert.equal((await mails()).length, 1, "sent once");
   } finally { s.stop(); }
+});
+
+test("switching plan or interval carries unused time over by value, and never gives time away", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z");
+  const pay = (r, ref, plan, interval, now) => B.applyPayment(c, r, { reference: ref, plan, interval, amountKobo: 1, now });
+  // paying during the trial keeps the trial days (one for one)
+  const t = mk(c, 3, t0), left = Date.parse(t.billing.trialEndsAt) - (t0 + 4 * DAY);
+  pay(t, "t1", "starter", "monthly", t0 + 4 * DAY);
+  assert.equal(Date.parse(t.billing.paidUntil), B.addMonths(t0 + 4 * DAY, 1).getTime() + left);
+  assert.equal(t.billing.payments[0].carriedDays, Math.round(left / DAY * 10) / 10);
+  // starter yearly (10 months of price for 12) then large monthly: credit is worth less time, not 11 free months
+  const r = mk(c, 3, t0 + 60 * DAY);
+  pay(r, "a1", "starter", "annual", t0 + 60 * DAY);
+  const day = t0 + 90 * DAY, remaining = Date.parse(r.billing.paidUntil) - day;
+  pay(r, "a2", "large", "monthly", day);
+  const carried = Date.parse(r.billing.paidUntil) - B.addMonths(day, 1).getTime();
+  const expected = Math.floor(remaining * (c.plans.find((p) => p.id === "starter").annual / 12) / c.plans.find((p) => p.id === "large").monthly);
+  assert.equal(carried, expected);
+  assert.ok(carried > 0 && carried < remaining / 2, "worth less than the time left, because large costs more");
+  // same plan and interval still just extends
+  const e = mk(c, 3, t0 + 60 * DAY);
+  pay(e, "e1", "standard", "monthly", t0 + 60 * DAY); const end = e.billing.paidUntil;
+  pay(e, "e2", "standard", "monthly", t0 + 65 * DAY);
+  assert.equal(e.billing.paidUntil, B.addMonths(Date.parse(end), 1).toISOString());
+  assert.equal(e.billing.payments[1].carriedDays, undefined);
+  // after a lapse nothing is carried
+  const l = mk(c, 3, t0 + 60 * DAY);
+  pay(l, "l1", "standard", "monthly", t0 + 60 * DAY);
+  pay(l, "l2", "standard", "annual", t0 + 200 * DAY);
+  assert.equal(l.billing.paidUntil, B.addMonths(t0 + 200 * DAY, 12).toISOString());
 });
