@@ -46,8 +46,9 @@ if (!UI.rid) location.replace('/');
 const cart = new Map(); // id -> qty
 let items = [], rest = {};
 const photoUrl = (i, thumb) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(i.photo);
-const left = (i) => (i.stock === null || i.stock === undefined) ? Infinity : Math.max(0, i.stock);
-const sold = (i) => i.available === false || left(i) <= 0;
+const caps = new Map(); // counts are private: we only learn "N left" when the server refuses an order
+const left = (i) => caps.has(i.id) ? Math.max(0, caps.get(i.id)) : Infinity;
+const sold = (i) => i.soldOut === true || left(i) <= 0;
 try { const saved = JSON.parse(localStorage.getItem('basket-' + UI.rid) || '[]'); saved.forEach(([id, q]) => cart.set(id, q)); } catch {}
 const saveCart = () => { try { localStorage.setItem('basket-' + UI.rid, JSON.stringify([...cart])); } catch {} };
 
@@ -109,14 +110,14 @@ $('#basketForm').onsubmit = async (e) => {
   btn.disabled = false; btn.textContent = 'Send order to WhatsApp';
   if (!ok) {
     er.innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not prepare your order. Try again.') + '</span>'; er.hidden = false;
-    if (data.soldOut) { await load(); renderBasket(); }
+    if (data.soldOut) { if (Number.isInteger(data.left)) caps.set(data.soldOut, data.left); await load(); renderBasket(); }
     return;
   }
   cart.clear(); saveCart();
   location.href = data.whatsappUrl;
 };
 async function load() {
-  const [m] = await Promise.all([api(UI.R('/menu'))]);
+  const m = await api(UI.R('/shop'));
   if (!m.ok) { $('#loading').textContent = 'Could not load the menu. Pull down to try again.'; return; }
   items = (m.data.items || []);
   $('#loading').hidden = true; render();

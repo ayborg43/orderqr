@@ -46,13 +46,24 @@ test('events: public enquiry form has every field the backend needs', () => {
 
 test('events: dashboard covers enquiries, status, quote, deposit, balance, calendar, checklist, team, packages, menu choices and shopping list', () => {
   const e = read('events-admin.html');
-  for (const t of ['id="enquiries"', 'id="calendar"', 'id="checklist"', 'id="team"', 'id="packages"', 'id="stock"', 'quoteAmount', 'depositAmount', 'depositPaid', 'balancePaid', 'menuChoices', '/shopping', '/checklist', '/contacts', 'supplier']) assert.ok(e.includes(t), t);
+  for (const t of ['id="enquiries"', 'id="calendar"', 'id="checklist"', 'id="team"', 'id="packages"', 'id="stock"', 'quoteAmount', 'depositAmount', 'depositPaid', 'balancePaid', '/shopping-list', '/checklist', '/contacts', '/team', '/menu', '/calendar?month=', 'supplier', 'id="dishes"']) assert.ok(e.includes(t), t);
 });
 
 test('stock panel: add, remove, waste, low-stock alert, log and auto sold-out wording; present on restaurant admin too', () => {
   const m = read('modes-ui.js');
-  for (const t of ['"add"', 'Waste', 'Stock log', 'running low', '/inventory/log', '/adjust', 'switches to sold out']) assert.ok(m.includes(t) || m.includes(t.replace(/"/g, "'")), t);
+  for (const t of ['"add"', 'Waste', 'Stock log', 'running low', '/inventory/log', '/stock', 'switches to sold out']) assert.ok(m.includes(t) || m.includes(t.replace(/"/g, "'")), t);
   assert.match(read('admin.html'), /M\.stock\(\$\('#stockBox'\)\)/);
+});
+
+test('screens use the real routes: no "not available on this server yet" text anywhere', () => {
+  for (const f of ['modes-ui.js', 'shop.html', 'shop-admin.html', 'events-admin.html', 'book.html']) assert.ok(!/not available on this server yet/i.test(read(f)), f);
+  assert.match(read('shop.html'), /UI\.R\('\/shop'\)/);
+  assert.match(read('modes-ui.js'), /lowStockAt/);
+});
+
+test('super admin can set the Share a menu and Events plan limits and prices', () => {
+  const s = read('superadmin-billing.html');
+  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
 });
 
 test('pricing: a tab per mode, restaurant prices exact, other modes marked to be confirmed', () => {

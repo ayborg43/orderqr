@@ -30,7 +30,7 @@
   </section>
 
   <section class="a-sec" id="checklist">
-    <div class="a-sec__head"><div><h2>Checklist</h2><p class="muted">Things to do before an event: book the van, buy gas, confirm the venue.</p></div></div>
+    <div class="a-sec__head"><div><h2>Checklist</h2><p class="muted">Things to do before each event: book the van, buy gas, confirm the venue.</p></div></div>
     <div class="panel pad" id="checkBox"></div>
   </section>
 
@@ -42,6 +42,11 @@
   <section class="a-sec" id="packages">
     <div class="a-sec__head"><div><h2>Packages</h2><p class="muted">What you sell, shown on your booking page with a price per guest.</p></div><button class="btn secondary" type="button" id="addPkg"></button></div>
     <div class="panel" id="pkgBox"></div>
+  </section>
+
+  <section class="a-sec" id="dishes">
+    <div class="a-sec__head"><div><h2>Dishes</h2><p class="muted">What you cook. Pick them for each event. Add what goes into one portion and ChopCue builds the shopping list.</p></div><button class="btn secondary" type="button" id="addDish"></button></div>
+    <div class="panel" id="dishBox"></div>
   </section>
 
   <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Ingredients and items you keep in store. Low ones are flagged.</p></div></div><div id="stockBox"></div></section>
@@ -58,13 +63,12 @@
 <script>
 const { $, $$, esc, fmt, icon, send, api, ensureStaff, wireSignOut } = UI;
 if (!UI.rid) location.replace('/login');
-M.frame({ kicker: 'Events', sections: [['enquiries', 'Enquiries', 'receipt'], ['calendar', 'Calendar', 'calendar'], ['checklist', 'Tasks', 'check'], ['team', 'Team', 'bell'], ['packages', 'Packages', 'menu'], ['stock', 'Stock', 'sliders'], ['share', 'Share', 'qr']] });
-$('#addContact').innerHTML = icon('plus') + 'Add person'; $('#addPkg').innerHTML = icon('plus') + 'Add package';
+M.frame({ kicker: 'Events', sections: [['enquiries', 'Enquiries', 'receipt'], ['calendar', 'Calendar', 'calendar'], ['checklist', 'Tasks', 'check'], ['team', 'Team', 'bell'], ['packages', 'Packages', 'menu'], ['dishes', 'Dishes', 'menu'], ['stock', 'Stock', 'sliders'], ['share', 'Share', 'qr']] });
+$('#addContact').innerHTML = icon('plus') + 'Add person'; $('#addPkg').innerHTML = icon('plus') + 'Add package'; $('#addDish').innerHTML = icon('plus') + 'Add dish';
 const STATUS = { new: 'New', quoted: 'Quoted', confirmed: 'Confirmed', declined: 'Declined', done: 'Done' };
 const BADGE = { new: 'Received', quoted: 'Preparing', confirmed: 'Ready', declined: 'Cancelled', done: 'Served' };
-let calSet = false, enqs = [], pkgs = [], filter = '', calMonth = new Date(); calMonth.setDate(1);
+let calSet = false, enqs = [], pkgs = [], dishes = [], contacts = [], billing = {}, filter = '', calMonth = new Date(); calMonth.setDate(1);
 const pkgName = (id) => pkgs.find((p) => p.id === id)?.name;
-const unavailable = (el) => { el.innerHTML = '<p class="empty-row">Not available on this server yet.</p>'; };
 
 /* ---------- summary ---------- */
 function summary() {
@@ -88,9 +92,10 @@ function renderEnq() {
   $$('[data-open]').forEach((b) => b.onclick = () => enqSheet(enqs.find((e) => e.id === b.dataset.open)));
   summary(); renderCal();
 }
-const parseChoices = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [name, qty, unit] = l.split(/[,|]/).map((x) => x.trim()); return { name, qty: Number(qty) || 1, unit: unit || '' }; }).filter((c) => c.name);
-const choicesText = (e) => (e.menuChoices || []).map((c) => [c.name, c.qty, c.unit].filter((x) => x !== '' && x !== undefined).join(', ')).join('\n');
+const parseIng = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [name, qty, unit] = l.split(',').map((x) => x.trim()); return { name, qty: Number(qty), unit: unit || '' }; });
+const ingText = (d) => (d.ingredients || []).map((g) => [g.name, g.qty, g.unit].filter((x) => x !== '' && x !== undefined).join(', ')).join('\n');
 function enqSheet(e) {
+  const chosen = new Map((e.menu || []).map((m) => [m.itemId, m.qty])), crew = new Set((e.team || []).map((t) => (typeof t === 'object' ? t.id : t)));
   const d = M.sheet(e.name + ' · ' + M.day(e.date), `
     <p class="muted">${esc(e.guests)} guests${e.place ? ' · ' + esc(e.place) : ''}${e.budget ? ' · Budget ' + fmt(e.budget) : ''}<br>${esc(e.phone)}${e.email ? ' · ' + esc(e.email) : ''}</p>
     ${e.message ? `<p class="enq__msg">“${esc(e.message)}”</p>` : ''}
@@ -101,7 +106,8 @@ function enqSheet(e) {
       <label class="field"><span>Deposit received (₦)</span><input type="text" id="eDepPaid" inputmode="decimal" value="${e.depositPaid || ''}"></label>
       <label class="field"><span>Balance received (₦)</span><input type="text" id="eBal" inputmode="decimal" value="${e.balancePaid || ''}"></label>
       <p class="span2 enq__owing" id="eOwing"></p>
-      <label class="field span2"><span>Menu for this event <em>(one per line: dish, amount, unit)</em></span><textarea id="eMenu" rows="4" placeholder="Jollof rice, 5, trays&#10;Fried chicken, 100, pieces">${esc(choicesText(e))}</textarea></label>
+      <fieldset class="field span2 pickset"><legend>Menu for this event</legend>${dishes.length ? dishes.map((x) => `<div class="pickrow"><label><input type="checkbox" data-dish="${esc(x.id)}" ${chosen.has(x.id) ? 'checked' : ''}><span>${esc(x.name)}</span></label><label class="pickqty"><span class="sr">Portions of ${esc(x.name)}</span><input type="text" inputmode="numeric" data-dq="${esc(x.id)}" value="${esc(chosen.get(x.id) ?? e.guests)}"></label></div>`).join('') + '<p class="muted">Tick the dishes and set the portions of each.</p>' : '<p class="muted">Add dishes in the Dishes section first.</p>'}</fieldset>
+      <fieldset class="field span2 pickset"><legend>Who works this event</legend>${contacts.length ? contacts.map((c) => `<div class="pickrow"><label><input type="checkbox" data-crew="${esc(c.id)}" ${crew.has(c.id) ? 'checked' : ''}><span>${esc(c.name)}${c.role ? ' <small class="muted">' + esc(c.role) + '</small>' : ''}</span></label></div>`).join('') : '<p class="muted">Add people in Staff and suppliers first.</p>'}</fieldset>
       <label class="field span2"><span>Private note</span><textarea id="eNote" rows="2" maxlength="600">${esc(e.note || '')}</textarea></label>
     </div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn small secondary" type="button" id="eShop">Shopping list</button></div><div id="shopBox" class="shopbox" hidden></div>`,
@@ -112,65 +118,103 @@ function enqSheet(e) {
       const body = { status: v('#eStatus'), quoteAmount: q, depositAmount: dp, depositPaid: dpp, balancePaid: bal, note: v('#eNote') };
       if (q && dp > q) return M.err(er, 'The deposit can’t be more than the quote.');
       if (q && dpp + bal > q) return M.err(er, 'Money received is more than the quote.');
+      const items = $$('[data-dish]', f).filter((c) => c.checked).map((c) => ({ itemId: c.dataset.dish, qty: M.num($('[data-dq="' + c.dataset.dish + '"]', f).value) }));
+      if (items.some((x) => x.qty === null || !Number.isInteger(x.qty) || x.qty < 1)) return M.err(er, 'Portions must be whole numbers from 1.');
+      const ids = $$('[data-crew]', f).filter((c) => c.checked).map((c) => c.dataset.crew);
       const r = await send(UI.R('/enquiries/' + encodeURIComponent(e.id)), 'PATCH', body);
       if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
-      const mc = parseChoices($('#eMenu', f).value);
-      if (JSON.stringify(mc) !== JSON.stringify(e.menuChoices || [])) { const m = await send(UI.R('/enquiries/' + encodeURIComponent(e.id)), 'PATCH', { menuChoices: mc }); if (!m.ok) return M.err(er, m.data.error || 'Saved, but the menu choices were not.'); }
+      const oldM = JSON.stringify((e.menu || []).map((m) => [m.itemId, m.qty]).sort()), newM = JSON.stringify(items.map((m) => [m.itemId, m.qty]).sort());
+      if (oldM !== newM && (dishes.length || e.menu?.length)) { const m = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/menu'), 'PUT', { items }); if (!m.ok) return M.err(er, m.data.error || 'Saved, but the menu was not.'); }
+      if (JSON.stringify([...crew].sort()) !== JSON.stringify([...ids].sort())) { const t = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/team'), 'PUT', { contactIds: ids }); if (!t.ok) return M.err(er, t.data.error || 'Saved, but the team was not.'); }
       close(); load();
     }, { submit: 'Save' });
   const owe = () => { const g = (id) => M.num($(id, d).value || '0') || 0; const o = Math.max(0, g('#eQuote') - g('#eDepPaid') - g('#eBal')); $('#eOwing', d).innerHTML = g('#eQuote') ? 'Still owing: <b>' + fmt(o) + '</b>' : ''; };
   $$('#eQuote,#eDepPaid,#eBal', d).forEach((i) => i.addEventListener('input', owe)); owe();
   $('#eShop', d).onclick = async () => {
     const box = $('#shopBox', d); box.hidden = false; box.textContent = 'Loading…';
-    const r = await api(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/shopping'));
-    let lines = r.ok ? r.data.lines : null;
-    if (!lines) lines = parseChoices($('#eMenu', d).value).map((c) => ({ name: c.name, qty: c.qty, unit: c.unit }));
-    box.innerHTML = lines.length ? `<table class="dt"><thead><tr><th>Buy or prepare</th><th class="num">Amount</th><th>Stock</th></tr></thead><tbody>${lines.map((l) => `<tr><td data-label="Item">${esc(l.name)}</td><td data-label="Amount" class="num">${esc(l.qty)} ${esc(l.unit || '')}</td><td data-label="Stock">${l.inStock === undefined || l.inStock === null ? '<span class="muted">Not counted</span>' : esc(l.inStock) + ' in store'}</td></tr>`).join('')}</tbody></table><button class="btn small secondary" type="button" id="shopPrint">Print list</button>` : '<p class="muted">Add menu lines above, save, then open this again.</p>';
+    const r = await api(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/shopping-list'));
+    if (!r.ok) { box.innerHTML = '<p class="inline-err">' + icon('alert') + '<span>' + esc(r.data.error || 'Could not build the list. Try again.') + '</span></p>'; return; }
+    const lines = r.data.items || [], none = r.data.dishesWithoutIngredients || [];
+    box.innerHTML = (lines.length ? `<table class="dt"><thead><tr><th>Buy or prepare</th><th class="num">Amount</th></tr></thead><tbody>${lines.map((l) => `<tr><td data-label="Item">${esc(l.name)}</td><td data-label="Amount" class="num">${esc(l.qty)} ${esc(l.unit || '')}</td></tr>`).join('')}</tbody></table><button class="btn small secondary" type="button" id="shopPrint">Print list</button>` : '<p class="muted">Nothing to buy yet. Save the menu for this event, and give each dish its ingredients.</p>') + (none.length ? `<p class="muted">No ingredients set for: ${none.map(esc).join(', ')}.</p>` : '');
     $('#shopPrint', box)?.addEventListener('click', () => window.print());
   };
 }
 
 /* ---------- calendar ---------- */
-function renderCal() {
-  const y = calMonth.getFullYear(), m = calMonth.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), off = (first.getDay() + 6) % 7;
-  const key = (d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  const by = {}; enqs.filter((e) => e.status !== 'declined').forEach((e) => { (by[e.date] ||= []).push(e); });
+let calSeq = 0;
+async function renderCal() {
+  const seq = ++calSeq, y = calMonth.getFullYear(), m = calMonth.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), off = (first.getDay() + 6) % 7;
+  const ym = `${y}-${String(m + 1).padStart(2, '0')}`, key = (d) => `${ym}-${String(d).padStart(2, '0')}`;
+  const r = await api(UI.R('/calendar?month=' + ym)); if (seq !== calSeq) return;
+  const evs = r.ok ? (r.data.events || []) : [], busy = new Set(r.ok ? (r.data.busyDays || []) : []);
+  const by = {}; evs.forEach((e) => { (by[e.date] ||= []).push(e); });
   const head = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<span class="cal__dow" aria-hidden="true">${d}</span>`).join('');
   let cells = ''; for (let i = 0; i < off; i++) cells += '<span class="cal__c cal__c--e" aria-hidden="true"></span>';
-  for (let d = 1; d <= days; d++) { const ev = by[key(d)] || []; const st = ev.some((e) => e.status === 'confirmed') ? 'confirmed' : ev.length ? 'pending' : '';
-    cells += ev.length ? `<button type="button" class="cal__c cal__c--${st}" data-day="${key(d)}" aria-label="${d} ${first.toLocaleString([], { month: 'long' })}: ${ev.length} event${ev.length > 1 ? 's' : ''}"><span>${d}</span></button>` : `<span class="cal__c"><span>${d}</span></span>`; }
-  const month = Object.keys(by).filter((k) => k.startsWith(key(1).slice(0, 7))).sort();
-  $('#calBox').innerHTML = `<div class="cal__nav"><button class="btn small secondary" type="button" id="calPrev" aria-label="Previous month">‹</button><h3 class="cal__t" aria-live="polite">${first.toLocaleString([], { month: 'long', year: 'numeric' })}</h3><button class="btn small secondary" type="button" id="calNext" aria-label="Next month">›</button></div><div class="cal">${head}${cells}</div>
-    <div class="cal__list" id="calList">${month.length ? month.map((k) => by[k].map((e) => `<p><b>${esc(M.day(k))}</b> · ${esc(e.name)}, ${esc(e.guests)} guests <span class="badge ${BADGE[e.status] || ''}">${esc(STATUS[e.status])}</span> <button class="btn small ghost" type="button" data-open2="${esc(e.id)}">Open</button></p>`).join('')).join('') : '<p class="muted">No events this month.</p>'}</div>
-    <p class="muted cal__key"><i class="cal__dot cal__dot--confirmed"></i> Confirmed <i class="cal__dot cal__dot--pending"></i> Waiting for a decision</p>`;
+  for (let d = 1; d <= days; d++) { const ev = by[key(d)] || []; const st = busy.has(key(d)) ? 'busy' : ev.some((e) => e.status === 'confirmed') ? 'confirmed' : ev.length ? 'pending' : '';
+    cells += ev.length ? `<button type="button" class="cal__c cal__c--${st}" data-day="${key(d)}" aria-label="${d} ${first.toLocaleString([], { month: 'long' })}: ${ev.length} event${ev.length > 1 ? 's' : ''}${st === 'busy' ? ', double booked' : ''}"><span>${d}</span></button>` : `<span class="cal__c"><span>${d}</span></span>`; }
+  const month = Object.keys(by).sort();
+  const lim = r.ok && r.data.limit != null ? `<p class="muted">Confirmed this month: <b>${esc(r.data.confirmed ?? 0)}</b> of ${esc(r.data.limit)} on your plan.</p>` : '';
+  $('#calBox').innerHTML = `<div class="cal__nav"><button class="btn small secondary" type="button" id="calPrev" aria-label="Previous month">‹</button><h3 class="cal__t" aria-live="polite">${first.toLocaleString([], { month: 'long', year: 'numeric' })}</h3><button class="btn small secondary" type="button" id="calNext" aria-label="Next month">›</button></div><div class="cal">${head}${cells}</div>${lim}
+    <div class="cal__list" id="calList">${month.length ? month.map((k) => by[k].map((e) => `<p><b>${esc(M.day(k))}</b> · ${esc(e.name)}, ${esc(e.guests)} guests <span class="badge ${BADGE[e.status] || ''}">${esc(STATUS[e.status])}</span>${e.checklistOpen ? ` <span class="muted">${esc(e.checklistOpen)} task${e.checklistOpen > 1 ? 's' : ''} open</span>` : ''} <button class="btn small ghost" type="button" data-open2="${esc(e.id)}">Open</button></p>`).join('')).join('') : '<p class="muted">No events this month.</p>'}</div>
+    <p class="muted cal__key"><i class="cal__dot cal__dot--confirmed"></i> Confirmed <i class="cal__dot cal__dot--pending"></i> Waiting for a decision <i class="cal__dot cal__dot--busy"></i> Double booked</p>`;
   $('#calPrev').onclick = () => { calMonth.setMonth(calMonth.getMonth() - 1); renderCal(); };
   $('#calNext').onclick = () => { calMonth.setMonth(calMonth.getMonth() + 1); renderCal(); };
-  $$('[data-day]').forEach((b) => b.onclick = () => { const e = by[b.dataset.day][0]; enqSheet(e); });
-  $$('[data-open2]').forEach((b) => b.onclick = () => enqSheet(enqs.find((e) => e.id === b.dataset.open2)));
+  const open = (id) => { const e = enqs.find((x) => x.id === id); if (e) enqSheet(e); };
+  $$('[data-day]').forEach((b) => b.onclick = () => open(by[b.dataset.day][0].id));
+  $$('[data-open2]').forEach((b) => b.onclick = () => open(b.dataset.open2));
 }
 
-
-/* ---------- checklist ---------- */
-async function loadChecklist() {
-  const r = await api(UI.R('/checklist')); const box = $('#checkBox');
-  if (!r.ok) return unavailable(box);
-  const items = r.data.items || r.data.checklist || [];
-  box.innerHTML = `<form class="setrow" id="ckForm" novalidate><label class="field" style="flex:1"><span>New task</span><input type="text" id="ckText" maxlength="120" placeholder="Book the van for Saturday"></label><button class="btn" type="submit">Add</button></form>
-    <p class="inline-err" id="ckErr" role="alert" hidden></p>
-    <ul class="checks">${items.length ? items.map((i) => `<li class="${i.done ? 'is-done' : ''}"><label><input type="checkbox" data-ck="${esc(i.id)}" ${i.done ? 'checked' : ''}><span>${esc(i.text)}${i.due ? ` <small class="muted">${esc(M.day(i.due))}</small>` : ''}</span></label><button class="btn small plain" type="button" data-ckdel="${esc(i.id)}" aria-label="Delete ${esc(i.text)}">Delete</button></li>`).join('') : '<li class="empty-row">Nothing on the list yet.</li>'}</ul>`;
-  $('#ckForm').onsubmit = async (e) => { e.preventDefault(); const t = $('#ckText').value.trim(); if (!t) return; const x = await send(UI.R('/checklist'), 'POST', { text: t }); if (!x.ok) return M.err($('#ckErr'), x.data.error || 'Could not add. Try again.'); loadChecklist(); };
-  $$('[data-ck]').forEach((c) => c.onchange = async () => { await send(UI.R('/checklist/' + encodeURIComponent(c.dataset.ck)), 'PATCH', { done: c.checked }); loadChecklist(); });
-  $$('[data-ckdel]').forEach((b) => b.onclick = async () => { await send(UI.R('/checklist/' + encodeURIComponent(b.dataset.ckdel)), 'DELETE'); loadChecklist(); });
+/* ---------- checklist (one list per event) ---------- */
+function loadChecklist() {
+  const box = $('#checkBox'), live = enqs.filter((e) => !['declined', 'done'].includes(e.status)).sort((a, b) => a.date.localeCompare(b.date));
+  box.innerHTML = live.length ? live.map((e) => { const items = e.checklist || [];
+    return `<div class="ckev"><h3>${esc(e.name)} <small class="muted">${esc(M.day(e.date))}</small></h3>
+    <ul class="checks">${items.length ? items.map((i) => `<li class="${i.done ? 'is-done' : ''}"><label><input type="checkbox" data-ck="${esc(e.id)}|${esc(i.id)}" ${i.done ? 'checked' : ''}><span>${esc(i.text)}${i.due ? ` <small class="muted">${esc(M.day(i.due))}</small>` : ''}</span></label><button class="btn small plain" type="button" data-ckdel="${esc(e.id)}|${esc(i.id)}" aria-label="Delete ${esc(i.text)}">Delete</button></li>`).join('') : '<li class="empty-row">No tasks yet.</li>'}</ul>
+    <form class="setrow" data-ckform="${esc(e.id)}" novalidate><label class="field" style="flex:1"><span>New task for ${esc(e.name)}</span><input type="text" maxlength="120" placeholder="Book the van"></label><button class="btn small" type="submit">Add</button></form></div>`; }).join('') + '<p class="inline-err" id="ckErr" role="alert" hidden></p>'
+    : '<p class="empty-row">No open events. When an enquiry comes in, its checklist shows here.</p>';
+  const url = (k, tail = '') => { const [eid, tid] = k.split('|'); return UI.R('/enquiries/' + encodeURIComponent(eid) + '/checklist' + (tid ? '/' + encodeURIComponent(tid) : '')); };
+  const after = async () => { await refreshEnq(); loadChecklist(); renderCal(); };
+  $$('[data-ckform]').forEach((f) => f.onsubmit = async (ev) => { ev.preventDefault(); const inp = $('input', f), t = inp.value.trim(); if (!t) return; const x = await send(url(f.dataset.ckform), 'POST', { text: t }); if (!x.ok) return M.err($('#ckErr'), x.data.error || 'Could not add. Try again.'); after(); });
+  $$('[data-ck]').forEach((c) => c.onchange = async () => { await send(url(c.dataset.ck), 'PATCH', { done: c.checked }); after(); });
+  $$('[data-ckdel]').forEach((b) => b.onclick = async () => { await send(url(b.dataset.ckdel), 'DELETE'); after(); });
 }
+async function refreshEnq() { const e = await api(UI.R('/enquiries')); if (e.ok) enqs = e.data.enquiries || []; }
+
+/* ---------- dishes ---------- */
+function renderDishes() {
+  $('#dishBox').innerHTML = dishes.length ? `<table class="dt"><thead><tr><th>Dish</th><th class="num">Price</th><th>Ingredients per portion</th><th></th></tr></thead><tbody>${dishes.map((x) => `<tr><td data-label="Dish"><b>${esc(x.name)}</b><br><span class="muted">${esc(x.category)}</span></td><td data-label="Price" class="num">${fmt(x.price)}</td><td data-label="Ingredients">${(x.ingredients || []).length ? esc(x.ingredients.map((g) => g.qty + ' ' + (g.unit || '') + ' ' + g.name).join(', ')) : '<span class="muted">None yet</span>'}</td><td><button class="btn small ghost" type="button" data-dedit="${esc(x.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty-row">No dishes yet. Add the dishes you cook, for example “Jollof rice”.</p>';
+  $$('[data-dedit]').forEach((b) => b.onclick = () => dishSheet(dishes.find((x) => x.id === b.dataset.dedit)));
+}
+function dishSheet(x) {
+  const cats = [...new Set(dishes.map((i) => i.category))];
+  M.sheet(x ? 'Edit dish' : 'Add dish', `<div class="formgrid">
+    <label class="field span2"><span>Name</span><input type="text" id="dName" maxlength="80" value="${esc(x?.name || '')}"></label>
+    <label class="field"><span>Price per portion (₦)</span><input type="text" id="dPrice" inputmode="decimal" value="${x ? esc(x.price) : ''}"></label>
+    <label class="field"><span>Category</span><input type="text" id="dCat" list="dCats" maxlength="30" value="${esc(x?.category || '')}" placeholder="e.g. Rice"><datalist id="dCats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <label class="field span2"><span>Ingredients for ONE portion <em>(one per line: name, amount, unit)</em></span><textarea id="dIng" rows="4" placeholder="Rice, 0.15, kg&#10;Tomatoes, 0.1, kg">${esc(x ? ingText(x) : '')}</textarea></label>
+    <label class="field"><span>In stock <em>(optional)</em></span><input type="text" id="dStock" inputmode="numeric" value="${Number.isInteger(x?.stock) ? x.stock : ''}" placeholder="Leave empty to not count"></label></div>`,
+    async (f, er, close) => {
+      const price = M.num($('#dPrice', f).value), name = $('#dName', f).value.trim(), cat = $('#dCat', f).value.trim(), st = $('#dStock', f).value.trim(), ing = parseIng($('#dIng', f).value);
+      if (!name) return M.err(er, 'Enter the dish name.');
+      if (price === null || price <= 0) return M.err(er, 'Enter a price above 0, for example 2500.');
+      if (!cat) return M.err(er, 'Enter a category, for example Rice.');
+      if (ing.some((g) => !g.name || !(g.qty > 0))) return M.err(er, 'Each ingredient line needs a name and an amount above 0, like: Rice, 0.15, kg.');
+      if (st !== '' && M.num(st) === null) return M.err(er, 'Stock must be a whole number, or empty.');
+      const body = { name, price, category: cat, station: 'Kitchen', dietary: x?.dietary || [], ingredients: ing };
+      if (st !== '') { if (String(x?.stock ?? '') !== st) body.stock = Number(st); } else if (Number.isInteger(x?.stock)) body.stock = null;
+      const r = x ? await send(UI.R('/menu/' + encodeURIComponent(x.id)), 'PATCH', body) : await send(UI.R('/menu'), 'POST', body);
+      if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.'); close(); load();
+    }, { submit: 'Save dish', danger: x ? { label: 'Delete', fn: async (er, close) => { if (!confirm('Delete ' + x.name + '?')) return; const r = await send(UI.R('/menu/' + encodeURIComponent(x.id)), 'DELETE'); if (r.ok) { close(); load(); } else M.err(er, 'Could not delete.'); } } : null });
+}
+$('#addDish').onclick = () => dishSheet(null);
 
 /* ---------- staff and suppliers ---------- */
 async function loadTeam() {
   const r = await api(UI.R('/contacts')); const box = $('#teamBox');
-  if (!r.ok) { unavailable(box); $('#addContact').hidden = true; return; }
-  const list = r.data.contacts || r.data.items || [];
+  if (!r.ok) { box.innerHTML = '<p class="inline-err">' + icon('alert') + '<span>Could not load. Try again.</span></p>'; return; }
+  const list = r.data.contacts || []; contacts = list;
   box.innerHTML = list.length ? `<table class="dt"><thead><tr><th>Name</th><th>Type</th><th>Phone</th><th></th></tr></thead><tbody>${list.map((c) => `<tr><td data-label="Name"><b>${esc(c.name)}</b>${c.role ? `<br><span class="muted">${esc(c.role)}</span>` : ''}</td><td data-label="Type">${c.kind === 'supplier' ? 'Supplier' : 'Staff'}</td><td data-label="Phone">${c.phone ? `<a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : '—'}</td><td><button class="btn small ghost" type="button" data-cedit="${esc(c.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty-row">No one yet. Add your cooks, waiters, drivers and suppliers.</p>';
   $$('[data-cedit]').forEach((b) => b.onclick = () => contactSheet(list.find((c) => c.id === b.dataset.cedit)));
-  window.__contacts = list;
 }
 function contactSheet(c) {
   M.sheet(c ? 'Edit person' : 'Add person', `<div class="formgrid"><label class="field span2"><span>Name</span><input type="text" id="cName" maxlength="80" value="${esc(c?.name || '')}"></label>
@@ -214,16 +258,17 @@ function pkgSheet(p) {
 $('#addPkg').onclick = () => pkgSheet(null);
 
 async function load() {
-  const [e, p] = await Promise.all([api(UI.R('/enquiries')), api(UI.R('/packages'))]);
+  const [e, p, m, c] = await Promise.all([api(UI.R('/enquiries')), api(UI.R('/packages')), api(UI.R('/menu')), api(UI.R('/contacts'))]);
   if (e.ok) enqs = e.data.enquiries || []; if (p.ok) pkgs = p.data.packages || [];
+  if (m.ok) dishes = m.data.items || []; if (c.ok) contacts = c.data.contacts || [];
   if (!calSet) { calSet = true; const up = enqs.filter((x) => x.status !== 'declined' && x.date >= new Date().toISOString().slice(0, 10)).map((x) => x.date).sort()[0]; if (up) calMonth = new Date(up.slice(0, 7) + '-01T00:00:00'); }
-  renderEnq(); renderPkgs();
+  renderEnq(); renderPkgs(); renderDishes(); loadChecklist(); M.stock($('#stockBox'));
 }
 async function boot() {
   const me = await ensureStaff({ roles: ['manager'] }); if (!me) return;
   wireSignOut(); $('#staffUser').textContent = me.user;
   M.sharePanel($('#shareBox'), { url: location.origin + '/r/' + UI.rid, what: 'This is your booking page link' });
-  await load(); loadChecklist(); loadTeam(); M.stock($('#stockBox'));
+  await load(); loadTeam();
   try { const es = new EventSource(UI.R('/events')); es.addEventListener('enquiry', () => load()); } catch {}
 }
 boot();

@@ -1223,3 +1223,17 @@ button.cal__c{cursor:pointer;font-weight:700}
 .n-tbc{background:#fff7ed;border-left:5px solid #b45309;padding:12px 14px;border-radius:10px;margin:0 0 18px}
 .legal__draft{border:2px dashed #b45309;border-radius:14px;padding:16px;margin-top:32px;background:#fffaf0}
 .legal__draftnote{margin-bottom:10px}
+
+/* events: per-event pick lists, checklist groups, busy days */
+.pickset{border:1px solid var(--line,#e3ddd0);border-radius:12px;padding:10px 12px;margin:0;min-width:0}
+.pickset legend{font-weight:600;padding:0 6px}
+.pickrow{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0}
+.pickrow>label{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.pickrow input[type=checkbox]{width:22px;height:22px;flex:none}
+.pickqty{flex:none;width:84px}
+.pickqty input{width:100%;min-height:44px}
+.ckev{padding:6px 0 14px;border-bottom:1px solid var(--line,#e3ddd0);margin-bottom:12px}
+.ckev:last-of-type{border-bottom:0}
+.ckev h3{margin:0 0 6px}
+.cal__c--busy{background:#fde4e0;color:#7a1d12;border-color:#c0392b}
+.cal__dot--busy{background:#c0392b}
