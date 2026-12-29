@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import * as BILL from "./billing.js";
+import * as MODE from "./modes.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -61,9 +62,9 @@ const makeTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 
 // `cardSurchargePct` is the optional service charge (the app takes no card payments).
 // It starts at 0: restaurants opt in. `v: 2` marks settings that use this default.
 const defaultSettings = () => ({ cardSurchargePct: 0, holidaySurchargePct: 10, holidayMode: false, v: 2 });
-function newRestaurant({ slug, name, tables = 10, sampleMenu = true }) {
+function newRestaurant({ slug, name, tables = 10, sampleMenu = true, mode = "restaurant" }) {
   const rest = {
-    slug, name, createdAt: new Date().toISOString(),
+    slug, name, ...(mode === "restaurant" ? {} : { mode }), createdAt: new Date().toISOString(),
     tables: makeTables(tables), menu: sampleMenu ? clone(seedMenu) : [],
     orders: [], assistRequests: [], settings: defaultSettings(), seq: 1000, staff: [], sessions: {},
   };
@@ -711,22 +712,25 @@ async function createRestaurant(req, res) {
   const email = cleanEmail(b.email);
   if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" });
   if (madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" });
+  const mode = b.mode === undefined || b.mode === "" ? "restaurant" : b.mode;
+  if (!MODE.MODES.includes(mode)) return json(res, 400, { error: `Mode must be one of: ${MODE.MODES.join(", ")}.`, field: "mode" });
   let tables = 10; // default when left blank
-  if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
+  if (mode !== "restaurant") tables = 0; // a shop or events account has no tables and no kitchen screen
+  else if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
     tables = Number(b.tables);
     if (!Number.isInteger(tables) || tables < 1 || tables > 60) return json(res, 400, { error: "Enter a whole number from 1 to 60.", field: "tables" });
   }
   const trialCap = BILL.planById(BCFG, BCFG.trialPlan).tables;
   if (BCFG.enforce && tables > trialCap) return json(res, 400, { error: `The free trial includes up to ${trialCap} tables. Start with ${trialCap} or fewer; you can add more on a bigger plan.`, field: "tables" });
-  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
+  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true, mode }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
   rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
-  if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
+  if (kitchenPassword && mode === "restaurant") rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);
   try { await persist(rest); }
   catch (e) { delete store.restaurants[slug]; markDeleted(slug); throw e; } // never keep a restaurant that was not stored
   res.writeHead(201, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, slug, makeSession(rest.staff[0], rest), SESSION_MS / 1000), deviceCookie(req, slug, username)] });
-  res.end(JSON.stringify({ slug, name, adminUrl: `/r/${slug}/admin`, kitchenUser: kitchenPassword ? "kitchen" : null }));
+  res.end(JSON.stringify({ slug, name, adminUrl: `/r/${slug}/admin`, kitchenUser: kitchenPassword && mode === "restaurant" ? "kitchen" : null, mode }));
 }
 
 /* --- Printable invoice / receipt (guest opens after payment is confirmed) --- */
@@ -1244,7 +1248,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, collectManagerOnly: COLLECT_MANAGER_ONLY, ordering: BILL.stateOf(BCFG, rest).ordering });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, mode: MODE.modeOf(rest), passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, collectManagerOnly: COLLECT_MANAGER_ONLY, ordering: BILL.stateOf(BCFG, rest).ordering });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -1575,6 +1579,69 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     r.done = true; await persist(rest); broadcast(slug, "assist", r); return json(res, 200, { ok: true });
   }
 
+  // --- Share-a-menu and Events modes (see modes.js). Neither takes money through ChopCue. ---
+  const mode = MODE.modeOf(rest);
+  if (req.method === "POST" && p === "/shop-order") {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (rateHit(`shop:${slug}:${ip}`, 40, 3600e3)) return tooMany(res, "Too many orders from this phone. Try again later.", 300);
+    if (!BILL.stateOf(BCFG, rest).ordering) return json(res, 403, { error: "This menu is paused right now.", code: "PAUSED" });
+    const r = MODE.buildShopOrder(rest, await bodyJson(req));
+    if (r.error) return json(res, r.status, { error: r.error, field: r.field, code: r.code, soldOut: r.soldOut });
+    return json(res, 200, { lines: r.lines, total: r.total, message: r.message, whatsappUrl: r.whatsappUrl });
+  }
+  if (req.method === "GET" && p === "/packages") {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    const staff = staffFromReq(req, rest);
+    return json(res, 200, { packages: (rest.packages || []).filter((x) => staff || x.active !== false) });
+  }
+  if (req.method === "POST" && p === "/packages") {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    if (!staffOnly(["manager"])) return;
+    if ((rest.packages || []).length >= 50) return json(res, 400, { error: "You can have up to 50 packages." });
+    const c = MODE.cleanPackage(await bodyJson(req)); if (c.error) return json(res, 400, c);
+    if (c.value.minGuests > c.value.maxGuests) return json(res, 400, { error: "Minimum guests can't be more than the maximum.", field: "minGuests" });
+    const pkg = { id: crypto.randomUUID().slice(0, 8), active: true, ...c.value };
+    (rest.packages ||= []).push(pkg); await persist(rest); return json(res, 201, { package: pkg });
+  }
+  const pkgId = p.match(/^\/packages\/([\w-]+)$/);
+  if (pkgId && (req.method === "PATCH" || req.method === "DELETE")) {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    if (!staffOnly(["manager"])) return;
+    const pkg = (rest.packages || []).find((x) => x.id === pkgId[1]);
+    if (!pkg) return json(res, 404, { error: "Package not found" });
+    if (req.method === "DELETE") { rest.packages = rest.packages.filter((x) => x !== pkg); await persist(rest); return json(res, 200, { ok: true }); }
+    const c = MODE.cleanPackage(await bodyJson(req), true); if (c.error) return json(res, 400, c);
+    const next = { ...pkg, ...c.value };
+    if (next.minGuests > next.maxGuests) return json(res, 400, { error: "Minimum guests can't be more than the maximum.", field: "minGuests" });
+    Object.assign(pkg, next); await persist(rest); return json(res, 200, { package: pkg });
+  }
+  if (req.method === "POST" && p === "/enquiries") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if ((rest.enquiries || []).length >= 2000) return json(res, 503, { error: "This caterer can't take new enquiries right now." });
+    const todayIso = new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // Lagos is UTC+1
+    const c = MODE.cleanEnquiry(rest, await bodyJson(req), todayIso); if (c.error) return json(res, 400, c); // a typo does not use up the hourly limit
+    if (rateHit(`enq:${slug}:${ip}`, 5, 3600e3)) return tooMany(res, "You have sent several enquiries already. Please wait, or call directly.", 600);
+    const e = { id: crypto.randomUUID().slice(0, 8), at: new Date().toISOString(), status: "new", quoteAmount: 0, depositAmount: 0, depositPaid: 0, balancePaid: 0, note: "", ...c.value };
+    (rest.enquiries ||= []).push(e); await persist(rest); broadcast(slug, "enquiry", { id: e.id });
+    return json(res, 201, { ok: true, id: e.id }); // the customer never sees other people's enquiries or the caterer's notes
+  }
+  if (req.method === "GET" && p === "/enquiries") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if (!staffOnly(["manager"])) return;
+    const st = url.searchParams.get("status");
+    const list = (rest.enquiries || []).filter((e) => !st || e.status === st).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e, owing: MODE.owing(e) }));
+    return json(res, 200, { enquiries: list });
+  }
+  const enqId = p.match(/^\/enquiries\/([\w-]+)$/);
+  if (enqId && req.method === "PATCH") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if (!staffOnly(["manager"])) return;
+    const e = (rest.enquiries || []).find((x) => x.id === enqId[1]);
+    if (!e) return json(res, 404, { error: "Enquiry not found" });
+    const c = MODE.cleanEnquiryUpdate(e, await bodyJson(req)); if (c.error) return json(res, 400, c);
+    Object.assign(e, c.value); await persist(rest); return json(res, 200, { enquiry: { ...e, owing: MODE.owing(e) } });
+  }
+
   // --- menu management (manager) ---
   if (req.method === "POST" && p === "/menu") {
     if (!staffOnly(["manager"])) return;
@@ -1828,6 +1895,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const tn = String(b.taxNumber).replace(/\s+/g, " ").trim();
       if (tn.length > 30 || (tn && !/^[\w][\w .\/-]*$/.test(tn))) return json(res, 400, { error: "Tax number can have letters, digits, spaces, - and / (up to 30 characters).", field: "taxNumber" });
       st.taxNumber = tn;
+    }
+    if (b.whatsapp !== undefined) {
+      if (b.whatsapp === "" || b.whatsapp === null) delete st.whatsapp;
+      else { const w = MODE.cleanWhatsapp(b.whatsapp); if (!w) return json(res, 400, { error: "WhatsApp number: digits with country code, for example 2348012345678.", field: "whatsapp" }); st.whatsapp = w; }
     }
     for (const [key, max, label] of [["address", 160, "Address"], ["phone", 30, "Phone"]]) {
       if (b[key] === undefined) continue;
