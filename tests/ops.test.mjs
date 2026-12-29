@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { freePort } from "./helpers.mjs";
 import path from "node:path";
 
 // Operational behaviour: request logging and request ids. Runs its own server so it can read stdout.
-async function boot(port, env) {
+async function boot(_ignored, env) {
+  const port = await freePort();
+  if (env.PUBLIC_BASE_URL) env = { ...env, PUBLIC_BASE_URL: `http://localhost:${port}` };
   const dir = mkdtempSync(path.join(tmpdir(), "orderqr-ops-"));
   const proc = spawn("node", ["server.js"], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";

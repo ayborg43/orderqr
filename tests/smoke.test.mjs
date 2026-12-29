@@ -119,7 +119,7 @@ test("settings reject out-of-range percentages", async () => {
 test("a malformed Host header does not crash the server", async () => {
   const net = await import("node:net");
   await new Promise((resolve) => {
-    const s = net.connect(3199, "localhost", () => s.write("GET / HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n"));
+    const s = net.connect(srv.port, "localhost", () => s.write("GET / HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n"));
     s.on("data", () => {}); s.on("close", resolve); s.on("error", resolve);
   });
   assert.equal((await req("GET", `${API}/menu`)).status, 200);
