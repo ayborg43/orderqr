@@ -9,13 +9,14 @@ import * as B from "../billing.js";
 import { startServer, client, DEMO } from "./helpers.mjs";
 
 const DAY = B.DAY;
+const trialOnly = ({ modePlans, defaultModePlans, ...rest }) => rest; // the Share-a-menu / Events settings have their own test
 const cfg = (env = {}) => B.loadConfig({ BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: "sk_test_unit", ...env });
 const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const rest = { slug: "kano", tables: Array.from({ length: tables }, (_, i) => ({ id: String(i + 1) })) }; B.ensureBilling(c, rest, now); return rest; };
 
 /* ---- rules (pure, explicit clock) ---- */
 test("plans are config-driven and a bad config stops loudly", () => {
   const c = cfg();
-  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 15, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 120, 30000, 300000]]);
+  assert.deepEqual(B.plansFor(c, "restaurant").map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 15, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 120, 30000, 300000]]);
   assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
   const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
   assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
@@ -426,9 +427,9 @@ test("super admin sets the default trial length without a redeploy; it applies t
     const url = "/api/superadmin/settings";
     assert.equal((await api("GET", url)).status, 401, "super admin only");
     const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
-    assert.deepEqual((await api("GET", url, sa)).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false });
+    assert.deepEqual(trialOnly((await api("GET", url, sa)).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false });
     for (const bad of [-1, 366, 1.5, "abc", "", undefined]) assert.equal((await api("PUT", url, { ...sa, body: { trialDays: bad } })).status, 400, `rejects ${bad}`);
-    assert.deepEqual((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
+    assert.deepEqual(trialOnly((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body), { trialDays: 30, envTrialDays: 14, customTrialDays: true });
     assert.equal((await api("GET", "/api/billing/plans")).body.trialDays, 30, "public pages show the new length");
     const signup = (slug) => api("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, tables: 5 } });
     assert.equal((await signup("new-one")).status, 201);
@@ -441,7 +442,7 @@ test("super admin sets the default trial length without a redeploy; it applies t
       const api2 = client(s2.base);
       const sa2 = { cookie: (await api2("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
       assert.equal((await api2("GET", url, sa2)).body.trialDays, 30, "kept after restart");
-      assert.deepEqual((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
+      assert.deepEqual(trialOnly((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
     } finally { s2.stop(); }
   } finally { s.stop(); }
 });

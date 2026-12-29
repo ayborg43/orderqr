@@ -55,6 +55,57 @@ export function parsePlans(raw) {
   });
 }
 
+/* Plans for the two other account kinds. Share-a-menu ("shop") is limited by items on the menu, Events by events
+   confirmed per month. These numbers and prices are PLACEHOLDERS until the owner decides: they live in the platform
+   settings and the super admin can change them from the dashboard. Restaurant plans above never change with them. */
+export const DEFAULT_MODE_SETTINGS = {
+  shop: { freeItems: 15, paidItems: 500, paidMonthly: 5000, freeBadge: true },
+  events: { freeEventsPerMonth: 2, paidEventsPerMonth: 100, paidMonthly: 10000 },
+};
+const MODE_LIMITS = { freeItems: [1, 10000], paidItems: [1, 10000], paidMonthly: [100, 1e8], freeEventsPerMonth: [1, 1000], paidEventsPerMonth: [1, 10000] };
+/* Merge a partial change into the current settings. Returns { value } or { error, field }. */
+export function cleanModeSettings(current, input) {
+  const out = JSON.parse(JSON.stringify(current));
+  if (input === null || input === undefined) return { value: JSON.parse(JSON.stringify(DEFAULT_MODE_SETTINGS)) };
+  if (typeof input !== "object" || Array.isArray(input)) return { error: "modePlans must be an object.", field: "modePlans" };
+  for (const [mode, fields] of Object.entries(input)) {
+    if (!out[mode]) return { error: `Unknown mode "${mode}". Use shop or events.`, field: "modePlans" };
+    if (!fields || typeof fields !== "object") return { error: `modePlans.${mode} must be an object.`, field: `modePlans.${mode}` };
+    for (const [k, v] of Object.entries(fields)) {
+      if (!(k in out[mode])) return { error: `Unknown setting "${k}" for ${mode}.`, field: `modePlans.${mode}.${k}` };
+      if (k === "freeBadge") { if (typeof v !== "boolean") return { error: "freeBadge must be true or false.", field: `modePlans.${mode}.${k}` }; out[mode][k] = v; continue; }
+      const [lo, hi] = MODE_LIMITS[k], n = typeof v === "string" && /^\d+$/.test(v.trim()) ? Number(v) : v;
+      if (!Number.isInteger(n) || n < lo || n > hi) return { error: `${k} must be a whole number from ${lo} to ${hi}.`, field: `modePlans.${mode}.${k}` };
+      out[mode][k] = n;
+    }
+  }
+  return { value: out };
+}
+export function modePlans(ms) {
+  const sh = ms.shop, ev = ms.events;
+  return [
+    { id: "shop-free", mode: "shop", name: "Free", tables: 0, items: sh.freeItems, monthly: 0, annual: 0 },
+    { id: "shop-pro", mode: "shop", name: "Seller", tables: 0, items: sh.paidItems, monthly: sh.paidMonthly, annual: sh.paidMonthly * 10 },
+    { id: "events-free", mode: "events", name: "Free", tables: 0, events: ev.freeEventsPerMonth, monthly: 0, annual: 0 },
+    { id: "events-pro", mode: "events", name: "Planner", tables: 0, events: ev.paidEventsPerMonth, monthly: ev.paidMonthly, annual: ev.paidMonthly * 10 },
+  ];
+}
+export function applyModeSettings(cfg, ms) {
+  cfg.modeSettings = JSON.parse(JSON.stringify(ms));
+  cfg.plans = cfg.basePlans.concat(modePlans(cfg.modeSettings));
+}
+const TRIAL_PLAN_FOR = { shop: "shop-pro", events: "events-pro" };
+export const modeOfRest = (rest) => (rest?.mode === "shop" || rest?.mode === "events" ? rest.mode : "restaurant");
+export const plansFor = (cfg, mode) => cfg.plans.filter((p) => (p.mode || "restaurant") === mode);
+export const freePlanFor = (cfg, mode) => plansFor(cfg, mode).find(isFreePlan) || null;
+const trialPlanFor = (cfg, rest) => TRIAL_PLAN_FOR[modeOfRest(rest)] || cfg.trialPlan;
+/* What the plan limits, in words a seller understands: "15 tables", "500 items", "100 events a month". */
+export const limitOf = (plan) => plan.items != null ? { unit: "items", amount: plan.items, label: `${plan.items} items` } : plan.events != null ? { unit: "events a month", amount: plan.events, label: `${plan.events} events a month` } : { unit: "tables", amount: plan.tables, label: `${plan.tables} tables` };
+export const countItems = (rest) => (rest.menu || []).length;
+/* Confirmed events whose date falls in the month "YYYY-MM". */
+export const eventsInMonth = (rest, ym) => (rest.enquiries || []).filter((e) => e.status === "confirmed" && String(e.date || "").startsWith(ym)).length;
+const lagosMonth = (now) => new Date(now + 3600e3).toISOString().slice(0, 7);
+
 export function loadConfig(env = process.env, { isProd = false } = {}) {
   const plans = parsePlans(env.BILLING_PLANS);
   const trialPlan = String(env.TRIAL_PLAN || "standard");
@@ -64,8 +115,8 @@ export function loadConfig(env = process.env, { isProd = false } = {}) {
   const blockedLive = live && env.PAYSTACK_ALLOW_LIVE !== "1"; // test mode only until the owner says otherwise
   const secret = blockedLive ? "" : key;
   const enabled = env.BILLING_ENABLED === "1" || env.BILLING_ENABLED === "true";
-  return {
-    plans, trialPlan, enabled, paymentsOpen: enabled && !!secret,
+  const cfg = {
+    plans, basePlans: plans, trialPlan, enabled, paymentsOpen: enabled && !!secret,
     trialDays: posInt(env.TRIAL_DAYS, "TRIAL_DAYS", { min: 0, max: 365, fallback: 14 }),
     noticeDays: posInt(env.NOTICE_DAYS, "NOTICE_DAYS", { min: 1, max: 365, fallback: 30 }),
     graceDays: posInt(env.GRACE_DAYS, "GRACE_DAYS", { min: 0, max: 90, fallback: 7 }),
@@ -77,11 +128,13 @@ export function loadConfig(env = process.env, { isProd = false } = {}) {
       mode: !key ? "off" : blockedLive ? "blocked-live-key" : live ? "live" : "test",
     },
   };
+  applyModeSettings(cfg, DEFAULT_MODE_SETTINGS);
+  return cfg;
 }
 
 export const isFreePlan = (plan) => !!plan && plan.monthly === 0;
 export const planById = (cfg, id) => cfg.plans.find((p) => p.id === id) || null;
-export const publicPlans = (cfg) => cfg.plans.map((p) => ({ ...p }));
+export const publicPlans = (cfg, mode = "restaurant") => plansFor(cfg, mode).map((p) => ({ ...p, limit: limitOf(p) }));
 
 /* Calendar months, clamped to the end of a short month (31 Jan + 1 month = 28/29 Feb). */
 export function addMonths(date, n) {
@@ -101,7 +154,7 @@ export function ensureBilling(cfg, rest, now = Date.now()) {
     return false;
   }
   rest.billing = {
-    plan: cfg.trialPlan, interval: null, trialEndsAt: iso(now + cfg.trialDays * DAY), paidUntil: null, exempt: false,
+    plan: trialPlanFor(cfg, rest), interval: null, trialEndsAt: iso(now + cfg.trialDays * DAY), paidUntil: null, exempt: false,
     payments: [], pending: {}, log: [{ at: iso(now), by: "system", action: "trial-started", days: cfg.trialDays }], notified: {},
   };
   if (cfg.paymentsOpen) rest.billing.openedAt = iso(now); // born into open payments: the one-time "final week" flip must never apply to it
@@ -118,7 +171,7 @@ export function onPaymentsOpen(cfg, rest, now = Date.now()) {
   if (end < now + 7 * DAY) {
     // A restaurant too big for the Free plan has been using the service for nothing; it gets the full notice period.
     // A small one can simply switch to Free, so a final week is enough.
-    const free = cfg.plans.find(isFreePlan), big = !!free && (rest.tables || []).length > free.tables;
+    const free = freePlanFor(cfg, modeOfRest(rest)), big = !!free && overLimit(rest, free);
     if (big) giveNotice(cfg, rest, cfg.noticeDays, "system", now);
     else { b.trialEndsAt = iso(now + 7 * DAY); audit(rest, "system", "payments-opened", { trialEndsAt: b.trialEndsAt }, now); }
   }
@@ -144,7 +197,8 @@ export function giveNotice(cfg, rest, days, by, now = Date.now()) {
    "pilot" = the trial ended while online payment is still closed: ordering keeps working. */
 export function stateOf(cfg, rest, now = Date.now()) {
   const b = rest.billing;
-  const plan = planById(cfg, b.plan) || planById(cfg, cfg.trialPlan);
+  const mode = modeOfRest(rest);
+  const plan = planById(cfg, b.plan) || planById(cfg, trialPlanFor(cfg, rest));
   const trialEnds = ms(b.trialEndsAt), paidUntil = ms(b.paidUntil), noticeEnds = ms(b.noticeEndsAt);
   const endsAt = Math.max(trialEnds, paidUntil, noticeEnds), graceEnds = endsAt + cfg.graceDays * DAY;
   let status;
@@ -155,9 +209,13 @@ export function stateOf(cfg, rest, now = Date.now()) {
   else if (now < graceEnds) status = "grace";
   else status = "locked";
   const locked = cfg.enforce && cfg.paymentsOpen && status === "locked";
-  const tableCount = (rest.tables || []).length;
+  const tableCount = (rest.tables || []).length, items = countItems(rest), ym = lagosMonth(now), evCount = eventsInMonth(rest, ym);
+  const free = isFreePlan(plan) && b.plan === plan.id;
   return {
-    plan: plan.id, planName: plan.name, tableLimit: plan.tables, tables: tableCount,
+    mode, plan: plan.id, planName: plan.name, tableLimit: plan.tables, tables: tableCount, limit: limitOf(plan),
+    itemLimit: plan.items ?? null, items, canAddItem: !cfg.enforce || b.exempt || plan.items == null || items < plan.items,
+    eventLimit: plan.events ?? null, eventsThisMonth: evCount, canConfirmEvent: !cfg.enforce || b.exempt || plan.events == null || evCount < plan.events,
+    poweredBy: mode === "shop" && free && !!cfg.modeSettings?.shop?.freeBadge,
     interval: b.interval || null, status, exempt: !!b.exempt, paymentsOpen: cfg.paymentsOpen,
     trialEndsAt: b.trialEndsAt || null, paidUntil: b.paidUntil || null, noticeEndsAt: noticeEnds > now ? iso(noticeEnds) : null,
     endsAt: endsAt ? iso(endsAt) : null, graceEndsAt: endsAt ? iso(graceEnds) : null,
@@ -168,14 +226,28 @@ export function stateOf(cfg, rest, now = Date.now()) {
   };
 }
 
+/* Does the account hold more than this plan allows? Restaurants count tables, sellers count items on the menu. */
+function overLimit(rest, plan) {
+  const mode = modeOfRest(rest);
+  return mode === "shop" ? countItems(rest) > plan.items : mode === "events" ? false : (rest.tables || []).length > plan.tables;
+}
+function tooBig(rest, plan, hint) {
+  if (!overLimit(rest, plan)) return null;
+  const mode = modeOfRest(rest);
+  if (mode === "shop") return { error: `${plan.name} allows up to ${plan.items} items and you have ${countItems(rest)}. ${hint}`, field: "plan", code: "TOO_MANY_ITEMS" };
+  const tables = (rest.tables || []).length;
+  return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. ${hint.replace("Remove some", "Remove tables")}`, field: "plan", code: "TOO_MANY_TABLES" };
+}
+
 /* What a checkout would charge, or why it cannot. The plan must fit the tables the restaurant already has. */
 export function quote(cfg, rest, planId, interval) {
   const plan = planById(cfg, planId);
   if (!plan) return { error: "Choose one of the listed plans.", field: "plan" };
   if (isFreePlan(plan)) return { error: `${plan.name} needs no payment. Use “Switch to ${plan.name}” instead.`, field: "plan", code: "FREE_PLAN" };
   if (interval !== "monthly" && interval !== "annual") return { error: "Choose monthly or annual billing.", field: "interval" };
-  const tables = (rest.tables || []).length;
-  if (tables > plan.tables) return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. Remove tables or choose a bigger plan.`, field: "plan", code: "TOO_MANY_TABLES" };
+  if ((plan.mode || "restaurant") !== modeOfRest(rest)) return { error: "That plan is not for your kind of account.", field: "plan", code: "WRONG_MODE" };
+  const over = tooBig(rest, plan, "Remove some or choose a bigger plan.");
+  if (over) return over;
   const amount = interval === "annual" ? plan.annual : plan.monthly;
   return { plan, interval, months: interval === "annual" ? 12 : 1, amount, amountKobo: amount * 100 };
 }
@@ -238,11 +310,12 @@ export function audit(rest, by, action, detail = {}, now = Date.now()) {
 /* A manager moves to the free plan. It must fit the tables they already have, and it must not throw away a period
    they have paid for: that one has to run out first. */
 export function chooseFree(cfg, rest, by, now = Date.now()) {
-  const plan = cfg.plans.find(isFreePlan);
+  const plan = freePlanFor(cfg, modeOfRest(rest));
   if (!plan) return { error: "There is no free plan.", code: "NO_FREE_PLAN" };
-  const b = rest.billing, tables = (rest.tables || []).length;
+  const b = rest.billing;
   if (b.plan === plan.id) return { ok: true, already: true };
-  if (tables > plan.tables) return { error: `${plan.name} allows up to ${plan.tables} tables and you have ${tables}. Remove tables or choose a paid plan.`, field: "plan", code: "TOO_MANY_TABLES" };
+  const over = tooBig(rest, plan, "Remove some or choose a paid plan.");
+  if (over) return over;
   if (ms(b.paidUntil) > now) return { error: "Your paid plan is still running. You can switch to Free when it ends.", code: "PAID_RUNNING" };
   b.plan = plan.id; b.interval = null; audit(rest, by, "choose-free", { plan: plan.id }, now); return { ok: true };
 }
@@ -253,6 +326,7 @@ export function adminAction(cfg, rest, body, by, now = Date.now()) {
   if (a === "set-plan") {
     const plan = planById(cfg, body.plan);
     if (!plan) return { error: "Unknown plan." };
+    if ((plan.mode || "restaurant") !== modeOfRest(rest)) return { error: "That plan is for a different kind of account." };
     b.plan = plan.id; audit(rest, by, a, { plan: plan.id }, now); return { ok: true };
   }
   if (a === "extend-trial") {
