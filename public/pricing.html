@@ -180,7 +180,7 @@
 </footer>
 
 <script src="/ui.js?v=12"></script>
-<script src="/site.js?v=2" defer></script>
+<script src="/site.js?v=3" defer></script>
 <script>
 const { $, $$, icon, esc } = UI;
 // Fill icon placeholders with the shared icon set.
@@ -197,47 +197,7 @@ function pick(t, focus) {
 $$('[role=tab]').forEach((b) => { b.onclick = () => pick(b.id.slice(2)); b.onkeydown = (e) => { const i = TABS.indexOf(b.id.slice(2)); if (e.key === 'ArrowRight') { e.preventDefault(); pick(TABS[(i + 1) % 3], true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); pick(TABS[(i + 2) % 3], true); } }; });
 if (TABS.includes(location.hash.slice(1))) pick(location.hash.slice(1)); else pick('restaurant');
 
-// Share a menu and Events plans come from the server (GET /api/billing/plans?mode=...), so the numbers live in one place:
-// billing.js DEFAULT_MODE_SETTINGS, or Super admin > Billing. Only words are written here, never prices or limits.
-const COPY = {
-  shop: {
-    href: '/signup?mode=shop', cta: 'Create my shop link', noun: 'items',
-    free: { blurb: 'Start sharing your menu today.', feats: ['Your own menu link and QR code', 'Customers send their order to your WhatsApp', 'Photos, prices, categories, sold-out switch', '“Powered by ChopCue” on your page'] },
-    paid: { tag: 'For growing sellers', blurb: 'More items and no ChopCue label.', feats: ['Everything in Free', 'No “Powered by ChopCue”', 'Stock counts and low-stock alerts, on every plan'] },
-  },
-  events: {
-    href: '/signup?mode=events', cta: 'Create my events page', noun: 'events',
-    free: { blurb: 'Try it on a couple of events.', feats: ['Packages and a public enquiry form', 'Quotes, deposit and balance records', 'Calendar and a checklist for each event', 'Staff and supplier list, per-event menu and shopping list'] },
-    paid: { tag: 'For busy caterers', blurb: 'Room for a busy calendar.', feats: ['Everything in Free', 'Stock counts and low-stock alerts, on every plan'] },
-  },
-};
-const naira = (n) => '₦' + Number(n).toLocaleString('en-NG');
-const lbl = (p) => (p.limit && p.limit.label) || '';
-function modeCards(mode, plans) {
-  const c = COPY[mode], free = plans.find((p) => p.monthly === 0), paid = plans.filter((p) => p.monthly > 0);
-  const card = (p, k, featured) => '<article class="n-plan' + (featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
-    (featured ? '<span class="n-plan__tag">' + esc(c.paid.tag) + '</span>' : '') + '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(c[k].blurb) + '</p>' +
-    (k === 'free' ? '<p class="n-plan__price">₦0<small>free forever · up to ' + esc(lbl(p)) + '</small></p>'
-      : '<p class="n-plan__price">' + naira(p.monthly) + '<small>per month · placeholder price</small></p><p class="n-plan__yearly">or ' + naira(p.annual) + ' a year (2 months free)</p>') +
-    '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>Up to ' + esc(lbl(p)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
-      : c.free.feats.map((f) => '<li>' + esc(f) + '</li>').join('')) + '</ul>' +
-    '<a class="n-btn ' + (featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + c.href + '">' + esc(c.cta) + '</a></article>';
-  return (free ? card(free, 'free', false) : '') + paid.map((p) => card(p, 'paid', true)).join('');
-}
-async function loadModePlans() {
-  for (const mode of ['shop', 'events']) {
-    const box = $('#plans-' + mode);
-    try {
-      const r = await fetch('/api/billing/plans?mode=' + mode); if (!r.ok) throw 0;
-      const d = await r.json(), plans = d.plans || []; if (!plans.length) throw 0;
-      box.innerHTML = modeCards(mode, plans);
-      const free = plans.find((p) => p.monthly === 0), paid = plans.find((p) => p.monthly > 0);
-      $$('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + lbl(free); });
-      $$('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + lbl(paid); });
-    } catch { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; }
-  }
-}
-loadModePlans();
+// Share a menu and Events plan cards (and the FAQ limits) are filled in by site.js from the server.
 $('#navMenu')?.addEventListener('click', e => { if (e.target.closest('a')) e.currentTarget.open = false; });
 </script>
 </body>

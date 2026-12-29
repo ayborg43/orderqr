@@ -123,6 +123,47 @@
     hydrateLinks();
   }
 
+
+  // Share a menu and Events plans come from the server (GET /api/billing/plans?mode=...), so the numbers live in one place:
+  // billing.js DEFAULT_MODE_SETTINGS, or Super admin > Billing. Only words are written here, never prices or limits.
+  const MODE_COPY = {
+    shop: {
+      href: '/signup?mode=shop', cta: 'Create my shop link',
+      free: { blurb: 'Start sharing your menu today.', feats: ['Your own menu link and QR code', 'Customers send their order to your WhatsApp', 'Photos, prices, categories, sold-out switch', '\u201cPowered by ChopCue\u201d on your page'] },
+      paid: { tag: 'For growing sellers', blurb: 'More items and no ChopCue label.', feats: ['Everything in Free', 'No \u201cPowered by ChopCue\u201d', 'Stock counts and low-stock alerts, on every plan'] },
+    },
+    events: {
+      href: '/signup?mode=events', cta: 'Create my events page',
+      free: { blurb: 'Try it on a couple of events.', feats: ['Packages and a public enquiry form', 'Quotes, deposit and balance records', 'Calendar and a checklist for each event', 'Staff and supplier list, per-event menu and shopping list'] },
+      paid: { tag: 'For busy caterers', blurb: 'Room for a busy calendar.', feats: ['Everything in Free', 'Stock counts and low-stock alerts, on every plan'] },
+    },
+  };
+  const limLabel = (p) => (p.limit && p.limit.label) || '';
+  function modeCards(mode, plans) {
+    const c = MODE_COPY[mode], free = plans.find((p) => p.monthly === 0), paid = plans.filter((p) => p.monthly > 0);
+    const card = (p, k, featured) => '<article class="n-plan' + (featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
+      (featured ? '<span class="n-plan__tag">' + esc(c.paid.tag) + '</span>' : '') + '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(c[k].blurb) + '</p>' +
+      (k === 'free' ? '<p class="n-plan__price">' + money(0) + '<small>free forever \u00b7 up to ' + esc(limLabel(p)) + '</small></p>'
+        : '<p class="n-plan__price">' + money(p.monthly) + '<small>per month \u00b7 placeholder price</small></p><p class="n-plan__yearly">or ' + money(p.annual) + ' a year (2 months free)</p>') +
+      '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>Up to ' + esc(limLabel(p)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
+        : c.free.feats.map((f) => '<li>' + esc(f) + '</li>').join('')) + '</ul>' +
+      '<a class="n-btn ' + (featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + c.href + '">' + esc(c.cta) + '</a></article>';
+    return (free ? card(free, 'free', false) : '') + paid.map((p) => card(p, 'paid', true)).join('');
+  }
+  function modePlans() {
+    ['shop', 'events'].forEach((mode) => {
+      const box = document.getElementById('plans-' + mode);
+      if (!box || typeof fetch !== 'function') return;
+      fetch('/api/billing/plans?mode=' + mode).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => {
+        const plans = (d && d.plans) || []; if (!plans.length) throw 0;
+        box.innerHTML = modeCards(mode, plans);
+        const free = plans.find((p) => p.monthly === 0), paid = plans.find((p) => p.monthly > 0);
+        document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + limLabel(free); });
+        document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + limLabel(paid); });
+      }).catch(() => { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; });
+    });
+  }
+
   function pricing() {
     const el = document.getElementById('plans');
     if (!el) return;
@@ -156,6 +197,6 @@
     }).catch(() => {});
   }
 
-  const start = () => { hydrateLinks(); hydrateContact(); pricing(); mergeServerContact(); };
+  const start = () => { hydrateLinks(); hydrateContact(); pricing(); modePlans(); mergeServerContact(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
