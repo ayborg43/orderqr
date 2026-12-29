@@ -4,6 +4,7 @@
    Everything a human might want to change is configuration (env), not code:
      BILLING_PLANS     JSON array [{id,name,tables,monthly,annual}] in naira. Default: Starter/Standard/Large.
      TRIAL_DAYS        free trial length (default 14), TRIAL_PLAN the plan whose limits apply during it (default standard)
+     NOTICE_DAYS       notice given to restaurants that outgrew the Free plan (default 30, see onPaymentsOpen / give-notice)
      GRACE_DAYS        days ordering keeps working after the paid/trial period ends (default 7)
      RETENTION_DAYS    how long data is kept after ordering is locked (default 90); reported, never deleted by this code
      BILLING_ENFORCE   "0" turns off the table cap and the lock (plans and statuses are still tracked)
@@ -21,9 +22,9 @@ export const CURRENCY = "NGN";
 
 export const DEFAULT_PLANS = [
   { id: "free", name: "Free", tables: 5, monthly: 0, annual: 0 },
-  { id: "starter", name: "Starter", tables: 10, monthly: 10000, annual: 100000 },
+  { id: "starter", name: "Starter", tables: 15, monthly: 10000, annual: 100000 },
   { id: "standard", name: "Standard", tables: 30, monthly: 15000, annual: 150000 },
-  { id: "large", name: "Large", tables: 80, monthly: 30000, annual: 300000 },
+  { id: "large", name: "Large", tables: 120, monthly: 30000, annual: 300000 },
 ];
 
 function posInt(v, name, { min = 0, max = 1e9, fallback } = {}) {
@@ -66,6 +67,7 @@ export function loadConfig(env = process.env, { isProd = false } = {}) {
   return {
     plans, trialPlan, enabled, paymentsOpen: enabled && !!secret,
     trialDays: posInt(env.TRIAL_DAYS, "TRIAL_DAYS", { min: 0, max: 365, fallback: 14 }),
+    noticeDays: posInt(env.NOTICE_DAYS, "NOTICE_DAYS", { min: 1, max: 365, fallback: 30 }),
     graceDays: posInt(env.GRACE_DAYS, "GRACE_DAYS", { min: 0, max: 90, fallback: 7 }),
     retentionDays: posInt(env.RETENTION_DAYS, "RETENTION_DAYS", { min: 0, max: 3650, fallback: 90 }),
     enforce: env.BILLING_ENFORCE !== "0",
@@ -113,21 +115,42 @@ export function onPaymentsOpen(cfg, rest, now = Date.now()) {
   if (!cfg.paymentsOpen || b.openedAt || b.exempt) return false;
   b.openedAt = iso(now);
   const end = Math.max(ms(b.trialEndsAt), ms(b.paidUntil));
-  if (end < now + 7 * DAY) { b.trialEndsAt = iso(now + 7 * DAY); audit(rest, "system", "payments-opened", { trialEndsAt: b.trialEndsAt }, now); }
+  if (end < now + 7 * DAY) {
+    // A restaurant too big for the Free plan has been using the service for nothing; it gets the full notice period.
+    // A small one can simply switch to Free, so a final week is enough.
+    const free = cfg.plans.find(isFreePlan), big = !!free && (rest.tables || []).length > free.tables;
+    if (big) giveNotice(cfg, rest, cfg.noticeDays, "system", now);
+    else { b.trialEndsAt = iso(now + 7 * DAY); audit(rest, "system", "payments-opened", { trialEndsAt: b.trialEndsAt }, now); }
+  }
   return true;
 }
 
-/* Where a restaurant stands right now. status: trial | active | grace | locked | pilot | exempt.
+/* A notice period: ordering keeps working untouched until it ends, whatever the plan. Afterwards the normal grace
+   applies, then the lock. It only ever extends: a longer trial or paid period already running is left alone.
+   The restaurant is told once by email (see dueReminders) and again a week before the end. */
+export function giveNotice(cfg, rest, days, by, now = Date.now()) {
+  const b = rest.billing, n = days ?? cfg.noticeDays;
+  if (!Number.isInteger(n) || n < 1 || n > 365) return { error: "Days must be a whole number from 1 to 365." };
+  const target = now + n * DAY;
+  if (ms(b.noticeEndsAt) < target) {
+    b.noticeEndsAt = iso(target); b.notified = Object.fromEntries(Object.entries(b.notified || {}).filter(([k]) => !k.startsWith("notice")));
+    audit(rest, by, "give-notice", { days: n, noticeEndsAt: b.noticeEndsAt }, now);
+  }
+  return { ok: true, noticeEndsAt: b.noticeEndsAt };
+}
+
+/* Where a restaurant stands right now. status: trial | notice | active | grace | locked | pilot | free | exempt.
+   "notice" = a notice period is running (see giveNotice): ordering works, nothing is locked.
    "pilot" = the trial ended while online payment is still closed: ordering keeps working. */
 export function stateOf(cfg, rest, now = Date.now()) {
   const b = rest.billing;
   const plan = planById(cfg, b.plan) || planById(cfg, cfg.trialPlan);
-  const trialEnds = ms(b.trialEndsAt), paidUntil = ms(b.paidUntil);
-  const endsAt = Math.max(trialEnds, paidUntil), graceEnds = endsAt + cfg.graceDays * DAY;
+  const trialEnds = ms(b.trialEndsAt), paidUntil = ms(b.paidUntil), noticeEnds = ms(b.noticeEndsAt);
+  const endsAt = Math.max(trialEnds, paidUntil, noticeEnds), graceEnds = endsAt + cfg.graceDays * DAY;
   let status;
   if (b.exempt) status = "exempt";
   else if (isFreePlan(plan) && b.plan === plan.id) status = "free"; // a free plan never ends and never locks
-  else if (now < endsAt) status = paidUntil > now ? "active" : "trial";
+  else if (now < endsAt) status = paidUntil > now ? "active" : noticeEnds > trialEnds ? "notice" : "trial";
   else if (!cfg.paymentsOpen) status = "pilot";
   else if (now < graceEnds) status = "grace";
   else status = "locked";
@@ -136,9 +159,9 @@ export function stateOf(cfg, rest, now = Date.now()) {
   return {
     plan: plan.id, planName: plan.name, tableLimit: plan.tables, tables: tableCount,
     interval: b.interval || null, status, exempt: !!b.exempt, paymentsOpen: cfg.paymentsOpen,
-    trialEndsAt: b.trialEndsAt || null, paidUntil: b.paidUntil || null,
+    trialEndsAt: b.trialEndsAt || null, paidUntil: b.paidUntil || null, noticeEndsAt: noticeEnds > now ? iso(noticeEnds) : null,
     endsAt: endsAt ? iso(endsAt) : null, graceEndsAt: endsAt ? iso(graceEnds) : null,
-    daysLeft: status === "trial" || status === "active" ? Math.max(0, Math.ceil((endsAt - now) / DAY)) : status === "grace" ? Math.max(0, Math.ceil((graceEnds - now) / DAY)) : 0,
+    daysLeft: status === "trial" || status === "notice" || status === "active" ? Math.max(0, Math.ceil((endsAt - now) / DAY)) : status === "grace" ? Math.max(0, Math.ceil((graceEnds - now) / DAY)) : 0,
     ordering: !locked,
     canAddTable: !cfg.enforce || b.exempt || tableCount < plan.tables,
     dataKeptUntil: status === "locked" || status === "grace" ? iso(graceEnds + cfg.retentionDays * DAY) : null,
@@ -170,9 +193,23 @@ export function addPending(rest, q, email, now = Date.now()) {
   return reference;
 }
 
+/* What the restaurant still holds when a payment starts a NEW period (a different plan or interval, or the first
+   payment during the trial): unused trial days carry over one for one, and unused paid time carries over by value
+   (days left x old price per month / new price per month). Upgrading therefore neither loses time nor gives it away. */
+function carryOverMs(cfg, b, plan, interval, now) {
+  const perMonth = (p, i) => (i === "annual" ? p.annual / 12 : p.monthly);
+  if (ms(b.paidUntil) > now) {
+    const old = planById(cfg, b.plan);
+    if (!old || isFreePlan(old) || (b.interval !== "monthly" && b.interval !== "annual")) return 0;
+    const oldRate = perMonth(old, b.interval), newRate = perMonth(plan, interval);
+    return oldRate > 0 && newRate > 0 ? Math.floor((ms(b.paidUntil) - now) * oldRate / newRate) : 0;
+  }
+  return ms(b.trialEndsAt) > now ? ms(b.trialEndsAt) - now : 0;
+}
+
 /* Grant a paid period. Idempotent on the reference: the webhook, the return page and a Paystack retry may all
-   arrive for the same payment, and it counts once. Same plan extends the current period; a different plan (or a
-   lapsed/trial restaurant) starts now, and any unused time on the old plan is not carried over. */
+   arrive for the same payment, and it counts once. Same plan and interval extend the current period; a different
+   plan or interval (or a trial/lapsed restaurant) starts now plus whatever carryOverMs says is still owed. */
 export function applyPayment(cfg, rest, { reference, plan: planId, interval, amountKobo, source = "paystack", by = "paystack", now = Date.now() }) {
   const b = rest.billing;
   if (b.payments.some((p) => p.reference === reference)) return { duplicate: true };
@@ -181,13 +218,15 @@ export function applyPayment(cfg, rest, { reference, plan: planId, interval, amo
   const paidUntil = ms(b.paidUntil);
   const extend = b.plan === plan.id && b.interval === interval && paidUntil > now;
   const from = extend ? paidUntil : now;
-  const until = addMonths(from, interval === "annual" ? 12 : 1);
+  const carry = extend ? 0 : carryOverMs(cfg, b, plan, interval, now);
+  const until = new Date(addMonths(from, interval === "annual" ? 12 : 1).getTime() + carry);
+  const carriedDays = Math.round(carry / DAY * 10) / 10;
   b.plan = plan.id; b.interval = interval; b.paidUntil = until.toISOString();
-  b.payments.push({ reference, plan: plan.id, interval, amountKobo: amountKobo ?? null, at: iso(now), source, from: iso(from), until: b.paidUntil });
+  b.payments.push({ reference, plan: plan.id, interval, amountKobo: amountKobo ?? null, at: iso(now), source, from: iso(from), until: b.paidUntil, ...(carry ? { carriedDays } : {}) });
   if (b.payments.length > 200) b.payments.splice(0, b.payments.length - 200);
   delete b.pending[reference];
   b.notified = {}; // a fresh period re-arms the reminders
-  audit(rest, by, "payment", { reference, plan: plan.id, interval, until: b.paidUntil }, now);
+  audit(rest, by, "payment", { reference, plan: plan.id, interval, until: b.paidUntil, ...(carry ? { carriedDays } : {}) }, now);
   return { duplicate: false, paidUntil: b.paidUntil };
 }
 
@@ -229,6 +268,7 @@ export function adminAction(cfg, rest, body, by, now = Date.now()) {
     if (body.note) audit(rest, by, "note", { note: String(body.note).slice(0, 200) }, now);
     return r.error ? r : { ok: true, paidUntil: r.paidUntil };
   }
+  if (a === "give-notice") return giveNotice(cfg, rest, body.days === undefined || body.days === "" ? undefined : Number(body.days), by, now);
   if (a === "set-exempt") { b.exempt = body.exempt === true; audit(rest, by, a, { exempt: b.exempt }, now); return { ok: true }; }
   return { error: "Unknown action." };
 }
@@ -236,9 +276,13 @@ export function adminAction(cfg, rest, body, by, now = Date.now()) {
 /* Reminder emails still owed, by kind. The caller sends them and records them in billing.notified. */
 export function dueReminders(cfg, rest, now = Date.now()) {
   const b = rest.billing, st = stateOf(cfg, rest, now), due = [];
-  if (st.exempt || !cfg.paymentsOpen) return due; // never nag about paying before paying is possible
+  if (st.exempt) return due;
   const left = ms(st.endsAt) - now;
   const on = (k) => !b.notified[k];
+  // A notice is an explicit decision by the operator, so it is mailed even while payments are still closed.
+  if (st.status === "notice" && on("notice")) due.push("notice");
+  if (st.status === "notice" && left <= 7 * DAY && on("notice-7d") && !due.includes("notice")) due.push("notice-7d");
+  if (!cfg.paymentsOpen) return due; // never nag about paying before paying is possible
   if (st.status === "trial" && cfg.trialDays >= 7 && left <= 7 * DAY && on("trial-7d")) due.push("trial-7d");
   if (st.status === "trial" && left <= 2 * DAY && on("trial-2d")) due.push("trial-2d");
   if (st.status === "active" && left <= 3 * DAY && on("renew-3d")) due.push("renew-3d");

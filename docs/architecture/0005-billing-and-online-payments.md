@@ -4,7 +4,7 @@ Status: restaurant subscriptions are built. Online payment opens only with `BILL
 
 ## 1. Restaurant plans (built)
 
-**Plans** (config, `BILLING_PLANS`; keep equal to `public/site.js`): Starter 10 tables ₦10,000/month, Standard 30 tables ₦15,000, Large 80 tables ₦30,000. Yearly is 10 months. No free plan.
+**Plans** (config, `BILLING_PLANS`; keep equal to `public/site.js`): Starter 15 tables ₦10,000/month, Standard 30 tables ₦15,000, Large 120 tables ₦30,000. Yearly is 10 months. No free plan.
 
 **Lifecycle** (state in `rest.billing`, inside the restaurant's JSONB row):
 
