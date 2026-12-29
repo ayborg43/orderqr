@@ -22,9 +22,9 @@ export const CURRENCY = "NGN";
 
 export const DEFAULT_PLANS = [
   { id: "free", name: "Free", tables: 5, monthly: 0, annual: 0 },
-  { id: "starter", name: "Starter", tables: 15, monthly: 10000, annual: 100000 },
+  { id: "starter", name: "Starter", tables: 10, monthly: 10000, annual: 100000 },
   { id: "standard", name: "Standard", tables: 30, monthly: 15000, annual: 150000 },
-  { id: "large", name: "Large", tables: 120, monthly: 30000, annual: 300000 },
+  { id: "large", name: "Large", tables: 80, monthly: 30000, annual: 300000 },
 ];
 
 function posInt(v, name, { min = 0, max = 1e9, fallback } = {}) {
