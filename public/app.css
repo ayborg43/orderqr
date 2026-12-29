@@ -1241,6 +1241,7 @@ button.cal__c{cursor:pointer;font-weight:700}
   .avail-row.srow{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"thumb name" "thumb btns";row-gap:8px}
   .avail-row.srow>div:nth-child(2){grid-area:name}
   .avail-row.srow>.srow__btns{grid-area:btns;margin-left:0!important;justify-self:start;flex-wrap:wrap}
+}
 /* Phones: legal tables stack into cards, and the WhatsApp button is smaller and leaves room under the last line. */
 @media(max-width:600px){
   .legal__table,.legal__table tbody{display:block}
@@ -1263,3 +1264,6 @@ button.cal__c{cursor:pointer;font-weight:700}
 .n-plan__yearly{margin:-6px 0 12px;color:#4a5b4f;font-size:14px}
 .ticket__more{margin-top:10px;display:flex;justify-content:flex-end}.t-item__name .badge{margin-left:8px}.t-item__name .btn.small{margin-left:8px}
 .rep-hours{list-style:none;margin:0;padding:0;display:grid;gap:10px}.rep-hours li{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:12px}.rep-hours i{display:block;height:12px;border-radius:99px;background:var(--grass,#1f7a4d)}.rep-hours b{font-weight:650;white-space:nowrap}
+
+/* Nav links glide to their section on every screen size (people who ask for less motion keep the instant jump) */
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}

@@ -160,3 +160,12 @@ test('Menu orders show customer name, WhatsApp, call link and note; FAQ uses the
   assert.match(j, /paidList\[paidList\.length - 1\]/);
   assert.match(p, /data-paid-all="shop"/); assert.match(p, /data-paid-all="events"/);
 });
+
+test('nav links scroll smoothly on every screen, unless the visitor asks for less motion', () => {
+  assert.match(read('app.css'), /prefers-reduced-motion:no-preference\)\{html\{scroll-behavior:smooth\}\}/);
+});
+
+test('app.css braces are balanced, so no rule is swallowed by an unclosed @media block', () => {
+  const c = read('app.css');
+  assert.equal(c.split('{').length, c.split('}').length);
+});
