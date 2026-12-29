@@ -233,7 +233,19 @@ test("Cancelled orders give stock back (restaurant and Share a menu), and Events
     assert.equal(sent.status, 200); assert.ok(sent.body.id);
     assert.equal((await stockOf(S, sm, cake.id)).stock, 1);
     assert.equal((await c("GET", `${S}/shop-orders`)).status, 401, "staff only");
-    assert.equal((await c("GET", `${S}/shop-orders`, sm)).body.orders[0].status, "sent");
+    const first = (await c("GET", `${S}/shop-orders`, sm)).body.orders[0];
+    assert.equal(first.status, "sent");
+    assert.deepEqual([first.name, first.phone, first.note], ["", "", ""], "an order sent without contact details shows empty fields, not missing ones");
+    // the seller sees who ordered: name, phone and note are kept with the order (and cut to the same lengths as the WhatsApp message)
+    const named = await c("POST", `${S}/shop-order`, { body: { items: [{ id: cake.id, qty: 1 }], name: "  Ada  Obi ", phone: "0803 111 2222", note: "No nuts\nplease" } });
+    assert.equal(named.status, 200); assert.equal(named.body.name, undefined, "the public reply does not echo contact details");
+    const seen = (await c("GET", `${S}/shop-orders`, sm)).body.orders[0];
+    assert.equal(seen.id, named.body.id); assert.deepEqual([seen.name, seen.phone, seen.note], ["Ada Obi", "0803 111 2222", "No nuts please"]);
+    assert.match(named.body.message, /Name: Ada Obi/);
+    assert.equal((await c("POST", `${S}/shop-orders/${named.body.id}/cancel`, sm)).status, 200, "only one cake is left, so give it back first");
+    const longName = await c("POST", `${S}/shop-order`, { body: { items: [{ id: cake.id, qty: 1 }], name: "x".repeat(200), note: "y".repeat(900) } });
+    const lo = (await c("GET", `${S}/shop-orders`, sm)).body.orders[0]; assert.equal(lo.id, longName.body.id); assert.deepEqual([lo.name.length, lo.note.length], [60, 300]);
+    assert.equal((await c("POST", `${S}/shop-orders/${longName.body.id}/cancel`, sm)).status, 200, "put the stock back for the checks below");
     assert.equal((await c("POST", `${S}/shop-orders/${sent.body.id}/cancel`)).status, 401);
     const can = await c("POST", `${S}/shop-orders/${sent.body.id}/cancel`, sm);
     assert.equal(can.status, 200); assert.equal(can.body.order.status, "cancelled"); assert.equal(can.body.restocked[0].stock, 4);
@@ -244,7 +256,7 @@ test("Cancelled orders give stock back (restaurant and Share a menu), and Events
     const other = { cookie: cookieOf((await signup(c, "cake-two", "shop")).cookie) };
     assert.equal((await c("POST", `/api/r/cake-two/shop-orders/${sent.body.id}/cancel`, other)).status, 404, "another business cannot cancel it");
     const types = (await c("GET", `${S}/inventory/log?itemId=${cake.id}`, sm)).body.log.map((l) => l.type);
-    assert.deepEqual(types, ["return", "order", "set"]);
+    assert.deepEqual(types, ["return", "return", "order", "return", "order", "order", "set"]);
 
     // Events: no deposit or payment before there is a quote
     const E = "/api/r/party-pro", em = { cookie: cookieOf((await signup(c, "party-pro", "events")).cookie) };

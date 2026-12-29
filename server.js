@@ -1634,7 +1634,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (short) return json(res, 409, { error: short.error, soldOut: short.soldOut, code: short.code, left: short.left });
     const id = crypto.randomUUID().slice(0, 8), used = MODE.takeStock(rest, r.lines, `menu order ${id}`);
     // Keep the last 200 so the seller can cancel one and get the stock back.
-    const list = (rest.shopOrders ||= []); list.push({ id, at: new Date().toISOString(), lines: r.lines, total: r.total, status: "sent", stockTaken: used.length > 0 }); if (list.length > 200) list.splice(0, list.length - 200);
+    const list = (rest.shopOrders ||= []); list.push({ id, at: new Date().toISOString(), lines: r.lines, total: r.total, name: r.name, phone: r.phone, note: r.note, status: "sent", stockTaken: used.length > 0 }); if (list.length > 200) list.splice(0, list.length - 200);
     await persist(rest); for (const m of used) broadcast(slug, "menu", m);
     return json(res, 200, { id, lines: r.lines, total: r.total, message: r.message, whatsappUrl: r.whatsappUrl });
   }
