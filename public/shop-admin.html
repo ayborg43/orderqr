@@ -49,7 +49,7 @@ if (!UI.rid) location.replace('/login');
 M.frame({ kicker: 'Share a menu', sections: [['share', 'Share', 'qr'], ['items', 'Items', 'menu'], ['stock', 'Stock', 'receipt'], ['whatsapp', 'WhatsApp', 'bell']] });
 $('#addItem').innerHTML = icon('plus') + 'Add item';
 const CATS_DEFAULT = ['Food', 'Drinks', 'Snacks', 'Other'];
-let items = [], me = null, rest = {}, stockById = {};
+let items = [], me = null, rest = {}, stockById = {}, bill = {};
 const photoUrl = (it, thumb) => UI.R('/photos/' + encodeURIComponent(it.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(it.photo);
 
 /* Photos: the same resize-and-upload the restaurant menu uses */
@@ -80,7 +80,7 @@ async function uploadPhoto(id, photo) {
 
 function renderItems() {
   const cats = [...new Set(items.map((i) => i.category))];
-  const lim = rest.itemsLimit;
+  const lim = bill.itemLimit;
   $('#itemsBox').innerHTML = items.length ? cats.map((c) => `<div class="panel avail-group" style="margin-bottom:14px"><h3><i class="${glaze(c)}"></i>${esc(c)}</h3>
     ${items.filter((i) => i.category === c).map((i) => { const s = stockById[i.id];
       return `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}
@@ -88,7 +88,7 @@ function renderItems() {
       <div class="row" style="gap:8px;margin-left:auto"><button class="btn small ${i.available ? 'secondary' : ''}" type="button" data-sold="${esc(i.id)}" aria-pressed="${!i.available}">${i.available ? 'Mark sold out' : 'Back on'}</button><button class="btn small ghost" type="button" data-edit="${esc(i.id)}">Edit</button></div></div>`; }).join('')}</div>`).join('')
     : '<div class="panel pad"><p class="empty-row">No items yet. Add your first one: a name, a price and a photo.</p></div>';
   $('#addItem').disabled = lim != null && items.length >= lim;
-  $('#addItem').title = $('#addItem').disabled ? `The Free plan has up to ${lim} items.` : '';
+  $('#addItem').title = $('#addItem').disabled ? `Your plan has up to ${lim} items.` : '';
   $$('[data-sold]').forEach((b) => b.onclick = async () => {
     const i = items.find((x) => x.id === b.dataset.sold); b.disabled = true;
     const r = await send(UI.R('/menu/' + encodeURIComponent(i.id) + '/sold-out'), 'PATCH', { soldOut: !!i.available });
@@ -114,10 +114,10 @@ function itemSheet(it) {
       if (!cat) return M.err(er, 'Enter a category, for example Food.');
       if (st !== '' && M.num(st) === null) return M.err(er, 'Stock must be a whole number, or empty.');
       const body = { name, desc: $('#iDesc', f).value.trim(), price, category: cat, station: 'Kitchen', dietary: [] };
+      if (st !== '') { if (String(stockById[it?.id] ?? '') !== st) body.stock = Number(st); } else if (!isNew && stockById[it.id] !== undefined) body.stock = null;
       const r = isNew ? await send(UI.R('/menu'), 'POST', body) : await send(UI.R('/menu/' + encodeURIComponent(it.id)), 'PATCH', body);
       if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
       const id = (r.data.item || it).id, pe = await uploadPhoto(id, photo);
-      if (st !== '' && String(stockById[id] ?? '') !== st) { const sr = await send(UI.R('/inventory/' + encodeURIComponent(id)), 'PATCH', { stock: Number(st), track: true }); if (!sr.ok && sr.status !== 404) return M.err(er, sr.data.error || 'Saved, but the stock number was not.'); }
       if (pe) return M.err(er, pe);
       close(); load();
     }, { submit: 'Save item', danger: isNew ? null : { label: 'Delete', fn: async (er, close) => { if (!confirm('Delete ' + it.name + '?')) return; const r = await send(UI.R('/menu/' + encodeURIComponent(it.id)), 'DELETE'); if (r.ok) { close(); load(); } else M.err(er, 'Could not delete. Try again.'); } } });
@@ -131,9 +131,10 @@ function itemSheet(it) {
 $('#addItem').onclick = () => itemSheet(null);
 
 async function load() {
-  const [m, inv] = await Promise.all([api(UI.R('/menu')), api(UI.R('/inventory'))]);
+  const [m, b] = await Promise.all([api(UI.R('/menu')), api(UI.R('/billing'))]);
   if (m.ok) items = m.data.items || [];
-  stockById = {}; if (inv.ok) (inv.data.items || []).forEach((i) => { if (i.stock !== null && i.stock !== undefined) stockById[i.id] = i.stock; });
+  if (b.ok) bill = b.data;
+  stockById = {}; items.forEach((i) => { if (Number.isInteger(i.stock)) stockById[i.id] = i.stock; });
   renderItems(); M.stock($('#stockBox'));
 }
 async function boot() {
