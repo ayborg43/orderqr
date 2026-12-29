@@ -19,7 +19,7 @@
     regNo: '8142436',         // CAC registered business name number, shown in Terms and Privacy (no tax ID or street address)
     email: 'info@chopcue.com.ng', // support and privacy email
     phones: ['08060723053', '09116896747'], // call numbers (local format). Shown as tap-to-call links in footers and contact lines
-    onlinePayment: false,     // OWNER/DEV: true once Paystack keys are set on the server
+    onlinePayment: true,      // true: Paystack is live on the server (the pages stop saying "opens soon")
     whatsapp: {
       number: '2349116896747',
       demoText: 'Hello ChopCue, I run a restaurant and I would like to book a demo.',
