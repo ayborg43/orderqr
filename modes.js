@@ -40,7 +40,7 @@ function buildShopOrder(rest, b) {
   const name = oneLine(b.name, 60), note = oneLine(b.note, 300), phone = oneLine(b.phone, 30);
   const text = [`New order for ${rest.name}`, ...lines.map((l) => `${l.qty} x ${l.name} - ${naira(l.lineTotal)}`), `Total: ${naira(total)}`,
     name && `Name: ${name}`, phone && `Phone: ${phone}`, note && `Note: ${note}`].filter(Boolean).join("\n");
-  return { ok: true, lines, total, message: text, whatsappUrl: `https://wa.me/${wa}?text=${encodeURIComponent(text)}` };
+  return { ok: true, lines, total, name, phone, note, message: text, whatsappUrl: `https://wa.me/${wa}?text=${encodeURIComponent(text)}` };
 }
 
 /* Events: packages the caterer sells. */
