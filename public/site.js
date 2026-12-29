@@ -9,7 +9,7 @@
      - onlinePayment   : set to true on the day the Paystack keys are live. Until then the pages say "Online payment opens soon".
      - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
      - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
-     - plans[].tables  : keep equal to the backend limits (PLAN_TABLES_* in billing config) once billing is on. */
+     - plans[].tables  : fallback only. The live limits and prices come from /api/billing/plans on the server. */
 (() => {
   const SITE = {
     brand: 'ChopCue',
@@ -159,7 +159,8 @@
       fetch('/api/billing/plans?mode=' + mode).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => {
         const plans = (d && d.plans) || []; if (!plans.length) throw 0;
         box.innerHTML = modeCards(mode, plans);
-        const free = plans.find((p) => p.monthly === 0), paid = plans.find((p) => p.monthly > 0);
+        const free = plans.find((p) => p.monthly === 0), paidList = plans.filter((p) => p.monthly > 0), paid = paidList[paidList.length - 1];
+        document.querySelectorAll('[data-paid-all="' + mode + '"]').forEach((e) => { if (paidList.length) e.textContent = paidList.map((p) => p.name + ' allows up to ' + limLabel(p)).join(', ') + '.'; });
         document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + limLabel(free); });
         document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + limLabel(paid); });
       }).catch(() => { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; });

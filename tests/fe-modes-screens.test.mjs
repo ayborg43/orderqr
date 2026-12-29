@@ -150,3 +150,12 @@ test('pricing page: Share a menu and Events plan cards are built from the server
   const j = readFileSync(new URL('../public/site.js', import.meta.url), 'utf8');
   assert.match(j, /fetch\('\/api\/billing\/plans'\)/);
 });
+
+test('Menu orders show customer name, WhatsApp, call link and note; FAQ uses the top plan', () => {
+  const s = read('shop-admin.html');
+  for (const t of ['o.name', 'o.phone', 'o.note', 'M.waNum(phone)', 'https://wa.me/', 'tel:', 'No customer details']) assert.ok(s.includes(t), t);
+  const j = read('site.js'), p = read('pricing.html');
+  assert.ok(!/PLAN_TABLES_/.test(j), 'stale comment gone');
+  assert.match(j, /paidList\[paidList\.length - 1\]/);
+  assert.match(p, /data-paid-all="shop"/); assert.match(p, /data-paid-all="events"/);
+});
