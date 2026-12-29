@@ -68,18 +68,23 @@ test("Share a menu: item limit is a setting, Powered by ChopCue on free, seller 
       assert.equal((await c("PATCH", SET, { ...sa, body: { modePlans: bad } })).status, 400, JSON.stringify(bad));
     const set = await c("PATCH", SET, { ...sa, body: { modePlans: { shop: { freeItems: 2 } } } });
     assert.equal(set.body.modePlans.shop.freeItems, 2); assert.equal(set.body.modePlans.shop.paidItems, 500, "other numbers stay");
+    const shopPlans = (await c("GET", "/api/billing/plans?mode=shop")).body.plans, evPlans = (await c("GET", "/api/billing/plans?mode=events")).body.plans;
+    assert.deepEqual(shopPlans.map((p) => [p.name, p.monthly, p.annual, p.items]), [["Free", 0, 0, 2], ["Seller", 2500, 25000, 100], ["Seller Plus", 5000, 50000, 500]], "proposed Share a menu prices (free items were set to 2 just above)");
+    assert.deepEqual(evPlans.map((p) => [p.name, p.monthly, p.annual, p.events]), [["Free", 0, 0, 2], ["Caterer", 7500, 75000, 10], ["Planner", 15000, 150000, 100]], "proposed Events prices");
+    for (const bad of [{ shop: { basicItems: 500 } }, { shop: { basicMonthly: 5000 } }, { events: { basicEventsPerMonth: 100 } }, { events: { basicMonthly: 20000 } }])
+      assert.equal((await c("PATCH", SET, { ...sa, body: { modePlans: bad } })).status, 400, "middle plan must stay below the top plan: " + JSON.stringify(bad));
     assert.equal(set.body.trialDays, 14, "saving plan numbers does not touch the trial length");
 
     const R = "/api/r/cake-lady", mgr = { cookie: cookieOf((await signup(c, "cake-lady", "shop")).cookie) };
     const b0 = (await c("GET", `${R}/billing`, mgr)).body;
-    assert.deepEqual(b0.plans.map((p) => p.id), ["shop-free", "shop-pro"], "a shop sees shop plans only");
+    assert.deepEqual(b0.plans.map((p) => p.id), ["shop-free", "shop-basic", "shop-pro"], "a shop sees shop plans only");
     assert.equal(b0.plan, "shop-pro"); assert.equal(b0.status, "trial"); assert.equal(b0.limit.unit, "items"); assert.equal(b0.poweredBy, false, "no badge during the trial");
     const rb = (await c("GET", `/api/r/${REST}/billing`, { cookie: s.cookie })).body;
     assert.deepEqual(rb.plans.map((p) => p.id), ["free", "starter", "standard", "large"], "restaurant plans and prices are untouched");
     assert.deepEqual(rb.plans.map((p) => p.monthly), [0, 10000, 15000, 30000]);
     assert.equal(rb.limit.unit, "tables");
     assert.deepEqual((await c("GET", "/api/billing/plans")).body.plans.map((p) => p.id), ["free", "starter", "standard", "large"]);
-    assert.deepEqual((await c("GET", "/api/billing/plans?mode=events")).body.plans.map((p) => p.id), ["events-free", "events-pro"]);
+    assert.deepEqual((await c("GET", "/api/billing/plans?mode=events")).body.plans.map((p) => p.id), ["events-free", "events-basic", "events-pro"]);
     assert.equal((await c("POST", `${R}/billing/checkout`, { ...mgr, body: { plan: "starter", interval: "monthly" } })).body.code, "WRONG_MODE");
     assert.equal((await c("POST", `/api/r/${REST}/billing/checkout`, { cookie: s.cookie, body: { plan: "shop-pro", interval: "monthly" } })).body.code, "WRONG_MODE");
 

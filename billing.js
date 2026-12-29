@@ -59,10 +59,10 @@ export function parsePlans(raw) {
    confirmed per month. These numbers and prices are PLACEHOLDERS until the owner decides: they live in the platform
    settings and the super admin can change them from the dashboard. Restaurant plans above never change with them. */
 export const DEFAULT_MODE_SETTINGS = {
-  shop: { freeItems: 15, paidItems: 500, paidMonthly: 5000, freeBadge: true },
-  events: { freeEventsPerMonth: 2, paidEventsPerMonth: 100, paidMonthly: 10000 },
+  shop: { freeItems: 15, basicItems: 100, basicMonthly: 2500, paidItems: 500, paidMonthly: 5000, freeBadge: true },
+  events: { freeEventsPerMonth: 2, basicEventsPerMonth: 10, basicMonthly: 7500, paidEventsPerMonth: 100, paidMonthly: 15000 },
 };
-const MODE_LIMITS = { freeItems: [1, 10000], paidItems: [1, 10000], paidMonthly: [100, 1e8], freeEventsPerMonth: [1, 1000], paidEventsPerMonth: [1, 10000] };
+const MODE_LIMITS = { freeItems: [1, 10000], basicItems: [1, 10000], paidItems: [1, 10000], basicMonthly: [100, 1e8], paidMonthly: [100, 1e8], freeEventsPerMonth: [1, 1000], basicEventsPerMonth: [1, 10000], paidEventsPerMonth: [1, 10000] };
 /* Merge a partial change into the current settings. Returns { value } or { error, field }. */
 export function cleanModeSettings(current, input) {
   const out = JSON.parse(JSON.stringify(current));
@@ -79,14 +79,21 @@ export function cleanModeSettings(current, input) {
       out[mode][k] = n;
     }
   }
+  for (const [mode, [lim, label]] of Object.entries({ shop: [["basicItems", "paidItems"], "items"], events: [["basicEventsPerMonth", "paidEventsPerMonth"], "events a month"] })) {
+    const o = out[mode];
+    if (o[lim[0]] >= o[lim[1]]) return { error: `The middle plan must allow fewer ${label} than the top plan.`, field: `modePlans.${mode}.${lim[0]}` };
+    if (o.basicMonthly >= o.paidMonthly) return { error: "The middle plan must cost less than the top plan.", field: `modePlans.${mode}.basicMonthly` };
+  }
   return { value: out };
 }
 export function modePlans(ms) {
   const sh = ms.shop, ev = ms.events;
   return [
     { id: "shop-free", mode: "shop", name: "Free", tables: 0, items: sh.freeItems, monthly: 0, annual: 0 },
-    { id: "shop-pro", mode: "shop", name: "Seller", tables: 0, items: sh.paidItems, monthly: sh.paidMonthly, annual: sh.paidMonthly * 10 },
+    { id: "shop-basic", mode: "shop", name: "Seller", tables: 0, items: sh.basicItems, monthly: sh.basicMonthly, annual: sh.basicMonthly * 10 },
+    { id: "shop-pro", mode: "shop", name: "Seller Plus", tables: 0, items: sh.paidItems, monthly: sh.paidMonthly, annual: sh.paidMonthly * 10 },
     { id: "events-free", mode: "events", name: "Free", tables: 0, events: ev.freeEventsPerMonth, monthly: 0, annual: 0 },
+    { id: "events-basic", mode: "events", name: "Caterer", tables: 0, events: ev.basicEventsPerMonth, monthly: ev.basicMonthly, annual: ev.basicMonthly * 10 },
     { id: "events-pro", mode: "events", name: "Planner", tables: 0, events: ev.paidEventsPerMonth, monthly: ev.paidMonthly, annual: ev.paidMonthly * 10 },
   ];
 }
