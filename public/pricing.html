@@ -49,6 +49,7 @@
     <a class="n-logo" href="/"><img class="n-logo__img" src="/brand/logo-horizontal-light.svg" alt="ChopCue" width="151" height="36"></a>
     <nav class="n-links" aria-label="Sections">
       <a href="/#how">How it works</a>
+      <a href="/#modes">Who it’s for</a>
       <a href="/#features">Features</a>
       <a href="/pricing" aria-current="page">Pricing</a>
       <a href="/#sync">Screens</a>
@@ -60,7 +61,7 @@
       <details class="n-menu" id="navMenu">
         <summary aria-label="Menu"><span class="n-menu__bars" aria-hidden="true"></span></summary>
         <nav class="n-menu__panel" aria-label="Site menu"><a class="n-menu__only" href="/login">Log in</a>
-          <a href="/#how">How it works</a><a href="/#features">Features</a><a href="/pricing" aria-current="page">Pricing</a><a href="/#sync">Screens</a><a href="/#faq">FAQ</a>
+          <a href="/#how">How it works</a><a href="/#modes">Who it’s for</a><a href="/#features">Features</a><a href="/pricing" aria-current="page">Pricing</a><a href="/#sync">Screens</a><a href="/#faq">FAQ</a>
         </nav>
       </details>
     </div>
@@ -74,7 +75,7 @@
   <div class="n-in n-in--narrow">
     <p class="n-kicker">Pricing</p>
     <h1>Simple pricing in Naira. Try it free for 14 days.</h1>
-    <p class="n-sub">Every plan has the same features. You only choose by how many tables you have. Start with a 14-day free trial, no card needed. Not sure which plan? Chat to us on WhatsApp and we will help you choose.</p>
+    <p class="n-sub">Pick what you run, then a plan. For restaurants every plan has the same features and you choose by how many tables you have. Start with a 14-day free trial, no card needed. Not sure which plan? Chat to us on WhatsApp and we will help you choose.</p>
     <div class="n-cta"><a class="n-btn n-btn--green lg" href="/signup">Start free trial</a><a class="n-btn n-btn--outline lg" href="#" data-wa="help">Chat on WhatsApp</a></div>
     <div class="n-switch" id="billingSwitch" role="group" aria-label="Billing period" hidden><button type="button" data-term="month" aria-pressed="true">Monthly</button><button type="button" data-term="year" aria-pressed="false">Yearly</button></div>
   </div>
@@ -85,10 +86,38 @@
   <div class="n-in">
     <p class="n-kicker">Plans</p>
     <h2>Pick a plan</h2>
+    <div class="n-tabs" role="tablist" aria-label="What do you run?">
+      <button type="button" role="tab" id="t-restaurant" aria-controls="p-restaurant" aria-selected="true">Restaurant</button>
+      <button type="button" role="tab" id="t-shop" aria-controls="p-shop" aria-selected="false" tabindex="-1">Share a menu</button>
+      <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false" tabindex="-1">Events</button>
+    </div>
+    <div role="tabpanel" id="p-restaurant" aria-labelledby="t-restaurant">
     <div class="n-plans" id="plans" aria-live="polite">
       <noscript><p>Free (5 tables), Starter (15 tables), Standard (30) and Large (120). <a href="/signup">Create your restaurant</a> to start your free trial.</p></noscript>
     </div>
-    <p class="n-note">Prices are in Naira. Your menu, orders and tables stay yours on every plan. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
+    </div>
+    <div role="tabpanel" id="p-shop" aria-labelledby="t-shop" hidden>
+      <p class="n-tbc" role="note"><b>Prices to be confirmed.</b> The Share a menu amounts below are estimates while we finish the plans. They are not final.</p>
+      <div class="n-plans">
+        <article class="n-plan"><h3>Free</h3><p class="n-plan__blurb">Start sharing your menu today.</p><p class="n-plan__price">₦0<small>about 15 items (to be confirmed)</small></p>
+          <ul><li>Your own menu link and QR code</li><li>Customers send their order to your WhatsApp</li><li>Photos, prices, categories, sold-out switch</li><li>“Powered by ChopCue” on your page</li></ul><a class="n-btn n-btn--dark" href="/signup?mode=shop">Create my shop link</a></article>
+        <article class="n-plan n-plan--featured"><span class="n-plan__tag">For growing sellers</span><h3>Seller</h3><p class="n-plan__blurb">More items and no ChopCue label.</p><p class="n-plan__price n-plan__price--tbc">About ₦2,500 to ₦5,000<small>per month · to be confirmed</small></p>
+          <ul><li>Everything in Free</li><li>More items (limit to be confirmed)</li><li>No “Powered by ChopCue”</li><li>Stock counts and low-stock alerts</li></ul><a class="n-btn n-btn--green" href="/signup?mode=shop">Create my shop link</a></article>
+      </div>
+      <p class="n-note">Orders go to your WhatsApp and you collect payment yourself. No money passes through ChopCue.</p>
+    </div>
+    <div role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
+      <p class="n-tbc" role="note"><b>Prices to be confirmed.</b> The Events amounts below are estimates while we finish the plans. They are not final.</p>
+      <div class="n-plans">
+        <article class="n-plan"><h3>Free</h3><p class="n-plan__blurb">Try it on a couple of events.</p><p class="n-plan__price">₦0<small>about 2 events a month (to be confirmed)</small></p>
+          <ul><li>Packages and a public enquiry form</li><li>Quotes, deposit and balance records</li><li>Calendar and checklist</li><li>“Powered by ChopCue” on your page</li></ul><a class="n-btn n-btn--dark" href="/signup?mode=events">Create my events page</a></article>
+        <article class="n-plan n-plan--featured"><span class="n-plan__tag">For busy caterers</span><h3>Planner</h3><p class="n-plan__blurb">Unlimited events and your team.</p><p class="n-plan__price n-plan__price--tbc">About ₦10,000 to ₦20,000<small>per month · to be confirmed</small></p>
+          <ul><li>Everything in Free</li><li>More events each month (limit to be confirmed)</li><li>Staff and supplier list</li><li>Per-event menu and shopping list, stock counts</li></ul><a class="n-btn n-btn--green" href="/signup?mode=events">Create my events page</a></article>
+      </div>
+      <p class="n-note">You collect deposits and balances yourself. ChopCue only keeps the record.</p>
+    </div>
+    <p class="n-note">Stock counts and low-stock alerts: included from the Standard plan up for restaurants. For the other modes see the plans above. How stock is priced is to be confirmed.</p>
+    <p class="n-note" id="restNote">Prices are in Naira. Your menu, orders and tables stay yours on every plan. See <a href="/terms">the Terms</a> for what the service does and does not promise.</p>
   </div>
 </section>
 
@@ -110,6 +139,10 @@
     <p class="n-kicker">Got a question?</p>
     <h2>Questions about the price</h2>
     <div class="n-faq">
+      <details><summary>Which mode should I pick?<span data-ic="plus"></span></summary><p><b>Restaurant</b> if guests order from a table and your kitchen needs a screen. <b>Share a menu</b> if you sell from a link, such as food, cakes or drinks, and take orders on WhatsApp. <b>Events</b> if you cater or plan events and send quotes.</p></details>
+      <details><summary>Do the Share a menu and Events plans cost the same as a restaurant?<span data-ic="plus"></span></summary><p>No. They have their own plans, shown on the tabs above. Those prices are still to be confirmed. Restaurant prices are final.</p></details>
+      <details><summary>Does money pass through ChopCue in Share a menu or Events?<span data-ic="plus"></span></summary><p>No. Customers pay you directly. ChopCue only prepares the WhatsApp message and keeps your records of quotes, deposits and balances.</p></details>
+      <details><summary>Can I change my mode later?<span data-ic="plus"></span></summary><p>Not yet. If you need another mode, create a second account with another web address, or <a href="#" data-wa="help">ask us on WhatsApp</a>.</p></details>
       <details><summary>Is there a free plan?<span data-ic="plus"></span></summary><p>Yes. The Free plan has up to 5 tables and all the features, and it never expires. No card is needed. Move to a bigger plan when you add more tables.</p></details>
       <details><summary>I already use ChopCue free with more than 5 tables. What happens?<span data-ic="plus"></span></summary><p>You get a notice period before anything changes. Nobody is moved or locked without notice, and you can choose a paid plan or reduce to 5 tables in that time. <a href="#" data-wa="help">Ask us on WhatsApp</a> if you are unsure.</p></details>
       <details><summary>Is there a free trial?<span data-ic="plus"></span></summary><p>Yes. You get 14 days free with all features and up to 30 tables. No card is needed.</p></details>
@@ -145,7 +178,7 @@
         <p>QR ordering for any number of restaurants: guest ordering, kitchen display and admin for each. Each restaurant runs its own menu, tables and staff logins.</p>
         <span class="badge plain">Free trial · pay at the counter</span>
       </div>
-      <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/#how">How it works</a><a href="/#sync">Screens</a></nav>
+      <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/share-a-menu.html">Share a menu</a><a href="/events.html">Events</a><a href="/#how">How it works</a></nav>
       <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/demo.html#kitchen">Kitchen display</a><a href="/demo.html#admin">Admin dashboard</a><a href="/demo.html#admin">Table cards</a><a href="/demo.html#admin">Surcharges</a></nav>
       <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your restaurant</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#faq">FAQ</a></nav>
     </div>
@@ -161,6 +194,15 @@ const { $, $$, icon } = UI;
 // Fill icon placeholders with the shared icon set.
 $$('[data-ic]').forEach(el => el.innerHTML = icon(el.dataset.ic));
 // Mobile menu: close after choosing a link.
+const TABS = ['restaurant', 'shop', 'events'];
+function pick(t, focus) {
+  TABS.forEach((k) => { const on = k === t; $('#t-' + k).setAttribute('aria-selected', on); $('#t-' + k).tabIndex = on ? 0 : -1; $('#p-' + k).hidden = !on; });
+  const sw = $('#billingSwitch'); if (sw && t !== 'restaurant') sw.hidden = true; else if (sw && window.CHOPCUE?.plans?.some((p) => p.yearly != null)) sw.hidden = false;
+  if (focus) $('#t-' + t).focus();
+  try { history.replaceState(null, '', t === 'restaurant' ? location.pathname : '#' + t); } catch {}
+}
+$$('[role=tab]').forEach((b) => { b.onclick = () => pick(b.id.slice(2)); b.onkeydown = (e) => { const i = TABS.indexOf(b.id.slice(2)); if (e.key === 'ArrowRight') { e.preventDefault(); pick(TABS[(i + 1) % 3], true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); pick(TABS[(i + 2) % 3], true); } }; });
+if (TABS.includes(location.hash.slice(1))) pick(location.hash.slice(1));
 $('#navMenu')?.addEventListener('click', e => { if (e.target.closest('a')) e.currentTarget.open = false; });
 </script>
 </body>

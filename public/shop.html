@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<meta name="robots" content="noindex, nofollow">
+<title>Menu · ChopCue</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css?v=14">
+</head>
+<body class="shop">
+<header class="shop-head"><div class="shop-head__in"><h1 id="name">&nbsp;</h1><p id="sub" class="muted"></p></div></header>
+<main class="shop-main" id="main">
+  <p class="muted" id="loading">Loading the menu…</p>
+  <div class="chips shop-cats" id="cats" role="group" aria-label="Jump to a category" hidden></div>
+  <div id="list"></div>
+  <p class="shop-powered" id="powered" hidden>Powered by <a href="https://chopcue.com.ng" target="_blank" rel="noopener">ChopCue</a></p>
+</main>
+<div class="shop-bar" id="bar" hidden><button class="btn block lg" type="button" id="viewBasket"><span id="barCount"></span><span id="barTotal"></span></button></div>
+<dialog class="sheet" id="basketDlg" aria-labelledby="basketT">
+  <button type="button" class="sheet__close" aria-label="Close" data-close id="basketX"></button>
+  <form id="basketForm" novalidate>
+    <div class="sheet__body">
+      <h2 class="sheet__title" id="basketT">Your order</h2>
+      <div id="lines"></div>
+      <p class="shop-total"><span>Total</span><b id="total"></b></p>
+      <div class="formgrid">
+        <label class="field"><span>Your name <em>(optional)</em></span><input type="text" id="cName" maxlength="60" autocomplete="name"></label>
+        <label class="field"><span>Your phone <em>(optional)</em></span><input type="tel" id="cPhone" maxlength="30" autocomplete="tel" inputmode="tel"></label>
+        <label class="field span2"><span>Note for the seller <em>(optional)</em></span><textarea id="cNote" maxlength="300" rows="2" placeholder="Delivery address, time, anything else"></textarea></label>
+      </div>
+      <p class="muted shop-hint">Pressing the button opens WhatsApp with your order typed out. Send it there. You pay the seller directly, not ChopCue.</p>
+      <p class="inline-err" id="basketErr" role="alert" hidden></p>
+    </div>
+    <div class="sheet__foot"><button class="btn secondary" type="button" id="basketClear">Clear</button><button class="btn block wa" type="submit" id="send">Send order to WhatsApp</button></div>
+  </form>
+</dialog>
+<script src="/ui.js?v=13"></script>
+<script>
+const { $, $$, esc, fmt, icon, glaze, send, api } = UI;
+if (!UI.rid) location.replace('/');
+const cart = new Map(); // id -> qty
+let items = [], rest = {};
+const photoUrl = (i, thumb) => UI.R('/photos/' + encodeURIComponent(i.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(i.photo);
+const left = (i) => (i.stock === null || i.stock === undefined) ? Infinity : Math.max(0, i.stock);
+const sold = (i) => i.available === false || left(i) <= 0;
+try { const saved = JSON.parse(localStorage.getItem('basket-' + UI.rid) || '[]'); saved.forEach(([id, q]) => cart.set(id, q)); } catch {}
+const saveCart = () => { try { localStorage.setItem('basket-' + UI.rid, JSON.stringify([...cart])); } catch {} };
+
+function row(i) {
+  const q = cart.get(i.id) || 0, out = sold(i);
+  const low = !out && left(i) !== Infinity && left(i) <= 5 ? `<span class="tag">Only ${left(i)} left</span>` : '';
+  return `<article class="shop-item ${out ? 'is-out' : ''}" data-id="${esc(i.id)}">
+    <div class="shop-item__txt"><h3>${esc(i.name)}</h3>${i.desc ? `<p class="muted">${esc(i.desc)}</p>` : ''}
+      <p class="shop-item__meta"><b>${fmt(i.price)}</b>${out ? '<span class="badge Cancelled">Sold out</span>' : low}</p>
+      ${out ? '' : `<div class="qty" role="group" aria-label="Quantity of ${esc(i.name)}">${q ? `<button class="qty__b" type="button" data-dec="${esc(i.id)}" aria-label="One less ${esc(i.name)}">−</button><output class="qty__n" aria-live="polite">${q}</output>` : ''}<button class="qty__b qty__b--add" type="button" data-inc="${esc(i.id)}" aria-label="${q ? 'One more' : 'Add'} ${esc(i.name)}">${q ? '+' : 'Add'}</button></div>`}</div>
+    <div class="shop-item__img ${i.photo ? 'has-photo' : glaze(i.category)}">${i.photo ? `<img src="${esc(photoUrl(i, true))}" alt="${esc(i.name)}" loading="lazy" decoding="async" width="104" height="104">` : `<span class="dish__plate" aria-hidden="true">${esc(i.name.trim()[0] || '·')}</span>`}</div>
+  </article>`;
+}
+function render() {
+  const cats = [...new Set(items.map((i) => i.category))];
+  $('#cats').innerHTML = cats.map((c, n) => `<a class="chip" href="#cat-${n}">${esc(c)}</a>`).join('');
+  $('#cats').hidden = cats.length < 2;
+  $('#list').innerHTML = cats.map((c, n) => `<section class="shop-cat" id="cat-${n}" aria-labelledby="cath-${n}"><h2 id="cath-${n}">${esc(c)}</h2>${items.filter((i) => i.category === c).map(row).join('')}</section>`).join('') || '<p class="empty-row">Nothing on the menu yet. Check back soon.</p>';
+  bar();
+}
+function totals() {
+  let n = 0, t = 0; const lines = [];
+  for (const [id, q] of cart) { const i = items.find((x) => x.id === id); if (!i || sold(i)) continue; const qq = Math.min(q, left(i) === Infinity ? 99 : left(i)); n += qq; t += i.price * qq; lines.push([i, qq]); }
+  return { n, t: Math.round(t * 100) / 100, lines };
+}
+function bar() {
+  const { n, t } = totals();
+  $('#bar').hidden = !n; $('#barCount').textContent = n + (n === 1 ? ' item' : ' items') + ' · View order'; $('#barTotal').textContent = fmt(t);
+  document.body.classList.toggle('has-bar', !!n);
+}
+function renderBasket() {
+  const { n, t, lines } = totals();
+  $('#lines').innerHTML = lines.map(([i, q]) => `<div class="shop-line"><div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} each</span></div>
+    <div class="qty"><button class="qty__b" type="button" data-bdec="${esc(i.id)}" aria-label="One less ${esc(i.name)}">−</button><output class="qty__n">${q}</output><button class="qty__b" type="button" data-binc="${esc(i.id)}" aria-label="One more ${esc(i.name)}">+</button></div><span class="shop-line__t">${fmt(i.price * q)}</span></div>`).join('') || '<p class="empty-row">Your order is empty.</p>';
+  $('#total').textContent = fmt(t); $('#send').disabled = !n;
+}
+function change(id, d) {
+  const i = items.find((x) => x.id === id); if (!i) return;
+  const q = Math.max(0, Math.min(99, left(i) === Infinity ? 99 : left(i), (cart.get(id) || 0) + d));
+  if (q) cart.set(id, q); else cart.delete(id);
+  saveCart(); render(); if ($('#basketDlg').open) renderBasket();
+  const el = document.querySelector(`[data-id="${CSS.escape(id)}"] .qty__b:last-child`); if (el && !$('#basketDlg').open) el.focus();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.inc) change(b.dataset.inc, 1); else if (b.dataset.dec) change(b.dataset.dec, -1);
+  else if (b.dataset.binc) change(b.dataset.binc, 1); else if (b.dataset.bdec) change(b.dataset.bdec, -1);
+});
+$('#viewBasket').onclick = () => { renderBasket(); $('#basketErr').hidden = true; $('#basketDlg').showModal(); };
+$('#basketX').innerHTML = icon('x'); $('#basketX').onclick = () => $('#basketDlg').close();
+$('#basketDlg').addEventListener('click', (e) => { if (e.target === $('#basketDlg')) $('#basketDlg').close(); });
+$('#basketClear').onclick = () => { cart.clear(); saveCart(); render(); renderBasket(); $('#basketDlg').close(); };
+$('#basketForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const { lines } = totals(), er = $('#basketErr'); er.hidden = true;
+  if (!lines.length) return;
+  const btn = $('#send'); btn.disabled = true; btn.textContent = 'Opening WhatsApp…';
+  const { ok, data } = await send(UI.R('/shop-order'), 'POST', { items: lines.map(([i, q]) => ({ id: i.id, qty: q })), name: $('#cName').value.trim(), phone: $('#cPhone').value.trim(), note: $('#cNote').value.trim() });
+  btn.disabled = false; btn.textContent = 'Send order to WhatsApp';
+  if (!ok) {
+    er.innerHTML = icon('alert') + '<span>' + esc(data.error || 'Could not prepare your order. Try again.') + '</span>'; er.hidden = false;
+    if (data.soldOut) { await load(); renderBasket(); }
+    return;
+  }
+  cart.clear(); saveCart();
+  location.href = data.whatsappUrl;
+};
+async function load() {
+  const [m] = await Promise.all([api(UI.R('/menu'))]);
+  if (!m.ok) { $('#loading').textContent = 'Could not load the menu. Pull down to try again.'; return; }
+  items = (m.data.items || []);
+  $('#loading').hidden = true; render();
+}
+UI.info.then(async (r) => {
+  rest = r; document.title = r.name + ' · menu';
+  $('#name').textContent = r.name;
+  if (r.mode && r.mode !== 'shop') { $('#main').innerHTML = '<p class="empty-row">This page has no shop menu.</p>'; return; }
+  $('#sub').textContent = 'Pick what you want, then send your order on WhatsApp.';
+  $('#powered').hidden = r.poweredBy === false;
+  await load();
+});
+</script>
+</body>
+</html>

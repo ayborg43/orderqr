@@ -13,6 +13,12 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="admin/manifest.webmanifest">
 <link rel="stylesheet" href="/app.css?v=13">
+<script>
+(function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
+fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
+var to=d.mode==='shop'?(s?'/shop-admin.html':'/shop.html'):d.mode==='events'?(s?'/events-admin.html':'/book.html'):null;
+if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
+</script>
 </head>
 <body class="has-tabs">
 <header class="a-head">
@@ -22,7 +28,7 @@
     <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
     <div class="bar-drawer" id="navDrawer">
       <span class="bar-drawer__label">Go to</span>
-      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#stock" data-spy><span class="bar-ic" data-ic="receipt"></span>Stock</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
       <div class="bar-acct">
         <span class="staff-user" id="staffUser"></span>
         <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
@@ -49,6 +55,11 @@
     <div class="avail-cols" id="menuAdmin"></div>
   </section>
 
+  <section class="a-sec" id="stock">
+    <div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Count your dishes and drinks. Low items are flagged, and a dish that reaches 0 is switched to sold out for you.</p></div></div>
+    <div id="stockBox"></div>
+  </section>
+
   <section class="a-sec" id="tables">
     <div class="a-sec__head"><div><h2>Tables &amp; QR codes</h2><p class="muted">Each QR opens the guest menu for that table only. Print the cards and place one on every table.</p></div>
       <div class="row" style="gap:10px"><button class="btn secondary" type="button" id="addTable"></button><button class="btn secondary" type="button" id="printBtn"></button></div></div>
@@ -69,6 +80,7 @@
 <nav class="a-tabs" aria-label="Admin sections">
   <a href="#orders" data-spy><span data-ic="receipt"></span>Orders<span class="tab-badge" id="tabOrders" hidden></span></a>
   <a href="#menu" data-spy><span data-ic="menu"></span>Menu</a>
+  <a href="#stock" data-spy><span data-ic="receipt"></span>Stock</a>
   <a href="#tables" data-spy><span data-ic="qr"></span>Tables</a>
   <a href="#settings" data-spy><span data-ic="sliders"></span>Charges</a>
 </nav>
@@ -106,7 +118,8 @@
   </form>
 </dialog>
 <script src="/site.js"></script>
-<script src="/ui.js?v=12"></script>
+<script src="/ui.js?v=13"></script>
+<script src="/modes-ui.js?v=1"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
 const FILTERS = [['', 'All'], ['Received', 'Received'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served'], ['Cancelled', 'Cancelled'], ['PaymentFailed', 'Payment failed']];
@@ -507,7 +520,7 @@ async function loadAccount() {
 }
 ensureStaff({ roles: ['manager'] }).then((me) => {
   if (!me) return; // sign-in overlay is showing
-  loadAccount();
+  loadAccount(); M.stock($('#stockBox'));
   $('#staffUser').textContent = me.user + ' · ' + me.role;
   wireSignOut();
   // Live events trigger a (debounced) refresh. The timer is only a safety net: slow while the live connection is up,

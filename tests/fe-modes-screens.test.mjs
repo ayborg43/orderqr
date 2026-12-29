@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+const read = (f) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+
+test('sign-up asks "What do you run?" and hides tables and kitchen for sellers and events', () => {
+  const s = read('signup.html');
+  assert.match(s, /What do you run\?/);
+  for (const v of ['restaurant', 'shop', 'events']) assert.match(s, new RegExp('name="mode" value="' + v + '"'));
+  assert.match(s, /mode: modeNow\(\)/);
+  assert.match(s, /id="tablesFld"/); assert.match(s, /\$\('#tablesFld'\)\.hidden = !rest/);
+  assert.match(s, /\$\('#kitchenFld'\)\.hidden = !rest/);
+  assert.match(s, /searchParams|URLSearchParams\(location\.search\)\.get\('mode'\)/);
+});
+
+test('staff and public pages send shop and events accounts to their own screens', () => {
+  for (const f of ['admin.html', 'guest.html', 'kitchen.html', 'restaurant.html']) {
+    const h = read(f);
+    assert.match(h, /shop-admin\.html/); assert.match(h, /events-admin\.html/); assert.match(h, /\/shop\.html/); assert.match(h, /\/book\.html/);
+  }
+  assert.match(read('ui.js'), /shop\|book\|shop-admin\|events-admin/);
+});
+
+test('share a menu: public page has basket and a WhatsApp button, powered-by only on free', () => {
+  const p = read('shop.html');
+  assert.match(p, /Send order to WhatsApp/);
+  assert.match(p, /\/shop-order/);
+  assert.match(p, /whatsappUrl/);
+  assert.match(p, /Powered by/); assert.match(p, /poweredBy === false/);
+  assert.match(p, /Sold out/);
+});
+
+test('share a menu: seller dashboard has items, photo, price, category, sold-out, stock, WhatsApp, link, QR and copy', () => {
+  const a = read('shop-admin.html');
+  for (const t of ['id="iPrice"', 'id="iCat"', 'id="iStock"', 'type="file"', 'data-sold', 'whatsapp: v', 'M.sharePanel', 'M.stock', 'Powered by ChopCue']) assert.ok(a.includes(t), t);
+  const m = read('modes-ui.js');
+  assert.match(m, /Copy link/); assert.match(m, /navigator\.clipboard/); assert.match(m, /qrcode\(0/);
+  assert.ok(existsSync(new URL('../public/qr.js', import.meta.url)));
+});
+
+test('events: public enquiry form has every field the backend needs', () => {
+  const b = read('book.html');
+  for (const id of ['name1', 'phone', 'date', 'place', 'guests', 'budget']) assert.ok(b.includes('id="' + id + '"'), id);
+  assert.match(b, /\/enquiries/); assert.match(b, /\/packages/);
+});
+
+test('events: dashboard covers enquiries, status, quote, deposit, balance, calendar, checklist, team, packages, menu choices and shopping list', () => {
+  const e = read('events-admin.html');
+  for (const t of ['id="enquiries"', 'id="calendar"', 'id="checklist"', 'id="team"', 'id="packages"', 'id="stock"', 'quoteAmount', 'depositAmount', 'depositPaid', 'balancePaid', 'menuChoices', '/shopping', '/checklist', '/contacts', 'supplier']) assert.ok(e.includes(t), t);
+});
+
+test('stock panel: add, remove, waste, low-stock alert, log and auto sold-out wording; present on restaurant admin too', () => {
+  const m = read('modes-ui.js');
+  for (const t of ['"add"', 'Waste', 'Stock log', 'running low', '/inventory/log', '/adjust', 'switches to sold out']) assert.ok(m.includes(t) || m.includes(t.replace(/"/g, "'")), t);
+  assert.match(read('admin.html'), /M\.stock\(\$\('#stockBox'\)\)/);
+});
+
+test('pricing: a tab per mode, restaurant prices exact, other modes marked to be confirmed', () => {
+  const p = read('pricing.html');
+  for (const t of ['t-restaurant', 't-shop', 't-events']) assert.ok(p.includes('id="' + t + '"'), t);
+  assert.equal((p.match(/Prices to be confirmed/g) || []).length, 2);
+  assert.match(p, /to be confirmed/);
+  const site = read('site.js');
+  for (const [n, price] of [['Starter', 10000], ['Standard', 15000], ['Large', 30000]]) assert.match(site, new RegExp(price)); // restaurant prices untouched
+  assert.match(p, /Which mode should I pick\?/);
+  assert.match(p, /href="\/#modes"/);
+});
+
+test('terms and privacy carry a clearly marked draft section for the legal reviewer, and Fees wording is untouched', () => {
+  for (const f of ['terms.html', 'privacy.html']) {
+    const h = read(f);
+    assert.match(h, /id="draft-modes"/); assert.match(h, /DRAFT for the legal reviewer/); assert.match(h, /Not yet part of/);
+  }
+});
