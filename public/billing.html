@@ -32,7 +32,7 @@
       <p class="muted">Every plan has the same features. The only difference is how many tables you can have. Pay for a whole year and get 2 months free.</p></div></div>
     <div class="b-plans" id="list"></div>
     <p class="muted" id="oldFreeNote" hidden>Restaurants that were already using ChopCue free with more than 5 tables get a notice period before anything changes. Nobody is moved or locked without notice. Ask us if you have questions.</p>
-    <p class="b-trust">You pay on Paystack's secure page, by card or bank transfer. ChopCue never sees your card or bank details. A plan does not renew by itself. The date it ends is shown at the top of this page.</p>
+    <p class="b-trust">You pay on Paystack's secure page, using the payment options it shows you. ChopCue never sees your card or bank details. A plan does not renew by itself. The date it ends is shown at the top of this page.</p>
   </section>
 
   <section id="history" hidden style="margin-top:28px" aria-labelledby="histH">
@@ -55,15 +55,18 @@ UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
-const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
+const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], notice: ['Notice period', ''], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
 function view(b) {
   if (b.status === 'exempt') return { h: 'Your plan is free of charge', p: 'There is nothing for you to pay.' };
   if (b.status === 'free') return { h: 'You are on the Free plan', p: 'It never ends and costs nothing. You can have up to ' + b.tableLimit + ' tables. To have more tables, choose a paid plan below.' };
   if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so guests can keep ordering.') };
   if (b.status === 'pilot') return { h: 'Your free trial has ended', p: 'Guest ordering stays on while online payment is being set up.', contact: true };
   if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. To add another period, choose a plan below.' };
-  if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pay to keep ordering on.' };
-  return { h: 'Guest ordering is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pay and ordering comes back at once.' };
+  if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pick a plan below to keep ordering on.' };
+  if (b.status === 'notice') return { h: 'Notice period: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Guest ordering stays on. Your notice period ends on ' + day(b.endsAt) + '. Pick a plan below before then.' };
+  if (b.status !== 'locked') return { h: 'Your plan', p: 'Pick a plan below to keep guest ordering on.' };
+  if (b.ordering !== false) return { h: 'Your plan has ended', p: 'Guest ordering is still on. Pick a plan below to keep it on.' };
+  return { h: 'Guest ordering is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pick a plan below and ordering comes back at once.' };
 }
 function render(b) {
   const v = view(b), bd = BADGE[b.status] || [b.status, ''];

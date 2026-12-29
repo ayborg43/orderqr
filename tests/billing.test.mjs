@@ -9,13 +9,14 @@ import * as B from "../billing.js";
 import { startServer, client, DEMO } from "./helpers.mjs";
 
 const DAY = B.DAY;
+const trialOnly = ({ modePlans, defaultModePlans, ...rest }) => rest; // the Share-a-menu / Events settings have their own test
 const cfg = (env = {}) => B.loadConfig({ BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: "sk_test_unit", ...env });
 const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const rest = { slug: "kano", tables: Array.from({ length: tables }, (_, i) => ({ id: String(i + 1) })) }; B.ensureBilling(c, rest, now); return rest; };
 
 /* ---- rules (pure, explicit clock) ---- */
 test("plans are config-driven and a bad config stops loudly", () => {
   const c = cfg();
-  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 15, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 120, 30000, 300000]]);
+  assert.deepEqual(B.plansFor(c, "restaurant").map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
   assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
   const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
   assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
@@ -51,7 +52,7 @@ test("trial, then 7 days of grace, then locked; data window reported", () => {
 
 test("the plan has to fit the tables the restaurant already has", () => {
   const c = cfg(), rest = mk(c, 25);
-  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 15 tables and you have 25/);
+  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 10 tables and you have 25/);
   assert.equal(B.quote(c, rest, "standard", "annual").amountKobo, 15000000);
   assert.equal(B.quote(c, rest, "standard", "monthly").amountKobo, 1500000);
   assert.ok(B.quote(c, rest, "gold", "monthly").error); assert.ok(B.quote(c, rest, "large", "weekly").error);
@@ -206,8 +207,8 @@ test("starter is refused when the restaurant already has more tables than it all
   const off = await startServer(3323, { env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
-    for (let i = 0; i < 4; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
-    // 16 tables exist (12 + 4): starter (15) must be refused, standard accepted.
+    for (let i = 0; i < 0; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
+    // 12 tables exist: starter (10) must be refused, standard accepted.
     const r = await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "starter", interval: "monthly" } });
     assert.equal(r.status, 400); assert.equal(r.body.code, "TOO_MANY_TABLES"); assert.equal(ps.calls.length, 0, "Paystack was never called");
     // No Paystack key at all: clear 503, trial still works.
@@ -426,9 +427,9 @@ test("super admin sets the default trial length without a redeploy; it applies t
     const url = "/api/superadmin/settings";
     assert.equal((await api("GET", url)).status, 401, "super admin only");
     const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
-    assert.deepEqual((await api("GET", url, sa)).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false });
+    assert.deepEqual(trialOnly((await api("GET", url, sa)).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false });
     for (const bad of [-1, 366, 1.5, "abc", "", undefined]) assert.equal((await api("PUT", url, { ...sa, body: { trialDays: bad } })).status, 400, `rejects ${bad}`);
-    assert.deepEqual((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
+    assert.deepEqual(trialOnly((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body), { trialDays: 30, envTrialDays: 14, customTrialDays: true });
     assert.equal((await api("GET", "/api/billing/plans")).body.trialDays, 30, "public pages show the new length");
     const signup = (slug) => api("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, tables: 5 } });
     assert.equal((await signup("new-one")).status, 201);
@@ -441,7 +442,7 @@ test("super admin sets the default trial length without a redeploy; it applies t
       const api2 = client(s2.base);
       const sa2 = { cookie: (await api2("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
       assert.equal((await api2("GET", url, sa2)).body.trialDays, 30, "kept after restart");
-      assert.deepEqual((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
+      assert.deepEqual(trialOnly((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
     } finally { s2.stop(); }
   } finally { s.stop(); }
 });
@@ -539,14 +540,14 @@ test("switching plan or interval carries unused time over by value, and never gi
   assert.equal(l.billing.paidUntil, B.addMonths(t0 + 200 * DAY, 12).toISOString());
 });
 
-test("Starter fits 15 tables and Large fits 120: checkout and adding tables both respect the limits", async () => {
+test("Starter fits 10 tables and Large fits 80: checkout and adding tables both respect the limits", async () => {
   const c = cfg(), t0 = Date.now();
   const mkTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), label: `Table ${i + 1}`, key: `k${i + 1}` }));
   const quoteFor = (n) => { const r = mk(c, n, t0); return (plan) => B.quote(c, r, plan, "monthly"); };
-  assert.equal(quoteFor(15)("starter").error, undefined, "15 tables fit Starter");
-  assert.equal(quoteFor(16)("starter").code, "TOO_MANY_TABLES", "16 tables do not");
-  assert.equal(quoteFor(120)("large").error, undefined, "120 tables fit Large");
-  assert.equal(quoteFor(121)("large").code, "TOO_MANY_TABLES");
+  assert.equal(quoteFor(10)("starter").error, undefined, "10 tables fit Starter");
+  assert.equal(quoteFor(11)("starter").code, "TOO_MANY_TABLES", "11 tables do not");
+  assert.equal(quoteFor(80)("large").error, undefined, "80 tables fit Large");
+  assert.equal(quoteFor(81)("large").code, "TOO_MANY_TABLES");
   assert.equal(quoteFor(31)("standard").code, "TOO_MANY_TABLES");
 
   const hashSync = (pw) => { const salt = "testsalt"; return `scrypt$${salt}$${crypto.scryptSync(pw, salt, 32).toString("base64url")}`; };
@@ -555,15 +556,15 @@ test("Starter fits 15 tables and Large fits 120: checkout and adding tables both
     B.ensureBilling(c, r, t0); B.applyPayment(c, r, { reference: `p_${slug}`, plan, interval: "annual", amountKobo: 1, now: t0 });
     return r;
   };
-  const s = await startServer(3371, { store: { restaurants: { "big-place": mkRest("big-place", 119, "large"), "mid-place": mkRest("mid-place", 30, "standard") } }, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  const s = await startServer(3371, { store: { restaurants: { "big-place": mkRest("big-place", 79, "large"), "mid-place": mkRest("mid-place", 30, "standard") } }, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
   try {
     const api = client(s.base);
     const login = async (slug) => ({ cookie: (await api("POST", `/api/r/${slug}/auth/login`, { body: { username: "boss", password: "boss-pass-1" } })).cookie.split(";")[0] });
     const big = await login("big-place"), mid = await login("mid-place");
-    assert.equal((await api("GET", "/api/r/big-place/billing", big)).body.tableLimit, 120);
-    assert.equal((await api("POST", "/api/r/big-place/tables", { ...big, body: {} })).status, 201, "the 120th table is allowed on Large");
+    assert.equal((await api("GET", "/api/r/big-place/billing", big)).body.tableLimit, 80);
+    assert.equal((await api("POST", "/api/r/big-place/tables", { ...big, body: {} })).status, 201, "the 80th table is allowed on Large");
     const full = await api("POST", "/api/r/big-place/tables", { ...big, body: {} });
-    assert.equal(full.status, 402); assert.equal(full.body.code, "PLAN_LIMIT"); assert.equal(full.body.tableLimit, 120);
+    assert.equal(full.status, 402); assert.equal(full.body.code, "PLAN_LIMIT"); assert.equal(full.body.tableLimit, 80);
     const midFull = await api("POST", "/api/r/mid-place/tables", { ...mid, body: {} });
     assert.equal(midFull.status, 402); assert.equal(midFull.body.tableLimit, 30, "Standard still stops at 30");
   } finally { s.stop(); }
@@ -585,4 +586,12 @@ test("live key path: with PAYSTACK_ALLOW_LIVE=1 payments open and the live key s
     const r = await hook(open, charge("cc_unknown", 100), { key: LIVE });
     assert.equal(r.status, 200); assert.equal((await r.json()).result, "ignored", "signed with the live key but nothing was asked for: nothing granted");
   } finally { closed.stop(); open.stop(); }
+});
+
+test("the marketing plans in public/site.js equal the server's DEFAULT_PLANS (id, tables, monthly, yearly)", () => {
+  const src = readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../public/site.js"), "utf8");
+  const win = {};
+  new Function("window", "document", src)(win, { readyState: "complete", getElementById: () => null, querySelectorAll: () => [], addEventListener() {} });
+  const site = win.CHOPCUE.plans.map((p) => [p.id, p.tables, p.price, p.yearly]);
+  assert.deepEqual(site, B.DEFAULT_PLANS.map((p) => [p.id, p.tables, p.monthly, p.annual]), "site.js and billing.js DEFAULT_PLANS must list the same plans");
 });
