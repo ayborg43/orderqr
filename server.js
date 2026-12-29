@@ -710,6 +710,7 @@ async function createRestaurant(req, res) {
   if (String(b.email ?? "").trim() === "") return json(res, 400, { error: "Enter your email address.", field: "email" });
   const email = cleanEmail(b.email);
   if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" });
+  if (madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" });
   let tables = 10; // default when left blank
   if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
     tables = Number(b.tables);
@@ -1064,6 +1065,11 @@ const SUPPORT = {
 };
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 const cleanEmail = (v) => { const e = String(v ?? "").trim().toLowerCase(); return e.length <= 120 && EMAIL_RE.test(e) ? e : null; };
+/* Addresses that can never receive mail (example.com, .net, .org and the .invalid, .localhost and .local names, reserved by RFC 2606 and 6761). A sign-up or an account
+   change to one of these would only bounce, and bounces damage the sender's reputation with Gmail and others. */
+const MADE_UP_EMAIL = /@(?:[^@]*\.)?(?:example\.(?:com|net|org)|invalid|localhost|local)$/;
+const madeUpEmail = (e) => MADE_UP_EMAIL.test(e);
+const MADE_UP_MSG = "Please use your real email address. Addresses like name@example.com can’t receive mail.";
 const oneLine = (v) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").trim();
 let mailTransport;
 async function sendMail(to, subject, text) {
@@ -1302,7 +1308,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       let email = acct.email;
       if (wantsEmail) {
         if (String(b.email ?? "").trim() === "") email = undefined;
-        else { email = cleanEmail(b.email); if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" }); }
+        else { email = cleanEmail(b.email); if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" }); if (madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" }); }
       }
       let hash = acct.hash;
       if (wantsPw) {
