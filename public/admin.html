@@ -276,7 +276,9 @@ function billBanner(b) {
   if (b.status === 'pilot') return box('', 'clock', `<strong>Your free trial has ended.</strong> Guest ordering stays on while online payment is being set up.`, '');
   if (b.status === 'active' && left <= 7) return box('is-warn', 'clock', `<strong>Your plan ends ${left > 0 ? 'in ' + dayWord(left) : 'today'}.</strong> Pay again to keep guest ordering on.`, go('Pay now'));
   if (b.status === 'grace') return box('is-warn', 'alert', `<strong>Your plan has ended.</strong> Guests can still order until ${esc(dayLong(b.graceEndsAt))}. After that, ordering will pause.`, go('Pay now'));
-  if (b.status === 'locked') return box('is-bad', 'alert', `<strong>Guest ordering is paused.</strong> Your menu and orders are safe${b.dataKeptUntil ? ' and kept until ' + esc(dayLong(b.dataKeptUntil)) : ''}. Pay and ordering comes back at once.`, go('Pay now'));
+  if (b.status === 'notice') return box('', 'clock', `<strong>Notice period: ${left > 0 ? dayWord(left) + ' left' : 'ends today'}.</strong> Guest ordering stays on. Pick a plan before it ends.`, go('Pick a plan'));
+  if (b.status === 'locked' && b.ordering !== false) return box('is-warn', 'alert', `<strong>Your plan has ended.</strong> Guest ordering is still on. Pick a plan to keep it on.`, go('Pick a plan'));
+  if (b.status === 'locked') return box('is-bad', 'alert', `<strong>Guest ordering is paused.</strong> Your menu and orders are safe${b.dataKeptUntil ? ' and kept until ' + esc(dayLong(b.dataKeptUntil)) : ''}. Pick a plan and ordering comes back at once.`, go('Pick a plan'));
   return '';
 }
 async function loadBilling() {

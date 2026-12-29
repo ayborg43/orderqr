@@ -55,7 +55,7 @@ UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
-const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
+const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], notice: ['Notice period', ''], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
 // What the plan limit counts depends on the mode (tables, items, or confirmed events a month).
 const MODEW = {
   restaurant: { noun: 'tables', one: 'table', has: (b) => b.tables, cap: (b) => b.tableLimit, more: 'To have more tables, choose a paid plan below.', diff: 'how many tables you can have', inUse: 'Tables in use' },
@@ -74,8 +74,12 @@ function view(b) {
   if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. ' + lim + ' ' + (b.paymentsOpen === false ? (b.mode === 'events' ? '' : 'Guest ordering stays on while online payment is being set up.') : 'Pick a plan before then so ' + (b.mode === 'events' ? 'you can keep confirming events' : 'guests can keep ordering') + '.') };
   if (b.status === 'pilot') return { h: 'Your free trial has ended', p: b.mode === 'events' ? 'Contact us and we will help you pick a plan.' : 'Guest ordering stays on while online payment is being set up.', contact: true };
   if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. ' + lim + ' To add another period, choose a plan below.' };
-  if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pay to keep ordering on.' };
-  return { h: 'Guest ordering is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pay and ordering comes back at once.' };
+  const ev = b.mode === 'events', ord = ev ? 'confirming events' : 'guest ordering', Ord = ev ? 'Confirming events' : 'Guest ordering';
+  if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. ' + (ev ? 'You can still confirm events' : 'Guests can still order') + ' until ' + day(b.graceEndsAt) + '. Pick a plan below to keep ' + ord + ' on.' };
+  if (b.status === 'notice') return { h: 'Notice period: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: Ord + ' stays on. Your notice period ends on ' + day(b.endsAt) + '. Pick a plan below before then.' };
+  if (b.status !== 'locked') return { h: 'Your plan', p: 'Pick a plan below to keep ' + ord + ' on.' };
+  if (b.ordering !== false) return { h: 'Your plan has ended', p: Ord + ' is still on. Pick a plan below to keep it on.' };
+  return { h: Ord + ' is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pick a plan below and ' + ord + ' comes back at once.' };
 }
 function render(b) {
   const w = mw(b), cap = w.cap(b), used = w.has(b) || 0;
