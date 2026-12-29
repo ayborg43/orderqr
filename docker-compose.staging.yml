@@ -34,19 +34,9 @@ services:
       start_period: 10s
       start_interval: 2s
       retries: 3
+    # The web address and certificate are set in Dokploy (Domains). Dokploy adds the router labels on deploy.
+    # This middleware keeps search engines away; the Dokploy domain refers to it by name.
     labels:
-      - traefik.enable=true
-      - traefik.docker.network=dokploy-network
-      - traefik.http.services.chopcue-staging.loadbalancer.server.port=3000
-      - traefik.http.routers.chopcue-staging-web.rule=Host(`${STAGING_HOST}`)
-      - traefik.http.routers.chopcue-staging-web.entrypoints=web
-      - traefik.http.routers.chopcue-staging-web.service=chopcue-staging
-      - traefik.http.routers.chopcue-staging-web.middlewares=redirect-to-https@file
-      - traefik.http.routers.chopcue-staging.rule=Host(`${STAGING_HOST}`)
-      - traefik.http.routers.chopcue-staging.entrypoints=websecure
-      - traefik.http.routers.chopcue-staging.service=chopcue-staging
-      - traefik.http.routers.chopcue-staging.tls.certresolver=letsencrypt
-      - traefik.http.routers.chopcue-staging.middlewares=chopcue-staging-noindex
       - traefik.http.middlewares.chopcue-staging-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow
     networks:
       - dokploy-network
