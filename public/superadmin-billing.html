@@ -56,8 +56,8 @@
 <script>
 const { $, esc, send, api, icon } = UI;
 const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const LABEL = { trial: 'Free trial', active: 'Active', grace: 'Ended, still ordering', locked: 'Ordering paused', exempt: 'Free pass' };
-const CLS = { active: 'Ready', exempt: 'Ready', grace: 'Preparing', locked: 'Cancelled' };
+const LABEL = { trial: 'Free trial', active: 'Active', grace: 'Ended, still ordering', locked: 'Ordering paused', exempt: 'Free pass', free: 'Free plan', notice: 'Notice period' };
+const CLS = { notice: 'Preparing', free: 'Ready', active: 'Ready', exempt: 'Ready', grace: 'Preparing', locked: 'Cancelled' };
 let plans = [];
 $('#dlgX').innerHTML = icon('x');
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }

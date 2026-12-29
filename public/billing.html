@@ -55,9 +55,10 @@ UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); return lead + ' Please contact ChopCue' + (line ? ': ' + line : ' to pay.'); };
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
-const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
+const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], notice: ['Notice period', 'Preparing'], pilot: ['Free trial ended', 'Preparing'] };
 function view(b) {
   if (b.status === 'exempt') return { h: 'Your plan is free of charge', p: 'There is nothing for you to pay.' };
+  if (b.status === 'notice') { const fr = (b.plans || []).find((x) => x.monthly === 0), n = fr ? fr.tables : 5; return { h: 'Notice until ' + day(b.noticeEndsAt || b.endsAt), p: 'Reduce to ' + n + ' tables or pick a plan before then. Guests can keep ordering until that date, and nothing is locked early. You have ' + b.tables + ' tables now.' }; }
   if (b.status === 'free') return { h: 'You are on the Free plan', p: 'It never ends and costs nothing. You can have up to ' + b.tableLimit + ' tables. To have more tables, choose a paid plan below.' };
   if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so guests can keep ordering.') };
   if (b.status === 'pilot') return { h: 'Your free trial has ended', p: 'Guest ordering stays on while online payment is being set up.', contact: true };
