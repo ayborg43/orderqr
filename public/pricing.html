@@ -178,13 +178,13 @@
       <div class="n-foot__brand">
         <a class="n-logo light" href="/"><img class="n-logo__icon" src="/favicon.svg" alt="" width="40" height="40"><span>ChopCue<small>Menus, orders and events</small></span></a>
         <p>For restaurants (QR table ordering and a kitchen screen), sellers (a menu link with WhatsApp orders) and event caterers (enquiries, quotes and checklists). Each business runs its own menu and staff logins.</p>
-        <span class="badge plain">Free trial · pay at the counter</span>
+        <span class="badge plain" data-for="restaurant">Free trial · pay at the counter</span><span class="badge plain" data-for="shop events" hidden>Free trial · no card</span>
       </div>
       <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your account</a><a href="/share-a-menu.html">Share a menu</a><a href="/events.html">Events</a><a href="/#how">How it works</a></nav>
-      <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/demo.html#kitchen">Kitchen display</a><a href="/demo.html#admin">Admin dashboard</a><a href="/demo.html#admin">Table cards</a><a href="/demo.html#admin">Surcharges</a></nav>
+      <nav class="n-foot__col" aria-label="Operate" data-for="restaurant"><h3>Operate</h3><a href="/demo.html#kitchen">Kitchen display</a><a href="/demo.html#admin">Admin dashboard</a><a href="/demo.html#admin">Table cards</a><a href="/demo.html#admin">Surcharges</a></nav>
       <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your account</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#faq">FAQ</a></nav>
     </div>
-    <div class="n-foot__base"><span>© <span data-legal="operator">ChopCue</span>. Menus, orders and events.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a> <span class="n-foot__phones">Call <span data-phones></span></span></span><span>Waiters collect payment in person.</span></div>
+    <div class="n-foot__base"><span>© <span data-legal="operator">ChopCue</span>. Menus, orders and events.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a> <span class="n-foot__phones">Call <span data-phones></span></span></span><span data-for="restaurant">Waiters collect payment in person.</span><span data-for="shop events" hidden>Prices in Naira.</span></div>
   </div>
 <a class="wa-fab" href="#" data-wa="help" aria-label="Chat with ChopCue on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg><span>WhatsApp</span></a>
 </footer>
@@ -200,7 +200,7 @@ const TABS = ['restaurant', 'shop', 'events'];
 function pick(t, focus) {
   TABS.forEach((k) => { const on = k === t; $('#t-' + k).setAttribute('aria-selected', on); $('#t-' + k).tabIndex = on ? 0 : -1; $('#p-' + k).hidden = !on; });
   const sw = $('#billingSwitch'); if (sw && t !== 'restaurant') sw.hidden = true; else if (sw && window.CHOPCUE?.plans?.some((p) => p.yearly != null)) sw.hidden = false;
-  $$('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== t; });
+  $$('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(t); });
   if (focus) $('#t-' + t).focus();
   try { history.replaceState(null, '', t === 'restaurant' ? location.pathname : '#' + t); } catch {}
 }

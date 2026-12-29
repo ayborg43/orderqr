@@ -67,6 +67,7 @@ M.frame({ kicker: 'Events', sections: [['enquiries', 'Enquiries', 'receipt'], ['
 $('#addContact').innerHTML = icon('plus') + 'Add person'; $('#addPkg').innerHTML = icon('plus') + 'Add package'; $('#addDish').innerHTML = icon('plus') + 'Add dish';
 const STATUS = { new: 'New', quoted: 'Quoted', confirmed: 'Confirmed', declined: 'Declined', done: 'Done' };
 const BADGE = { new: 'Received', quoted: 'Preparing', confirmed: 'Ready', declined: 'Cancelled', done: 'Served' };
+const niceMonth = (t) => String(t || '').replace(/\b(20\d\d)-(0[1-9]|1[0-2])\b/g, (m, y, mo) => new Date(+y, +mo - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' }));
 let calSet = false, enqs = [], pkgs = [], dishes = [], contacts = [], billing = {}, filter = '', calMonth = new Date(); calMonth.setDate(1);
 const pkgName = (id) => pkgs.find((p) => p.id === id)?.name;
 
@@ -122,7 +123,7 @@ function enqSheet(e) {
       if (items.some((x) => x.qty === null || !Number.isInteger(x.qty) || x.qty < 1)) return M.err(er, 'Portions must be whole numbers from 1.');
       const ids = $$('[data-crew]', f).filter((c) => c.checked).map((c) => c.dataset.crew);
       const r = await send(UI.R('/enquiries/' + encodeURIComponent(e.id)), 'PATCH', body);
-      if (!r.ok) { if (r.data.code === 'QUOTE_REQUIRED' || r.data.field === 'quoteAmount') { M.err($('#eQuoteErr', f), r.data.error); $('#eQuote', f).setAttribute('aria-invalid', 'true'); $('#eQuote', f).focus(); } return M.err(er, r.data.error || 'Could not save. Try again.'); }
+      if (!r.ok) { if (r.data.code === 'QUOTE_REQUIRED' || r.data.field === 'quoteAmount') { M.err($('#eQuoteErr', f), r.data.error); $('#eQuote', f).setAttribute('aria-invalid', 'true'); $('#eQuote', f).focus(); } return M.err(er, niceMonth(r.data.error) || 'Could not save. Try again.'); }
       const oldM = JSON.stringify((e.menu || []).map((m) => [m.itemId, m.qty]).sort()), newM = JSON.stringify(items.map((m) => [m.itemId, m.qty]).sort());
       if (oldM !== newM && (dishes.length || e.menu?.length)) { const m = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/menu'), 'PUT', { items }); if (!m.ok) return M.err(er, m.data.error || 'Saved, but the menu was not.'); }
       if (JSON.stringify([...crew].sort()) !== JSON.stringify([...ids].sort())) { const t = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/team'), 'PUT', { contactIds: ids }); if (!t.ok) return M.err(er, t.data.error || 'Saved, but the team was not.'); }
@@ -130,7 +131,7 @@ function enqSheet(e) {
     }, { submit: 'Save' });
   const owe = () => { const g = (id) => M.num($(id, d).value || '0') || 0; const o = Math.max(0, g('#eQuote') - g('#eDepPaid') - g('#eBal')); $('#eOwing', d).innerHTML = g('#eQuote') ? 'Still owing: <b>' + fmt(o) + '</b>' : ''; };
   $$('#eQuote,#eDepPaid,#eBal', d).forEach((i) => i.addEventListener('input', owe)); owe();
-  $('#eQuote', d).addEventListener('input', () => { M.err($('#eQuoteErr', d), ''); $('#eQuote', d).removeAttribute('aria-invalid'); });
+  $('#eQuote', d).addEventListener('input', () => { M.err($('#eQuoteErr', d), ''); M.err($('#mErr', d), ''); $('#eQuote', d).removeAttribute('aria-invalid'); });
   $('#eShop', d).onclick = async () => {
     const box = $('#shopBox', d); box.hidden = false; box.textContent = 'Loading…';
     const r = await api(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/shopping-list'));

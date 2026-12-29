@@ -108,7 +108,7 @@ test('QA fixes: login, staff popup and pricing sections no longer say restaurant
   assert.match(read('ui.js'), /the account owner/);
   const p = read('pricing.html');
   for (const m of ['restaurant', 'shop', 'events']) assert.ok(p.includes('data-for="' + m + '"'), m);
-  assert.match(p, /el\.dataset\.for !== t/);
+  assert.match(p, /dataset\.for\.split\(' '\)\.includes\(t\)/);
 });
 
 test('QA fixes: booking errors clear, packages without a maximum say "or more", restaurant Stock follows the menu, five tabs fit', () => {
@@ -124,4 +124,18 @@ test('shop admin lists menu orders with Cancel; events quote box shows QUOTE_REQ
   for (const t of ['id="orders"', "UI.R('/shop-orders')", "/cancel'", 'ALREADY_CANCELLED', 'restocked', 'data-cancel']) assert.ok(s.includes(t), t);
   const e = readFileSync(new URL('../public/events-admin.html', import.meta.url), 'utf8');
   for (const t of ['QUOTE_REQUIRED', 'id="eQuoteErr"', 'aria-describedby="eQuoteErr"']) assert.ok(e.includes(t), t);
+});
+
+test('QA round 2: shop WhatsApp uses waNum, month names, quote error clears, no guest-ordering line for events, mode-aware pricing footer, lists refresh', () => {
+  const rd = (f) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
+  assert.match(rd('shop-admin.html'), /M\.waNum\(raw\)/);
+  assert.match(rd('shop-admin.html'), /async function poll\(\)/);
+  assert.match(rd('events-admin.html'), /niceMonth/);
+  assert.match(rd('events-admin.html'), /M\.err\(\$\('#mErr', d\), ''\)/);
+  assert.match(rd('billing.html'), /b\.mode === 'events' \? ''/);
+  const p = rd('pricing.html');
+  assert.match(p, /data-for="restaurant">Free trial · pay at the counter/);
+  assert.match(p, /data-for="restaurant">Waiters collect payment in person/);
+  assert.match(p, /aria-label="Operate" data-for="restaurant"/);
+  assert.match(rd('admin.html'), /ordChanged/);
 });
