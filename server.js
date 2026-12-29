@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { promisify } from "node:util";
 import * as BILL from "./billing.js";
+import * as MODE from "./modes.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -61,9 +62,9 @@ const makeTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 
 // `cardSurchargePct` is the optional service charge (the app takes no card payments).
 // It starts at 0: restaurants opt in. `v: 2` marks settings that use this default.
 const defaultSettings = () => ({ cardSurchargePct: 0, holidaySurchargePct: 10, holidayMode: false, v: 2 });
-function newRestaurant({ slug, name, tables = 10, sampleMenu = true }) {
+function newRestaurant({ slug, name, tables = 10, sampleMenu = true, mode = "restaurant" }) {
   const rest = {
-    slug, name, createdAt: new Date().toISOString(),
+    slug, name, ...(mode === "restaurant" ? {} : { mode }), createdAt: new Date().toISOString(),
     tables: makeTables(tables), menu: sampleMenu ? clone(seedMenu) : [],
     orders: [], assistRequests: [], settings: defaultSettings(), seq: 1000, staff: [], sessions: {},
   };
@@ -650,7 +651,7 @@ function slugProblem(slug) {
   if (store.restaurants[slug]) return "That address is already taken.";
   return null;
 }
-function cleanDish(b, partial) {
+function cleanDish(b, partial, strictStation = true) {
   const out = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
   if (!partial || has("name")) { const v = String(b.name ?? "").trim(); if (!v || v.length > 80) return { error: "Dish name is required (up to 80 characters)." }; out.name = v; }
@@ -662,9 +663,11 @@ function cleanDish(b, partial) {
     out.price = money(v);
   }
   if (!partial || has("category")) { const v = String(b.category ?? "").trim(); if (!v || v.length > 30) return { error: "Category is required (up to 30 characters)." }; out.category = v; }
-  if (!partial || has("station")) { if (!STATIONS.includes(b.station)) return { error: `Station must be one of: ${STATIONS.join(", ")}.` }; out.station = b.station; }
+  if (!partial || has("station")) { if (!STATIONS.includes(b.station) && !(b.station === undefined && !strictStation)) return { error: `Station must be one of: ${STATIONS.join(", ")}.` }; out.station = b.station ?? "Kitchen"; }
   if (!partial || has("dietary")) out.dietary = (Array.isArray(b.dietary) ? b.dietary : []).filter((d) => DIETARY.includes(d)).filter((d, i, a) => a.indexOf(d) === i);
   if (has("available")) out.available = !!b.available;
+  if (has("lowStockAt")) { const c = MODE.cleanStockFields({ lowStockAt: b.lowStockAt }); if (c.error) return c; out.lowStockAt = c.value.lowStockAt; }
+  if (has("ingredients")) { const c = MODE.cleanIngredients(b.ingredients); if (c.error) return c; out.ingredients = c.value; }
   return { value: out };
 }
 // COLLECT_MANAGER_ONLY=1: only managers may mark an order as collected/paid (default: kitchen staff can too).
@@ -711,22 +714,25 @@ async function createRestaurant(req, res) {
   const email = cleanEmail(b.email);
   if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" });
   if (madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" });
+  const mode = b.mode === undefined || b.mode === "" ? "restaurant" : b.mode;
+  if (!MODE.MODES.includes(mode)) return json(res, 400, { error: `Mode must be one of: ${MODE.MODES.join(", ")}.`, field: "mode" });
   let tables = 10; // default when left blank
-  if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
+  if (mode !== "restaurant") tables = 0; // a shop or events account has no tables and no kitchen screen
+  else if (b.tables !== undefined && b.tables !== null && b.tables !== "") {
     tables = Number(b.tables);
     if (!Number.isInteger(tables) || tables < 1 || tables > 60) return json(res, 400, { error: "Enter a whole number from 1 to 60.", field: "tables" });
   }
   const trialCap = BILL.planById(BCFG, BCFG.trialPlan).tables;
   if (BCFG.enforce && tables > trialCap) return json(res, 400, { error: `The free trial includes up to ${trialCap} tables. Start with ${trialCap} or fewer; you can add more on a bigger plan.`, field: "tables" });
-  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
+  const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true, mode }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
   rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
-  if (kitchenPassword) rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
+  if (kitchenPassword && mode === "restaurant") rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);
   try { await persist(rest); }
   catch (e) { delete store.restaurants[slug]; markDeleted(slug); throw e; } // never keep a restaurant that was not stored
   res.writeHead(201, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, slug, makeSession(rest.staff[0], rest), SESSION_MS / 1000), deviceCookie(req, slug, username)] });
-  res.end(JSON.stringify({ slug, name, adminUrl: `/r/${slug}/admin`, kitchenUser: kitchenPassword ? "kitchen" : null }));
+  res.end(JSON.stringify({ slug, name, adminUrl: `/r/${slug}/admin`, kitchenUser: kitchenPassword && mode === "restaurant" ? "kitchen" : null, mode }));
 }
 
 /* --- Printable invoice / receipt (guest opens after payment is confirmed) --- */
@@ -828,21 +834,26 @@ async function saveSuperOverride(o) {
    sign-ups. The environment's TRIAL_DAYS is the starting value; a saved value wins until the super admin clears it. */
 const SETTINGS_FILE = path.join(DATA_DIR, "platform-billing.json");
 const ENV_TRIAL_DAYS = BCFG.trialDays;
+let PSET = {}; // everything saved so far, so saving one setting never erases another
 async function loadPlatformSettings() {
   let o = null;
   if (pool) o = (await pool.query("SELECT data FROM platform WHERE key = 'billing-settings'")).rows[0]?.data || null;
   else if (existsSync(SETTINGS_FILE)) {
     try { o = JSON.parse(await readFile(SETTINGS_FILE, "utf8")); } catch (e) { console.error(`platform-billing.json unreadable (${e.message}); using TRIAL_DAYS from the environment`); }
   }
+  PSET = o && typeof o === "object" ? o : {};
   if (o && Number.isInteger(o.trialDays) && o.trialDays >= 0 && o.trialDays <= 365) BCFG.trialDays = o.trialDays;
+  if (o?.modePlans) { const c = BILL.cleanModeSettings(BILL.DEFAULT_MODE_SETTINGS, o.modePlans); if (c.value) BILL.applyModeSettings(BCFG, c.value); }
 }
-async function savePlatformSettings(o) {
+async function savePlatformSettings(patch) {
+  const o = { ...PSET, ...patch };
   try {
     if (pool) await pool.query("INSERT INTO platform (key, data, updated_at) VALUES ('billing-settings', $1, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [JSON.stringify(o)]);
     else { await mkdir(DATA_DIR, { recursive: true }); await writeFile(`${SETTINGS_FILE}.tmp`, JSON.stringify(o), { mode: 0o600 }); await rename(`${SETTINGS_FILE}.tmp`, SETTINGS_FILE); }
   } catch (e) { console.error("platform settings write failed:", e.message); throw new StorageError(e.message); }
+  PSET = o;
 }
-const platformSettings = () => ({ trialDays: BCFG.trialDays, envTrialDays: ENV_TRIAL_DAYS, customTrialDays: BCFG.trialDays !== ENV_TRIAL_DAYS });
+const platformSettings = () => ({ trialDays: BCFG.trialDays, envTrialDays: ENV_TRIAL_DAYS, customTrialDays: BCFG.trialDays !== ENV_TRIAL_DAYS, modePlans: BCFG.modeSettings, defaultModePlans: BILL.DEFAULT_MODE_SETTINGS });
 const SA_COOKIE = "qr_superadmin";
 // Bound to the current super admin password: rotating it in the environment, or resetting it by email, ends every session.
 const superFingerprint = () => { const c = superCred(); return crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${c.hash || c.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22); };
@@ -863,7 +874,7 @@ function requireSuper(req, res) {
   if (!sa) { json(res, 401, { error: "Super admin sign-in required", code: "AUTH_REQUIRED" }); return null; }
   return sa;
 }
-const billingBrief = (rest) => { const { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering } = BILL.stateOf(BCFG, rest); return { plan, planName, tables, tableLimit, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering }; };
+const billingBrief = (rest) => { const { mode, plan, planName, tables, tableLimit, limit, items, itemLimit, eventsThisMonth, eventLimit, poweredBy, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, noticeEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering } = BILL.stateOf(BCFG, rest); return { mode, plan, planName, tables, tableLimit, limit, items, itemLimit, eventsThisMonth, eventLimit, poweredBy, interval, status, exempt, paymentsOpen, canAddTable, trialEndsAt, noticeEndsAt, paidUntil, endsAt, graceEndsAt, daysLeft, ordering }; };
 const restSummary = (rest) => {
   const paid = rest.orders.filter((o) => o.payment?.state === "paid");
   return {
@@ -940,14 +951,19 @@ async function handleSuperadmin(req, res, url) {
   if (p === "/api/superadmin/settings") {
     if (req.method === "GET") return json(res, 200, platformSettings());
     if (req.method === "PUT" || req.method === "PATCH") {
-      const b = await bodyJson(req);
-      if (b.trialDays === null) { await savePlatformSettings({ trialDays: null }); BCFG.trialDays = ENV_TRIAL_DAYS; }
-      else {
-        const days = typeof b.trialDays === "number" ? b.trialDays : /^\d{1,3}$/.test(String(b.trialDays ?? "").trim()) ? Number(b.trialDays) : NaN;
-        if (!Number.isInteger(days) || days < 0 || days > 365) return json(res, 400, { error: "Trial days must be a whole number from 0 to 365.", field: "trialDays" });
-        await savePlatformSettings({ trialDays: days, by: sa.username, at: new Date().toISOString() }); BCFG.trialDays = days;
+      const b = await bodyJson(req), has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+      let mp = null;
+      if (has("modePlans")) { mp = BILL.cleanModeSettings(BCFG.modeSettings, b.modePlans); if (mp.error) return json(res, 400, { error: mp.error, field: mp.field }); }
+      if (has("trialDays") || !mp) {
+        if (b.trialDays === null) { await savePlatformSettings({ trialDays: null }); BCFG.trialDays = ENV_TRIAL_DAYS; }
+        else {
+          const days = typeof b.trialDays === "number" ? b.trialDays : /^\d{1,3}$/.test(String(b.trialDays ?? "").trim()) ? Number(b.trialDays) : NaN;
+          if (!Number.isInteger(days) || days < 0 || days > 365) return json(res, 400, { error: "Trial days must be a whole number from 0 to 365.", field: "trialDays" });
+          await savePlatformSettings({ trialDays: days, by: sa.username, at: new Date().toISOString() }); BCFG.trialDays = days;
+        }
+        console.log(`super admin ${sa.username} set the default trial to ${BCFG.trialDays} days`);
       }
-      console.log(`super admin ${sa.username} set the default trial to ${BCFG.trialDays} days`);
+      if (mp) { await savePlatformSettings({ modePlans: mp.value, by: sa.username, at: new Date().toISOString() }); BILL.applyModeSettings(BCFG, mp.value); console.log(`super admin ${sa.username} changed the Share-a-menu / Events plan settings`); }
       return json(res, 200, platformSettings());
     }
   }
@@ -987,7 +1003,7 @@ async function handleSuperadmin(req, res, url) {
     return json(res, 200, { ok: true, deleted: rest.slug });
   }
   if (sub === "/billing") {
-    if (req.method === "GET") return json(res, 200, { billing: billingBrief(rest), payments: rest.billing.payments.slice(-20).reverse(), log: rest.billing.log.slice(-20).reverse(), plans: BILL.publicPlans(BCFG), paystack: BCFG.paystack.mode });
+    if (req.method === "GET") return json(res, 200, { billing: billingBrief(rest), payments: rest.billing.payments.slice(-20).reverse(), log: rest.billing.log.slice(-20).reverse(), plans: BILL.publicPlans(BCFG, BILL.modeOfRest(rest)), paystack: BCFG.paystack.mode });
     if (req.method === "POST") {
       const r = BILL.adminAction(BCFG, rest, await bodyJson(req), `superadmin:${sa.username}`);
       if (r.error) return json(res, 400, { error: r.error, field: r.field });
@@ -1033,7 +1049,7 @@ async function handleApi(req, res, url) {
   // Public platform facts the sign-up and login pages need (is email reset on, who to contact).
   if (req.method === "GET" && p === "/api/platform") return json(res, 200, { passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT });
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
-  if (req.method === "GET" && p === "/api/billing/plans") return json(res, 200, { currency: BILL.CURRENCY, paymentsOpen: BCFG.paymentsOpen, trialDays: BCFG.trialDays, trialPlan: BCFG.trialPlan, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG) });
+  if (req.method === "GET" && p === "/api/billing/plans") return json(res, 200, { currency: BILL.CURRENCY, paymentsOpen: BCFG.paymentsOpen, trialDays: BCFG.trialDays, trialPlan: BCFG.trialPlan, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG, ["shop", "events"].includes(new URL(req.url, "http://x").searchParams.get("mode")) ? new URL(req.url, "http://x").searchParams.get("mode") : "restaurant") });
   if (req.method === "POST" && p === "/api/paystack/webhook") return paystackWebhook(req, res);
   if (req.method === "GET" && p === "/api/restaurants/check") {
     const slug = String(url.searchParams.get("slug") || "").toLowerCase();
@@ -1164,12 +1180,32 @@ async function paystackWebhook(req, res) {
   }
   return json(res, 200, { ok: true, result });
 }
+/* Every mail that warns about a deadline also says what the Free plan is, so a restaurant knows it can switch instead of locking. */
+const MODE_WORDS = {
+  restaurant: { who: "restaurant", act: "guests can keep ordering", pause: "Guest ordering" },
+  shop: { who: "shop", act: "customers can keep ordering from your menu link", pause: "Ordering from your menu link" },
+  events: { who: "events business", act: "clients can keep sending enquiries", pause: "Taking new enquiries" },
+};
+const wordsOf = (r) => MODE_WORDS[MODE.modeOf(r)];
+const freeLine = (r) => {
+  const free = BILL.freePlanFor(BCFG, BILL.modeOfRest(r));
+  if (!free) return "";
+  const lim = BILL.limitOf(free).label, mode = MODE.modeOf(r);
+  if (mode === "events") return ` Or switch to the ${free.name} plan: up to ${lim}, free forever. You can switch in Billing right now.`;
+  const n = mode === "shop" ? BILL.countItems(r) : (r.tables || []).length, cap = mode === "shop" ? free.items : free.tables, noun = mode === "shop" ? "items" : "tables";
+  return n <= cap
+    ? ` Or switch to the ${free.name} plan: up to ${lim}, free forever. You have ${n}, so you can switch in Billing right now.`
+    : ` Or switch to the ${free.name} plan: up to ${lim}, free forever. You have ${n} ${noun}, so remove ${noun} down to ${cap} first, then switch in Billing.`;
+};
+const limitFor = (r) => { const f = BILL.freePlanFor(BCFG, BILL.modeOfRest(r)); return f ? BILL.limitOf(f).label : ""; };
 const REMINDER_TEXT = {
-  "trial-7d": (r, st) => ["Your ChopCue trial ends in a week", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan any time before then so guests can keep ordering.`],
-  "trial-2d": (r, st) => ["Your ChopCue trial ends in 2 days", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan so guests can keep ordering.`],
-  "renew-3d": (r, st) => ["Your ChopCue plan renews in 3 days", `${oneLine(r.name)} is paid until ${fmtDay(st.endsAt)}. Renew before then so guests can keep ordering.`],
-  grace: (r, st) => ["Action needed: ChopCue ordering will pause", `The plan for ${oneLine(r.name)} ended. Guests can keep ordering until ${fmtDay(st.graceEndsAt)}; after that ordering is paused (you can still sign in, and nothing is deleted). Pick a plan to continue.`],
-  locked: (r, st) => ["ChopCue ordering is paused", `Guest ordering for ${oneLine(r.name)} is paused because no plan is active. Your menu, orders and settings are kept until ${fmtDay(st.dataKeptUntil)}. Sign in and pick a plan to turn ordering back on.`],
+  "trial-7d": (r, st) => ["Your ChopCue trial ends in a week", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan any time before then so ${wordsOf(r).act}.${freeLine(r)}`],
+  "trial-2d": (r, st) => ["Your ChopCue trial ends in 2 days", `Your free trial for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. Pick a plan so ${wordsOf(r).act}.${freeLine(r)}`],
+  "renew-3d": (r, st) => ["Your ChopCue plan renews in 3 days", `${oneLine(r.name)} is paid until ${fmtDay(st.endsAt)}. Renew before then so ${wordsOf(r).act}.`],
+  notice: (r, st) => [`Notice: ChopCue plan change for your ${wordsOf(r).who}`, `${oneLine(r.name)} has been using ChopCue without a paid plan, and it is bigger than the Free plan allows. Nothing changes until ${fmtDay(st.endsAt)}: ${wordsOf(r).act.replace(" can keep", " keep")} and nothing is locked. After that date, please either reduce to ${limitFor(r)} or pick a paid plan.${freeLine(r)}`],
+  "notice-7d": (r, st) => ["Reminder: your ChopCue notice ends in a week", `The notice period for ${oneLine(r.name)} ends on ${fmtDay(st.endsAt)}. After that, please either reduce to ${limitFor(r)} or pick a paid plan so ${wordsOf(r).act}.${freeLine(r)}`],
+  grace: (r, st) => ["Action needed: ChopCue ordering will pause", `The plan for ${oneLine(r.name)} ended. ${wordsOf(r).act[0].toUpperCase() + wordsOf(r).act.slice(1)} until ${fmtDay(st.graceEndsAt)}; after that ${wordsOf(r).pause.toLowerCase()} is paused (you can still sign in, and nothing is deleted). Pick a plan to continue.${freeLine(r)}`],
+  locked: (r, st) => ["ChopCue ordering is paused", `${wordsOf(r).pause} for ${oneLine(r.name)} is paused because no plan is active. Your menu, orders and settings are kept until ${fmtDay(st.dataKeptUntil)}. Sign in and pick a plan to turn it back on.${freeLine(r)}`],
 };
 async function billingSweep() {
   let changed = false;
@@ -1233,7 +1269,7 @@ function notifyTable(slug, tableId) {
 
 async function handleRestaurantApi(req, res, url, rest, p) {
   const slug = rest.slug, staffOnly = (roles) => requireStaff(req, res, rest, roles), ip = clientIp(req);
-  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, collectManagerOnly: COLLECT_MANAGER_ONLY, ordering: BILL.stateOf(BCFG, rest).ordering });
+  if (req.method === "GET" && p === "/") return json(res, 200, { slug, name: rest.name, mode: MODE.modeOf(rest), poweredBy: BILL.stateOf(BCFG, rest).poweredBy, passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT, collectManagerOnly: COLLECT_MANAGER_ONLY, ordering: BILL.stateOf(BCFG, rest).ordering });
 
   // --- auth ---
   if (req.method === "POST" && p === "/auth/login") {
@@ -1343,7 +1379,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   // --- billing (manager): plan, status, checkout ---
   if (p === "/billing" || p.startsWith("/billing/")) {
     const staff = staffOnly(["manager"]); if (!staff) return;
-    const bill = () => ({ ...BILL.stateOf(BCFG, rest), currency: BILL.CURRENCY, trialDays: BCFG.trialDays, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG), paystack: BCFG.paystack.mode, payments: rest.billing.payments.slice(-10).reverse().map(({ reference, plan, interval, amountKobo, at, until, source }) => ({ reference, plan, interval, amountKobo, at, until, source })) });
+    const bill = () => ({ ...BILL.stateOf(BCFG, rest), currency: BILL.CURRENCY, trialDays: BCFG.trialDays, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG, BILL.modeOfRest(rest)), paystack: BCFG.paystack.mode, payments: rest.billing.payments.slice(-10).reverse().map(({ reference, plan, interval, amountKobo, at, until, source }) => ({ reference, plan, interval, amountKobo, at, until, source })) });
     if (req.method === "GET" && p === "/billing") return json(res, 200, bill());
     if (req.method === "POST" && p === "/billing/checkout") {
       const b = await bodyJson(req), q = BILL.quote(BCFG, rest, b.plan, b.interval);
@@ -1382,7 +1418,17 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     }
     return json(res, 404, { error: "Not found" });
   }
-  if (req.method === "GET" && p === "/menu") return json(res, 200, { restaurant: rest.name, slug, items: rest.menu, settings: rest.settings, ordering: BILL.stateOf(BCFG, rest).ordering });
+  if (req.method === "GET" && p === "/menu") {
+    const st = BILL.stateOf(BCFG, rest), staff = staffFromReq(req, rest); // guests never see stock counts or recipes
+    return json(res, 200, { restaurant: rest.name, slug, mode: MODE.modeOf(rest), items: staff ? rest.menu : rest.menu.map(MODE.publicItem), settings: rest.settings, ordering: st.ordering, poweredBy: st.poweredBy });
+  }
+  // The public seller page for Share-a-menu: one call gives the page everything it needs.
+  if (req.method === "GET" && p === "/shop") {
+    if (MODE.modeOf(rest) !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    const st = BILL.stateOf(BCFG, rest), cats = [...new Set(rest.menu.map((m) => m.category))];
+    return json(res, 200, { slug, name: rest.name, whatsapp: rest.settings?.whatsapp || null, ordering: st.ordering, poweredBy: st.poweredBy, categories: cats,
+      items: rest.menu.map(MODE.publicItem).map((m) => ({ id: m.id, name: m.name, desc: m.desc, price: m.price, category: m.category, photo: m.photo || null, soldOut: m.available === false })) });
+  }
   // Dish photos are public like the menu. The URL carries the photo's version, so a match is cached for good.
   const photoGet = p.match(/^\/photos\/([\w-]+)$/);
   if (photoGet && (req.method === "GET" || req.method === "HEAD")) {
@@ -1420,6 +1466,8 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     }
     const priced = priceOrder(rest, b.items);
     if (priced.error) return json(res, 400, priced);
+    const short = MODE.checkStock(rest, priced.items);
+    if (short) return json(res, 409, { error: short.error, soldOut: short.soldOut, code: short.code, left: short.left });
     // Anonymous endpoint: keep one table or one address from burying the kitchen.
     const cur = currentSession(rest, table.id);
     if (cur && rest.orders.filter((o) => o.sessionId === cur.id && !FINAL.has(o.status)).length >= 15) return tooMany(res, "This table already has many open orders. Please ask your waiter.", 120);
@@ -1432,8 +1480,11 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       idempotencyKey: idemKey, createdAt: new Date().toISOString(),
       history: [{ status: "Received", at: new Date().toISOString() }],
     };
-    rest.orders.push(order); await persist(rest, order);
-    broadcast(slug, "order", order);
+    rest.orders.push(order);
+    const used = MODE.takeStock(rest, order.items, order.id); // counted dishes go down; at zero they show as sold out
+    if (used.length) order.stockTaken = true; // so a cancel knows to put it back
+    await persist(rest, order);
+    broadcast(slug, "order", order); for (const m of used) broadcast(slug, "menu", m);
     return json(res, 201, { order: publicOrder(order) });
   }
 
@@ -1499,8 +1550,13 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       o.payment = { ...o.payment, state: "void", voidedAt: new Date().toISOString(), voidedBy: staff.username };
     }
     if (o.status === b.status) return json(res, 200, { order: o }); // same status again: nothing to record
+    const wasCancelled = o.status === "Cancelled";
     o.status = b.status; o.history.push({ status: b.status, at: new Date().toISOString(), by: staff.username }); touchSession(rest, o);
-    await persist(rest, o); broadcast(slug, "order", o);
+    // A cancelled order gives its counted dishes back; reopening it takes them again.
+    let moved = [];
+    if (o.stockTaken && b.status === "Cancelled" && !o.stockReturned) { moved = MODE.returnStock(rest, o.items, `${o.id} cancelled`); o.stockReturned = true; }
+    else if (o.stockTaken && wasCancelled && o.stockReturned) { moved = MODE.takeStock(rest, o.items, `${o.id} reopened`); o.stockReturned = false; }
+    await persist(rest, o); broadcast(slug, "order", o); for (const m of moved) broadcast(slug, "menu", m);
     return json(res, 200, { order: o });
   }
 
@@ -1564,14 +1620,170 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     r.done = true; await persist(rest); broadcast(slug, "assist", r); return json(res, 200, { ok: true });
   }
 
+  // --- Share-a-menu and Events modes (see modes.js). Neither takes money through ChopCue. ---
+  const mode = MODE.modeOf(rest);
+  if (req.method === "POST" && p === "/shop-order") {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (rateHit(`shop:${slug}:${ip}`, 40, 3600e3)) return tooMany(res, "Too many orders from this phone. Try again later.", 300);
+    if (!BILL.stateOf(BCFG, rest).ordering) return json(res, 403, { error: "This menu is paused right now.", code: "PAUSED" });
+    const r = MODE.buildShopOrder(rest, await bodyJson(req));
+    if (r.error) return json(res, r.status, { error: r.error, field: r.field, code: r.code, soldOut: r.soldOut });
+    const short = MODE.checkStock(rest, r.lines);
+    if (short) return json(res, 409, { error: short.error, soldOut: short.soldOut, code: short.code, left: short.left });
+    const id = crypto.randomUUID().slice(0, 8), used = MODE.takeStock(rest, r.lines, `menu order ${id}`);
+    // Keep the last 200 so the seller can cancel one and get the stock back.
+    const list = (rest.shopOrders ||= []); list.push({ id, at: new Date().toISOString(), lines: r.lines, total: r.total, status: "sent", stockTaken: used.length > 0 }); if (list.length > 200) list.splice(0, list.length - 200);
+    await persist(rest); for (const m of used) broadcast(slug, "menu", m);
+    return json(res, 200, { id, lines: r.lines, total: r.total, message: r.message, whatsappUrl: r.whatsappUrl });
+  }
+  if (req.method === "GET" && p === "/shop-orders") {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (!staffOnly(["manager", "kitchen"])) return;
+    return json(res, 200, { orders: (rest.shopOrders || []).slice().reverse() });
+  }
+  const shopCancel = p.match(/^\/shop-orders\/([\w-]+)\/cancel$/);
+  if (req.method === "POST" && shopCancel) {
+    if (mode !== "shop") return json(res, 404, { error: "This page has no shop menu." });
+    if (!staffOnly(["manager", "kitchen"])) return;
+    const o = (rest.shopOrders || []).find((x) => x.id === shopCancel[1]);
+    if (!o) return json(res, 404, { error: "Order not found" });
+    if (o.status === "cancelled") return json(res, 409, { error: "This order was already cancelled.", code: "ALREADY_CANCELLED" });
+    const back = o.stockTaken ? MODE.returnStock(rest, o.lines, `menu order ${o.id} cancelled`) : [];
+    o.status = "cancelled"; o.cancelledAt = new Date().toISOString(); await persist(rest);
+    for (const m of back) broadcast(slug, "menu", m);
+    return json(res, 200, { order: o, restocked: back.map((m) => ({ id: m.id, name: m.name, stock: m.stock })) });
+  }
+  if (req.method === "GET" && p === "/packages") {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    const staff = staffFromReq(req, rest);
+    return json(res, 200, { packages: (rest.packages || []).filter((x) => staff || x.active !== false) });
+  }
+  if (req.method === "POST" && p === "/packages") {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    if (!staffOnly(["manager"])) return;
+    if ((rest.packages || []).length >= 50) return json(res, 400, { error: "You can have up to 50 packages." });
+    const c = MODE.cleanPackage(await bodyJson(req)); if (c.error) return json(res, 400, c);
+    if (c.value.minGuests > c.value.maxGuests) return json(res, 400, { error: "Minimum guests can't be more than the maximum.", field: "minGuests" });
+    const pkg = { id: crypto.randomUUID().slice(0, 8), active: true, ...c.value };
+    (rest.packages ||= []).push(pkg); await persist(rest); return json(res, 201, { package: pkg });
+  }
+  const pkgId = p.match(/^\/packages\/([\w-]+)$/);
+  if (pkgId && (req.method === "PATCH" || req.method === "DELETE")) {
+    if (mode !== "events") return json(res, 404, { error: "This page has no packages." });
+    if (!staffOnly(["manager"])) return;
+    const pkg = (rest.packages || []).find((x) => x.id === pkgId[1]);
+    if (!pkg) return json(res, 404, { error: "Package not found" });
+    if (req.method === "DELETE") { rest.packages = rest.packages.filter((x) => x !== pkg); await persist(rest); return json(res, 200, { ok: true }); }
+    const c = MODE.cleanPackage(await bodyJson(req), true); if (c.error) return json(res, 400, c);
+    const next = { ...pkg, ...c.value };
+    if (next.minGuests > next.maxGuests) return json(res, 400, { error: "Minimum guests can't be more than the maximum.", field: "minGuests" });
+    Object.assign(pkg, next); await persist(rest); return json(res, 200, { package: pkg });
+  }
+  if (req.method === "POST" && p === "/enquiries") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if ((rest.enquiries || []).length >= 2000) return json(res, 503, { error: "This caterer can't take new enquiries right now." });
+    const todayIso = new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // Lagos is UTC+1
+    const c = MODE.cleanEnquiry(rest, await bodyJson(req), todayIso); if (c.error) return json(res, 400, c); // a typo does not use up the hourly limit
+    if (rateHit(`enq:${slug}:${ip}`, 5, 3600e3)) return tooMany(res, "You have sent several enquiries already. Please wait, or call directly.", 600);
+    const e = { id: crypto.randomUUID().slice(0, 8), at: new Date().toISOString(), status: "new", quoteAmount: 0, depositAmount: 0, depositPaid: 0, balancePaid: 0, note: "", ...c.value };
+    (rest.enquiries ||= []).push(e); await persist(rest); broadcast(slug, "enquiry", { id: e.id });
+    for (const to of managerEmails(rest)) mailLater(to, `New event enquiry for ${oneLine(rest.name)}`, `Hello,\n\n${oneLine(e.name)} asked about an event on ${e.date} for ${e.guests} guests${e.budget ? ` (budget about ₦${Number(e.budget).toLocaleString("en-NG")})` : ""}.\nPhone: ${oneLine(e.phone)}\n${PUBLIC_BASE ? `\nOpen your enquiries: ${PUBLIC_BASE}/r/${slug}/admin\n` : ""}`);
+    return json(res, 201, { ok: true, id: e.id }); // the customer never sees other people's enquiries or the caterer's notes
+  }
+  if (req.method === "GET" && p === "/enquiries") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if (!staffOnly(["manager"])) return;
+    const st = url.searchParams.get("status");
+    const list = (rest.enquiries || []).filter((e) => !st || e.status === st).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({ ...e, owing: MODE.owing(e) }));
+    return json(res, 200, { enquiries: list });
+  }
+  const enqId = p.match(/^\/enquiries\/([\w-]+)$/);
+  if (enqId && req.method === "PATCH") {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if (!staffOnly(["manager"])) return;
+    const e = (rest.enquiries || []).find((x) => x.id === enqId[1]);
+    if (!e) return json(res, 404, { error: "Enquiry not found" });
+    const c = MODE.cleanEnquiryUpdate(e, await bodyJson(req)); if (c.error) return json(res, 400, c);
+    if (c.value.status === "confirmed" && e.status !== "confirmed") {
+      const st = BILL.stateOf(BCFG, rest), used = BILL.eventsInMonth(rest, e.date.slice(0, 7));
+      if (BCFG.enforce && !st.exempt && st.eventLimit != null && used >= st.eventLimit)
+        return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.eventLimit} confirmed events a month, and ${e.date.slice(0, 7)} already has ${used}. ${BCFG.paymentsOpen ? "Choose a bigger plan in Billing." : "Ask support for a bigger plan."}`, code: "EVENT_LIMIT", limit: st.eventLimit, used });
+    }
+    Object.assign(e, c.value); await persist(rest); return json(res, 200, { enquiry: { ...e, owing: MODE.owing(e) } });
+  }
+  // --- events: one enquiry's checklist, menu choices, team and shopping list (manager) ---
+  const enqSub = p.match(/^\/enquiries\/([\w-]+)\/(checklist|menu|team|shopping-list)(?:\/([\w-]+))?$/);
+  if (enqSub) {
+    if (mode !== "events") return json(res, 404, { error: "This page takes no enquiries." });
+    if (!staffOnly(["manager"])) return;
+    const e = (rest.enquiries || []).find((x) => x.id === enqSub[1]);
+    if (!e) return json(res, 404, { error: "Enquiry not found" });
+    const [, , what, sub] = enqSub, m = req.method;
+    if (what === "checklist") {
+      e.checklist ||= [];
+      if (m === "GET" && !sub) return json(res, 200, { checklist: e.checklist });
+      if (m === "POST" && !sub) {
+        if (e.checklist.length >= 50) return json(res, 400, { error: "A checklist can have up to 50 tasks." });
+        const c = MODE.cleanChecklistItem(await bodyJson(req)); if (c.error) return json(res, 400, c);
+        const task = { id: crypto.randomUUID().slice(0, 8), done: false, due: null, ...c.value }; e.checklist.push(task); await persist(rest); return json(res, 201, { task });
+      }
+      const task = sub && e.checklist.find((t) => t.id === sub);
+      if (sub && !task) return json(res, 404, { error: "Task not found" });
+      if (m === "PATCH" && task) { const c = MODE.cleanChecklistItem(await bodyJson(req), true); if (c.error) return json(res, 400, c); Object.assign(task, c.value); await persist(rest); return json(res, 200, { task }); }
+      if (m === "DELETE" && task) { e.checklist = e.checklist.filter((t) => t !== task); await persist(rest); return json(res, 200, { ok: true }); }
+    }
+    if (what === "menu" && !sub) {
+      if (m === "GET") return json(res, 200, { menu: e.menu || [] });
+      if (m === "PUT") { const c = MODE.cleanEventMenu(rest, e, await bodyJson(req)); if (c.error) return json(res, 400, c); e.menu = c.value; await persist(rest); return json(res, 200, { menu: e.menu }); }
+    }
+    if (what === "team" && !sub) {
+      if (m === "GET") return json(res, 200, { contactIds: e.team || [], team: (e.team || []).map((id) => (rest.contacts || []).find((c) => c.id === id)).filter(Boolean) });
+      if (m === "PUT") { const c = MODE.cleanTeam(rest, await bodyJson(req)); if (c.error) return json(res, 400, c); e.team = c.value; await persist(rest); return json(res, 200, { contactIds: e.team }); }
+    }
+    if (what === "shopping-list" && !sub && m === "GET") return json(res, 200, { event: { id: e.id, name: e.name, date: e.date, guests: e.guests }, ...MODE.shoppingList(rest, e) });
+    return json(res, 405, { error: "Not allowed" });
+  }
+  // The caterer's calendar for one month (?month=2026-12; default this month in Lagos).
+  if (req.method === "GET" && p === "/calendar") {
+    if (mode !== "events") return json(res, 404, { error: "This page has no event calendar." });
+    if (!staffOnly(["manager"])) return;
+    const ym = url.searchParams.get("month") || new Date(Date.now() + 3600e3).toISOString().slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return json(res, 400, { error: "Month must look like 2026-12.", field: "month" });
+    const st = BILL.stateOf(BCFG, rest);
+    return json(res, 200, { ...MODE.calendar(rest, ym), confirmed: BILL.eventsInMonth(rest, ym), limit: st.eventLimit });
+  }
+  // Staff and suppliers the caterer works with (a phone book, not logins).
+  if (p === "/contacts" || p.startsWith("/contacts/")) {
+    if (mode !== "events") return json(res, 404, { error: "This page has no staff and supplier list." });
+    if (!staffOnly(["manager"])) return;
+    if (req.method === "GET" && p === "/contacts") { const k = url.searchParams.get("kind"); return json(res, 200, { contacts: (rest.contacts || []).filter((c) => !k || c.kind === k) }); }
+    if (req.method === "POST" && p === "/contacts") {
+      if ((rest.contacts || []).length >= 200) return json(res, 400, { error: "The list is full (200 people)." });
+      const c = MODE.cleanContact(await bodyJson(req)); if (c.error) return json(res, 400, c);
+      const contact = { id: crypto.randomUUID().slice(0, 8), ...c.value }; (rest.contacts ||= []).push(contact); await persist(rest); return json(res, 201, { contact });
+    }
+    const cid = p.match(/^\/contacts\/([\w-]+)$/), contact = cid && (rest.contacts || []).find((c) => c.id === cid[1]);
+    if (!cid || !contact) return json(res, 404, { error: "Contact not found" });
+    if (req.method === "DELETE") {
+      rest.contacts = rest.contacts.filter((c) => c !== contact); for (const e of rest.enquiries || []) if (e.team) e.team = e.team.filter((id) => id !== contact.id);
+      await persist(rest); return json(res, 200, { ok: true });
+    }
+    if (req.method === "PATCH") { const c = MODE.cleanContact(await bodyJson(req), true); if (c.error) return json(res, 400, c); Object.assign(contact, c.value); await persist(rest); return json(res, 200, { contact }); }
+  }
+
   // --- menu management (manager) ---
   if (req.method === "POST" && p === "/menu") {
-    if (!staffOnly(["manager"])) return;
+    const staffUser = staffOnly(["manager"]); if (!staffUser) return;
     if (rest.menu.length >= 300) return json(res, 400, { error: "Menu is full (300 dishes)." });
-    const c = cleanDish(await bodyJson(req), false); if (c.error) return json(res, 400, c);
+    const ist = BILL.stateOf(BCFG, rest);
+    if (!ist.canAddItem) return json(res, 402, { error: `Your ${ist.planName} plan includes up to ${ist.itemLimit} items. ${BCFG.paymentsOpen ? "Choose a bigger plan in Billing to add more." : "Ask support for a bigger plan to add more."}`, code: "ITEM_LIMIT", limit: ist.itemLimit });
+    const body = await bodyJson(req);
+    const c = cleanDish(body, false, mode === "restaurant"); if (c.error) return json(res, 400, c);
+    const sf = MODE.cleanStockFields(body); if (sf.error) return json(res, 400, sf);
     const base = slugify(c.value.name) || "dish"; let id = base, n = 2;
     while (rest.menu.some((m) => m.id === id)) id = `${base}-${n++}`;
     const item = { id, available: true, modifierGroups: [], ...c.value };
+    if (Number.isInteger(sf.value.stock)) MODE.adjustStock(rest, item, { type: "set", qty: sf.value.stock, note: "starting count" }, staffUser.username);
     rest.menu.push(item); await persist(rest); broadcast(slug, "menu", item);
     return json(res, 201, { item });
   }
@@ -1604,12 +1816,17 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   }
   const menuItem = p.match(/^\/menu\/([\w-]+)$/);
   if (menuItem && (req.method === "PATCH" || req.method === "DELETE")) {
-    if (!staffOnly(["manager"])) return;
+    const staffUser = staffOnly(["manager"]); if (!staffUser) return;
     const item = rest.menu.find((m) => m.id === menuItem[1]);
     if (!item) return json(res, 404, { error: "Item not found" });
     if (req.method === "DELETE") { rest.menu = rest.menu.filter((m) => m !== item); await persist(rest); if (item.photo) await dropPhotos(slug, item.id); broadcast(slug, "menu", { id: item.id, deleted: true }); return json(res, 200, { ok: true }); }
-    const c = cleanDish(await bodyJson(req), true); if (c.error) return json(res, 400, c);
-    Object.assign(item, c.value); await persist(rest); broadcast(slug, "menu", item);
+    const body = await bodyJson(req);
+    const c = cleanDish(body, true); if (c.error) return json(res, 400, c);
+    const sf = MODE.cleanStockFields(body); if (sf.error) return json(res, 400, sf);
+    Object.assign(item, c.value);
+    if (sf.value.stock === null) { delete item.stock; if (item.autoSoldOut) { item.available = true; delete item.autoSoldOut; } } // stop counting this dish
+    else if (sf.value.stock !== undefined) MODE.adjustStock(rest, item, { type: "set", qty: sf.value.stock, note: "edited" }, staffUser.username);
+    await persist(rest); broadcast(slug, "menu", item);
     return json(res, 200, { item });
   }
   // The kitchen can mark a dish sold out (and back) without a manager. Editing the menu stays manager-only.
@@ -1619,7 +1836,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const item = rest.menu.find((m) => m.id === menuSold[1]);
     if (!item) return json(res, 404, { error: "Item not found" });
     const b = await bodyJson(req); if (typeof b.soldOut !== "boolean") return json(res, 400, { error: "Send soldOut: true or false.", field: "soldOut" });
-    item.available = !b.soldOut;
+    item.available = !b.soldOut; delete item.autoSoldOut; // a person decided, so stock counts no longer flip it
     await persist(rest); broadcast(slug, "menu", item); return json(res, 200, { item });
   }
   const menuAvail = p.match(/^\/menu\/([\w-]+)\/availability$/);
@@ -1629,6 +1846,28 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     if (!item) return json(res, 404, { error: "Item not found" });
     const b = await bodyJson(req); item.available = !!b.available;
     await persist(rest); broadcast(slug, "menu", item); return json(res, 200, { item });
+  }
+
+  // --- inventory (all modes): stock counts, low-stock list, adjustments with a log ---
+  if (req.method === "GET" && p === "/inventory") {
+    if (!staffOnly(["manager", "kitchen"])) return;
+    const items = MODE.inventoryView(rest);
+    return json(res, 200, { items, lowCount: items.filter((i) => i.low || i.out).length, untracked: rest.menu.filter((m) => !MODE.isTracked(m)).map((m) => ({ id: m.id, name: m.name, category: m.category })) });
+  }
+  if (req.method === "GET" && p === "/inventory/log") {
+    if (!staffOnly(["manager", "kitchen"])) return;
+    const id = url.searchParams.get("itemId"), lim = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit"), 10) || 50));
+    return json(res, 200, { log: (rest.stockLog || []).filter((l) => !id || l.itemId === id).slice(-lim).reverse() });
+  }
+  const stockAdj = p.match(/^\/menu\/([\w-]+)\/stock$/);
+  if (req.method === "POST" && stockAdj) {
+    const staffUser = staffOnly(["manager", "kitchen"]); if (!staffUser) return;
+    const item = rest.menu.find((m) => m.id === stockAdj[1]);
+    if (!item) return json(res, 404, { error: "Item not found" });
+    const r = MODE.adjustStock(rest, item, await bodyJson(req), staffUser.username);
+    if (r.error) return json(res, r.status, { error: r.error, field: r.field, code: r.code });
+    await persist(rest); broadcast(slug, "menu", item);
+    return json(res, 200, { item, low: MODE.isLow(item) });
   }
 
   // --- named staff logins (manager): one login per person, so changes show who made them ---
@@ -1663,8 +1902,9 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "GET" && p === "/tables") { if (!staffOnly(["manager"])) return; return json(res, 200, { tables: rest.tables }); }
   if (req.method === "POST" && p === "/tables") {
     if (!staffOnly(["manager"])) return;
-    if (rest.tables.length >= 100) return json(res, 400, { error: "A restaurant can have up to 100 tables." });
     { const st = BILL.stateOf(BCFG, rest); if (!st.canAddTable) return json(res, 402, { error: `Your ${st.planName} plan includes up to ${st.tableLimit} tables. ${BCFG.paymentsOpen ? "Choose a bigger plan to add more." : "Contact support to add more."}`, code: "PLAN_LIMIT", tableLimit: st.tableLimit }); }
+    const maxTables = Math.max(...BCFG.plans.map((x) => x.tables)); // the biggest plan sets the hard ceiling
+    if (rest.tables.length >= maxTables) return json(res, 400, { error: `A restaurant can have up to ${maxTables} tables.` });
     const b = await bodyJson(req);
     const nextId = String(rest.tables.reduce((mx, t) => Math.max(mx, parseInt(t.id, 10) || 0), 0) + 1);
     const label = String(b.label || "").trim().slice(0, 30) || `Table ${nextId}`;
@@ -1816,6 +2056,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
       const tn = String(b.taxNumber).replace(/\s+/g, " ").trim();
       if (tn.length > 30 || (tn && !/^[\w][\w .\/-]*$/.test(tn))) return json(res, 400, { error: "Tax number can have letters, digits, spaces, - and / (up to 30 characters).", field: "taxNumber" });
       st.taxNumber = tn;
+    }
+    if (b.whatsapp !== undefined) {
+      if (b.whatsapp === "" || b.whatsapp === null) delete st.whatsapp;
+      else { const w = MODE.cleanWhatsapp(b.whatsapp); if (!w) return json(res, 400, { error: "WhatsApp number: digits with country code, for example 2348012345678.", field: "whatsapp" }); st.whatsapp = w; }
     }
     for (const [key, max, label] of [["address", 160, "Address"], ["phone", 30, "Phone"]]) {
       if (b[key] === undefined) continue;

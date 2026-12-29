@@ -13,7 +13,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
-COPY server.js billing.js ./
+COPY server.js billing.js modes.js ./
 COPY public ./public
 COPY api ./api
 COPY scripts ./scripts

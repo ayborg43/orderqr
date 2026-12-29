@@ -9,13 +9,14 @@ import * as B from "../billing.js";
 import { startServer, client, DEMO } from "./helpers.mjs";
 
 const DAY = B.DAY;
+const trialOnly = ({ modePlans, defaultModePlans, ...rest }) => rest; // the Share-a-menu / Events settings have their own test
 const cfg = (env = {}) => B.loadConfig({ BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: "sk_test_unit", ...env });
 const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const rest = { slug: "kano", tables: Array.from({ length: tables }, (_, i) => ({ id: String(i + 1) })) }; B.ensureBilling(c, rest, now); return rest; };
 
 /* ---- rules (pure, explicit clock) ---- */
 test("plans are config-driven and a bad config stops loudly", () => {
   const c = cfg();
-  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
+  assert.deepEqual(B.plansFor(c, "restaurant").map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 15, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 120, 30000, 300000]]);
   assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
   const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
   assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
@@ -51,7 +52,7 @@ test("trial, then 7 days of grace, then locked; data window reported", () => {
 
 test("the plan has to fit the tables the restaurant already has", () => {
   const c = cfg(), rest = mk(c, 25);
-  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 10 tables and you have 25/);
+  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 15 tables and you have 25/);
   assert.equal(B.quote(c, rest, "standard", "annual").amountKobo, 15000000);
   assert.equal(B.quote(c, rest, "standard", "monthly").amountKobo, 1500000);
   assert.ok(B.quote(c, rest, "gold", "monthly").error); assert.ok(B.quote(c, rest, "large", "weekly").error);
@@ -62,7 +63,8 @@ test("the plan has to fit the tables the restaurant already has", () => {
 test("a payment counts once, extends the same plan and restarts a different one", () => {
   const c = cfg(), t0 = Date.parse("2026-01-31T10:00:00Z"), rest = mk(c, 5, t0);
   const pay = (ref, plan, interval, now) => B.applyPayment(c, rest, { reference: ref, plan, interval, amountKobo: 1, now });
-  assert.equal(pay("r1", "standard", "monthly", t0 + DAY).paidUntil, "2026-02-28T10:00:00.000Z" === "x" ? "" : B.addMonths(t0 + DAY, 1).toISOString());
+  const trialLeft = Date.parse(rest.billing.trialEndsAt) - (t0 + DAY);
+  assert.equal(pay("r1", "standard", "monthly", t0 + DAY).paidUntil, new Date(B.addMonths(t0 + DAY, 1).getTime() + trialLeft).toISOString(), "unused trial days ride along");
   assert.equal(B.addMonths(Date.parse("2026-01-31T00:00:00Z"), 1).toISOString(), "2026-02-28T00:00:00.000Z", "month end is clamped");
   const first = rest.billing.paidUntil;
   assert.equal(pay("r1", "standard", "monthly", t0 + 2 * DAY).duplicate, true, "same reference again does nothing");
@@ -71,7 +73,7 @@ test("a payment counts once, extends the same plan and restarts a different one"
   assert.equal(rest.billing.paidUntil, B.addMonths(Date.parse(first), 1).toISOString(), "renewing early stacks on the end date");
   pay("r3", "large", "annual", t0 + 4 * DAY);
   assert.equal(rest.billing.plan, "large");
-  assert.equal(rest.billing.paidUntil, B.addMonths(t0 + 4 * DAY, 12).toISOString(), "a different plan starts at the payment date");
+  assert.ok(Date.parse(rest.billing.paidUntil) >= B.addMonths(t0 + 4 * DAY, 12).getTime(), "a different plan starts at the payment date and never loses time");
   assert.equal(B.stateOf(c, rest, t0 + 5 * DAY).status, "active");
 });
 
@@ -205,8 +207,8 @@ test("starter is refused when the restaurant already has more tables than it all
   const off = await startServer(3323, { env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
-    for (let i = 0; i < 0; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
-    // 12 tables exist: starter (10) must be refused, standard accepted.
+    for (let i = 0; i < 4; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
+    // 16 tables exist (12 + 4): starter (15) must be refused, standard accepted.
     const r = await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "starter", interval: "monthly" } });
     assert.equal(r.status, 400); assert.equal(r.body.code, "TOO_MANY_TABLES"); assert.equal(ps.calls.length, 0, "Paystack was never called");
     // No Paystack key at all: clear 503, trial still works.
@@ -313,6 +315,7 @@ test("reminder emails go out once", async () => {
     const first = await sent();
     assert.equal(first.length, 1, "one reminder for the one trial that is about to end");
     assert.equal(first[0].to, "admin@test.example"); assert.match(first[0].text, /https:\/\/chopcue\.com\.ng\/r\/test-restaurant\/billing/);
+    assert.match(first[0].text, /Free plan: up to 5 tables, free forever/, "the reminder tells a restaurant it can switch to Free");
     assert.equal((await sent()).length, 1, "the next sweeps do not repeat it");
   } finally { s.stop(); }
 });
@@ -394,7 +397,7 @@ test("a free plan never locks, cannot be paid for, and fits only small restauran
   const paid = mk(c, 3, t0);
   B.applyPayment(c, paid, { reference: "p1", plan: "starter", interval: "monthly", amountKobo: 1e6, now: t0 });
   assert.equal(B.chooseFree(c, paid, "m", t0 + DAY).code, "PAID_RUNNING");
-  assert.equal(B.chooseFree(c, paid, "m", t0 + 40 * DAY).ok, true);
+  assert.equal(B.chooseFree(c, paid, "m", t0 + 70 * DAY).ok, true);
   // a paid plan can be bought again from free
   B.applyPayment(c, small, { reference: "p2", plan: "standard", interval: "monthly", amountKobo: 1e6, now: t0 + 50 * DAY });
   assert.equal(B.stateOf(c, small, t0 + 51 * DAY).status, "active");
@@ -424,9 +427,9 @@ test("super admin sets the default trial length without a redeploy; it applies t
     const url = "/api/superadmin/settings";
     assert.equal((await api("GET", url)).status, 401, "super admin only");
     const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
-    assert.deepEqual((await api("GET", url, sa)).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false });
+    assert.deepEqual(trialOnly((await api("GET", url, sa)).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false });
     for (const bad of [-1, 366, 1.5, "abc", "", undefined]) assert.equal((await api("PUT", url, { ...sa, body: { trialDays: bad } })).status, 400, `rejects ${bad}`);
-    assert.deepEqual((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body, { trialDays: 30, envTrialDays: 14, customTrialDays: true });
+    assert.deepEqual(trialOnly((await api("PATCH", url, { ...sa, body: { trialDays: 30 } })).body), { trialDays: 30, envTrialDays: 14, customTrialDays: true });
     assert.equal((await api("GET", "/api/billing/plans")).body.trialDays, 30, "public pages show the new length");
     const signup = (slug) => api("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, tables: 5 } });
     assert.equal((await signup("new-one")).status, 201);
@@ -439,7 +442,148 @@ test("super admin sets the default trial length without a redeploy; it applies t
       const api2 = client(s2.base);
       const sa2 = { cookie: (await api2("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
       assert.equal((await api2("GET", url, sa2)).body.trialDays, 30, "kept after restart");
-      assert.deepEqual((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body, { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
+      assert.deepEqual(trialOnly((await api2("PUT", url, { ...sa2, body: { trialDays: null } })).body), { trialDays: 14, envTrialDays: 14, customTrialDays: false }, "null goes back to the server setting");
     } finally { s2.stop(); }
   } finally { s.stop(); }
+});
+
+/* ---- notice period for restaurants that outgrew the Free plan ---- */
+test("a notice period keeps everything working, then the normal grace and lock follow", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const big = mk(c, 8, t0);
+  assert.equal(c.noticeDays, 30); assert.equal(cfg({ NOTICE_DAYS: "45" }).noticeDays, 45); assert.throws(() => cfg({ NOTICE_DAYS: "0" }), /NOTICE_DAYS/);
+  assert.equal(B.stateOf(c, big, now).status, "locked", "without a notice this restaurant would already be locked");
+  assert.deepEqual(B.giveNotice(c, big, undefined, "superadmin:owner", now), { ok: true, noticeEndsAt: new Date(now + 30 * DAY).toISOString() });
+  for (const d of [0, 15, 29]) { const st = B.stateOf(c, big, now + d * DAY); assert.deepEqual([st.status, st.ordering, st.canAddTable], ["notice", true, true]); }
+  assert.equal(B.stateOf(c, big, now).daysLeft, 30); assert.equal(B.stateOf(c, big, now).noticeEndsAt, new Date(now + 30 * DAY).toISOString());
+  assert.equal(B.stateOf(c, big, now + 31 * DAY).status, "grace");
+  assert.equal(B.stateOf(c, big, now + 38 * DAY).status, "locked");
+  assert.equal(big.billing.log.at(-1).action, "give-notice");
+});
+
+test("a notice only ever extends, and a restaurant that moves to Free or pays is unaffected by it", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const r = mk(c, 4, t0);
+  B.giveNotice(c, r, 30, "x", now); const first = r.billing.noticeEndsAt;
+  B.giveNotice(c, r, 10, "x", now + DAY); assert.equal(r.billing.noticeEndsAt, first, "a shorter notice never shortens");
+  assert.ok(B.giveNotice(c, r, 0, "x", now).error); assert.ok(B.giveNotice(c, r, 1.5, "x", now).error); assert.ok(B.giveNotice(c, r, 366, "x", now).error);
+  assert.equal(B.chooseFree(c, r, "m", now).ok, true); assert.equal(B.stateOf(c, r, now + 90 * DAY).status, "free");
+  const p = mk(c, 4, t0); B.applyPayment(c, p, { reference: "r", plan: "starter", interval: "annual", amountKobo: 1e7, now }); B.giveNotice(c, p, 5, "x", now);
+  assert.equal(B.stateOf(c, p, now + 10 * DAY).status, "active", "a paid year is not shortened or relabelled");
+  assert.equal(B.adminAction(c, mk(c, 6, t0), { action: "give-notice", days: "abc" }, "sa", now).error, "Days must be a whole number from 1 to 365.");
+});
+
+test("opening payments gives a restaurant over the Free limit the full notice, a small one a final week", () => {
+  const closed = B.loadConfig({}), open = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY;
+  const big = mk(closed, 9, t0), small = mk(closed, 5, t0);
+  B.onPaymentsOpen(open, big, now); B.onPaymentsOpen(open, small, now);
+  assert.deepEqual([B.stateOf(open, big, now).status, B.stateOf(open, big, now).daysLeft], ["notice", 30]);
+  assert.deepEqual([B.stateOf(open, small, now).status, B.stateOf(open, small, now).daysLeft], ["trial", 7]);
+});
+
+test("the notice is mailed when given and again a week before it ends, with the Free plan explained", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z"), now = t0 + 60 * DAY, closed = B.loadConfig({});
+  const r = mk(c, 8, t0); B.giveNotice(c, r, 30, "sa", now);
+  assert.deepEqual(B.dueReminders(c, r, now), ["notice"]);
+  assert.deepEqual(B.dueReminders(closed, r, now), ["notice"], "mailed even while payments are still closed: an operator chose to give it");
+  r.billing.notified.notice = "x";
+  assert.deepEqual(B.dueReminders(c, r, now + 10 * DAY), []);
+  assert.deepEqual(B.dueReminders(c, r, now + 24 * DAY), ["notice-7d"]);
+  const short = mk(c, 8, t0); B.giveNotice(c, short, 3, "sa", now);
+  assert.deepEqual(B.dueReminders(c, short, now), ["notice"], "a notice shorter than a week must not send both mails at once");
+});
+
+test("super admin can give notice over HTTP and the restaurant gets one email naming the Free plan", async () => {
+  const outbox = mkdtempSync(path.join(tmpdir(), "chopcue-notice-mail-"));
+  const s = await startServer(3340, { env: { SESSION_SECRET: "billing-test-secret-billing-test", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", MAIL_OUTBOX_DIR: outbox, BILLING_SWEEP_MS: "150" } });
+  try {
+    const api = client(s.base);
+    const sa = { cookie: (await api("POST", "/api/superadmin/auth/login", { body: { username: "owner", password: "super-secret-1" } })).cookie.split(";")[0] };
+    const url = `/api/superadmin/restaurants/${DEMO}/billing`;
+    assert.equal((await api("POST", url, { ...sa, body: { action: "give-notice", days: -3 } })).status, 400);
+    const r = await api("POST", url, { ...sa, body: { action: "give-notice" } });
+    assert.equal(r.status, 200); assert.equal(r.body.billing.status, "notice"); assert.ok(r.body.billing.noticeEndsAt);
+    const mails = async () => { await new Promise((x) => setTimeout(x, 900)); return readdirSync(outbox).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(outbox, f), "utf8"))).filter((m) => /Notice:/.test(m.subject)); };
+    const got = await mails();
+    assert.equal(got.length, 1); assert.match(got[0].text, /Free plan: up to 5 tables, free forever/); assert.match(got[0].text, /Nothing changes until/);
+    assert.equal((await mails()).length, 1, "sent once");
+  } finally { s.stop(); }
+});
+
+test("switching plan or interval carries unused time over by value, and never gives time away", () => {
+  const c = cfg(), t0 = Date.parse("2026-01-10T12:00:00Z");
+  const pay = (r, ref, plan, interval, now) => B.applyPayment(c, r, { reference: ref, plan, interval, amountKobo: 1, now });
+  // paying during the trial keeps the trial days (one for one)
+  const t = mk(c, 3, t0), left = Date.parse(t.billing.trialEndsAt) - (t0 + 4 * DAY);
+  pay(t, "t1", "starter", "monthly", t0 + 4 * DAY);
+  assert.equal(Date.parse(t.billing.paidUntil), B.addMonths(t0 + 4 * DAY, 1).getTime() + left);
+  assert.equal(t.billing.payments[0].carriedDays, Math.round(left / DAY * 10) / 10);
+  // starter yearly (10 months of price for 12) then large monthly: credit is worth less time, not 11 free months
+  const r = mk(c, 3, t0 + 60 * DAY);
+  pay(r, "a1", "starter", "annual", t0 + 60 * DAY);
+  const day = t0 + 90 * DAY, remaining = Date.parse(r.billing.paidUntil) - day;
+  pay(r, "a2", "large", "monthly", day);
+  const carried = Date.parse(r.billing.paidUntil) - B.addMonths(day, 1).getTime();
+  const expected = Math.floor(remaining * (c.plans.find((p) => p.id === "starter").annual / 12) / c.plans.find((p) => p.id === "large").monthly);
+  assert.equal(carried, expected);
+  assert.ok(carried > 0 && carried < remaining / 2, "worth less than the time left, because large costs more");
+  // same plan and interval still just extends
+  const e = mk(c, 3, t0 + 60 * DAY);
+  pay(e, "e1", "standard", "monthly", t0 + 60 * DAY); const end = e.billing.paidUntil;
+  pay(e, "e2", "standard", "monthly", t0 + 65 * DAY);
+  assert.equal(e.billing.paidUntil, B.addMonths(Date.parse(end), 1).toISOString());
+  assert.equal(e.billing.payments[1].carriedDays, undefined);
+  // after a lapse nothing is carried
+  const l = mk(c, 3, t0 + 60 * DAY);
+  pay(l, "l1", "standard", "monthly", t0 + 60 * DAY);
+  pay(l, "l2", "standard", "annual", t0 + 200 * DAY);
+  assert.equal(l.billing.paidUntil, B.addMonths(t0 + 200 * DAY, 12).toISOString());
+});
+
+test("Starter fits 15 tables and Large fits 120: checkout and adding tables both respect the limits", async () => {
+  const c = cfg(), t0 = Date.now();
+  const mkTables = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i + 1), label: `Table ${i + 1}`, key: `k${i + 1}` }));
+  const quoteFor = (n) => { const r = mk(c, n, t0); return (plan) => B.quote(c, r, plan, "monthly"); };
+  assert.equal(quoteFor(15)("starter").error, undefined, "15 tables fit Starter");
+  assert.equal(quoteFor(16)("starter").code, "TOO_MANY_TABLES", "16 tables do not");
+  assert.equal(quoteFor(120)("large").error, undefined, "120 tables fit Large");
+  assert.equal(quoteFor(121)("large").code, "TOO_MANY_TABLES");
+  assert.equal(quoteFor(31)("standard").code, "TOO_MANY_TABLES");
+
+  const hashSync = (pw) => { const salt = "testsalt"; return `scrypt$${salt}$${crypto.scryptSync(pw, salt, 32).toString("base64url")}`; };
+  const mkRest = (slug, tables, plan) => {
+    const r = { slug, name: slug, createdAt: "2026-01-01T00:00:00.000Z", tables: mkTables(tables), menu: [], orders: [], assistRequests: [], settings: { cardSurchargePct: 0, holidaySurchargePct: 10, holidayMode: false, v: 2 }, seq: 1100, sessions: {}, staff: [{ username: "boss", role: "manager", email: "boss@diner.ng", hash: hashSync("boss-pass-1") }] };
+    B.ensureBilling(c, r, t0); B.applyPayment(c, r, { reference: `p_${slug}`, plan, interval: "annual", amountKobo: 1, now: t0 });
+    return r;
+  };
+  const s = await startServer(3371, { store: { restaurants: { "big-place": mkRest("big-place", 119, "large"), "mid-place": mkRest("mid-place", 30, "standard") } }, env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
+  try {
+    const api = client(s.base);
+    const login = async (slug) => ({ cookie: (await api("POST", `/api/r/${slug}/auth/login`, { body: { username: "boss", password: "boss-pass-1" } })).cookie.split(";")[0] });
+    const big = await login("big-place"), mid = await login("mid-place");
+    assert.equal((await api("GET", "/api/r/big-place/billing", big)).body.tableLimit, 120);
+    assert.equal((await api("POST", "/api/r/big-place/tables", { ...big, body: {} })).status, 201, "the 120th table is allowed on Large");
+    const full = await api("POST", "/api/r/big-place/tables", { ...big, body: {} });
+    assert.equal(full.status, 402); assert.equal(full.body.code, "PLAN_LIMIT"); assert.equal(full.body.tableLimit, 120);
+    const midFull = await api("POST", "/api/r/mid-place/tables", { ...mid, body: {} });
+    assert.equal(midFull.status, 402); assert.equal(midFull.body.tableLimit, 30, "Standard still stops at 30");
+  } finally { s.stop(); }
+});
+
+test("live key path: with PAYSTACK_ALLOW_LIVE=1 payments open and the live key signs webhooks; without it everything stays closed", async () => {
+  const LIVE = "sk_live_unit_test_key_not_real";
+  const base = { SESSION_SECRET: "billing-test-secret-billing-test", BILLING_ENABLED: "1", PAYSTACK_SECRET_KEY: LIVE };
+  const closed = await startServer(3372, { env: base });
+  const open = await startServer(3373, { env: { ...base, PAYSTACK_ALLOW_LIVE: "1" } });
+  try {
+    assert.equal((await (await fetch(`${closed.base}/api/billing/plans`)).json()).paymentsOpen, false, "a live key without the allow flag keeps payments closed");
+    assert.equal((await hook(closed, charge("cc_x", 100), { key: LIVE })).status, 503, "and the webhook is off");
+    assert.equal((await (await fetch(`${open.base}/api/billing/plans`)).json()).paymentsOpen, true, "with the allow flag payments open");
+    const api = client(open.base);
+    assert.equal((await api("GET", `/api/r/${DEMO}/billing`, { cookie: open.cookie })).body.paystack, "live");
+    assert.equal((await hook(open, charge("cc_x", 100), { sig: "" })).status, 401, "no signature");
+    assert.equal((await hook(open, charge("cc_x", 100), { key: "sk_test_other" })).status, 401, "signed with another key");
+    const r = await hook(open, charge("cc_unknown", 100), { key: LIVE });
+    assert.equal(r.status, 200); assert.equal((await r.json()).result, "ignored", "signed with the live key but nothing was asked for: nothing granted");
+  } finally { closed.stop(); open.stop(); }
 });
