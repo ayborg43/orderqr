@@ -34,4 +34,3 @@ test("wording fixes: sign-up hint, reset-link button, Free switch help, old-free
   assert.match(pub("pricing.html"), /notice period/);
   assert.match(pub("terms.html"), /Fees/);
 });
-
