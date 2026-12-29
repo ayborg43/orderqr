@@ -13,3 +13,10 @@ test("the box stays hidden when the server has no such setting", () => {
   assert.match(page, /id="trialBox"[^>]*hidden/);
   assert.match(page, /typeof data\.trialDays !== 'number'\) return/);
 });
+
+test("super admin page has boxes for the middle plan of Share a menu and Events", () => {
+  for (const [id, g, k] of [["mpBasicItems", "shop", "basicItems"], ["mpBasicShopPrice", "shop", "basicMonthly"], ["mpBasicEv", "events", "basicEventsPerMonth"], ["mpBasicEvPrice", "events", "basicMonthly"]]) {
+    assert.match(page, new RegExp(`id="${id}"`));
+    assert.match(page, new RegExp(`${id}: \\['${g}', '${k}'\\]`));
+  }
+});
