@@ -376,6 +376,8 @@ async function loadStore() {
       if (rest.settings.cardSurchargePct === 1.5) rest.settings.cardSurchargePct = 0;
       rest.settings.v = 2; markRest(rest);
     }
+    // A WhatsApp number saved as typed (08012345678) gives a dead wa.me link: rewrite it to 234 format once.
+    if (rest.settings?.whatsapp) { const w = MODE.cleanWhatsapp(rest.settings.whatsapp); if (w && w !== rest.settings.whatsapp) { rest.settings.whatsapp = w; markRest(rest); } }
     // Normalise older payment states to the manual-collection flow.
     for (const o of rest.orders || []) {
       if (o.payment?.state === "pay-at-counter") { o.payment.state = "awaiting-collection"; markOrder(rest, o); }
@@ -1426,7 +1428,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   if (req.method === "GET" && p === "/shop") {
     if (MODE.modeOf(rest) !== "shop") return json(res, 404, { error: "This page has no shop menu." });
     const st = BILL.stateOf(BCFG, rest), cats = [...new Set(rest.menu.map((m) => m.category))];
-    return json(res, 200, { slug, name: rest.name, whatsapp: rest.settings?.whatsapp || null, ordering: st.ordering, poweredBy: st.poweredBy, categories: cats,
+    return json(res, 200, { slug, name: rest.name, whatsapp: MODE.cleanWhatsapp(rest.settings?.whatsapp), ordering: st.ordering, poweredBy: st.poweredBy, categories: cats,
       items: rest.menu.map(MODE.publicItem).map((m) => ({ id: m.id, name: m.name, desc: m.desc, price: m.price, category: m.category, photo: m.photo || null, soldOut: m.available === false })) });
   }
   // Dish photos are public like the menu. The URL carries the photo's version, so a match is cached for good.
@@ -2059,7 +2061,7 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     }
     if (b.whatsapp !== undefined) {
       if (b.whatsapp === "" || b.whatsapp === null) delete st.whatsapp;
-      else { const w = MODE.cleanWhatsapp(b.whatsapp); if (!w) return json(res, 400, { error: "WhatsApp number: digits with country code, for example 2348012345678.", field: "whatsapp" }); st.whatsapp = w; }
+      else { const w = MODE.cleanWhatsapp(b.whatsapp); if (!w) return json(res, 400, { error: "WhatsApp number: a Nigerian number like 08012345678 or one with the country code like 2348012345678.", field: "whatsapp" }); st.whatsapp = w; }
     }
     for (const [key, max, label] of [["address", 160, "Address"], ["phone", 30, "Phone"]]) {
       if (b[key] === undefined) continue;

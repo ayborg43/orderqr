@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { startServer, client, cookieOf, REST } from "./helpers.mjs";
+import { cleanWhatsapp } from "../modes.js";
 
 const SA_ENV = { SESSION_SECRET: "modes-test-secret-modes-test-secret", SUPERADMIN_USER: "owner", SUPERADMIN_PASSWORD: "super-secret-1", SIGNUP_PER_HOUR: "50" };
 const signup = (c, slug, mode) => c("POST", "/api/restaurants", { body: { name: slug, slug, username: "boss", password: "boss-pass-1", email: `${slug}@diner.ng`, mode } });
@@ -254,4 +257,42 @@ test("Cancelled orders give stock back (restaurant and Share a menu), and Events
     assert.equal((await upd({ balancePaid: 80000 })).status, 400, "payments above the quote are still refused");
     assert.equal((await upd({ balancePaid: 70000 })).body.enquiry.owing, 0);
   } finally { s.stop(); }
+});
+
+test("Share a menu WhatsApp number: local numbers become 234 format on save, in public data and order links; old saved numbers are fixed once", async () => {
+  assert.equal(cleanWhatsapp("0801 234 5678"), "2348012345678");
+  for (const v of ["08012345678", "8012345678", "+234 801 234 5678", "2348012345678", "2340801234567 8", "002348012345678", "(0801) 234-5678"]) assert.equal(cleanWhatsapp(v), "2348012345678", v);
+  assert.equal(cleanWhatsapp("447911123456"), "447911123456", "other country codes pass through");
+  for (const v of ["0801234567", "080123456789", "12345", "abc", "", null, "234801234567"]) assert.equal(cleanWhatsapp(v), null, String(v));
+
+  const s = await startServer(3387, { env: SA_ENV });
+  let dir;
+  try {
+    dir = s.dir;
+    const c = client(s.base), S = "/api/r/num-shop", sm = { cookie: cookieOf((await signup(c, "num-shop", "shop")).cookie) };
+    const save = (whatsapp) => c("PATCH", `${S}/settings`, { ...sm, body: { whatsapp } });
+    const saved = await save("0801 234 5678"); assert.equal(saved.status, 200);
+    assert.equal(saved.body.settings.whatsapp, "2348012345678", "saved in 234 format");
+    assert.equal((await c("GET", `${S}/menu`)).body.settings.whatsapp, "2348012345678", "the public menu data matches");
+    const it = (await dish(c, S, sm, "Cake", 4000)).body.item;
+    assert.equal((await c("GET", `${S}/shop`)).body.whatsapp, "2348012345678");
+    const order = await c("POST", `${S}/shop-order`, { body: { items: [{ id: it.id, qty: 1 }] } });
+    assert.match(order.body.whatsappUrl, /^https:\/\/wa\.me\/2348012345678\?text=/);
+    for (const bad of ["0801234", "abc", "234801"]) { const r = await save(bad); assert.equal(r.status, 400, bad); assert.equal(r.body.field, "whatsapp"); assert.match(r.body.error, /country code/); }
+    assert.equal((await save("")).status, 200); assert.equal((await c("GET", `${S}/shop`)).body.whatsapp, null, "cleared");
+  } finally { s.stop(); }
+
+  // one-time fix: a number stored in local format before this change is rewritten when the server starts
+  await new Promise((r) => setTimeout(r, 400));
+  const file = path.join(dir, "store.json"), store = JSON.parse(readFileSync(file, "utf8"));
+  store.restaurants["num-shop"].settings.whatsapp = "08012345678";
+  store.restaurants["num-shop"].settings.v = 2;
+  writeFileSync(file, JSON.stringify(store));
+  const s2 = await startServer(3388, { env: SA_ENV, dir });
+  try {
+    const c = client(s2.base);
+    assert.equal((await c("GET", "/api/r/num-shop/shop")).body.whatsapp, "2348012345678", "public data is fixed");
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).restaurants["num-shop"].settings.whatsapp, "2348012345678", "and the saved copy is rewritten");
+  } finally { s2.stop(); }
 });
