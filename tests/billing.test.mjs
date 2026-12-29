@@ -15,7 +15,7 @@ const mk = (c, tables = 5, now = Date.parse("2026-01-10T12:00:00Z")) => { const 
 /* ---- rules (pure, explicit clock) ---- */
 test("plans are config-driven and a bad config stops loudly", () => {
   const c = cfg();
-  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 10, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 80, 30000, 300000]]);
+  assert.deepEqual(c.plans.map((p) => [p.id, p.tables, p.monthly, p.annual]), [["free", 5, 0, 0], ["starter", 15, 10000, 100000], ["standard", 30, 15000, 150000], ["large", 120, 30000, 300000]]);
   assert.equal(c.trialDays, 14); assert.equal(c.graceDays, 7); assert.equal(c.trialPlan, "standard");
   const custom = cfg({ BILLING_PLANS: JSON.stringify([{ id: "solo", name: "Solo", tables: 5, monthly: 4000 }]), TRIAL_PLAN: "solo", TRIAL_DAYS: "30", GRACE_DAYS: "3" });
   assert.equal(custom.plans[0].annual, 40000, "annual defaults to 10 months");
@@ -51,7 +51,7 @@ test("trial, then 7 days of grace, then locked; data window reported", () => {
 
 test("the plan has to fit the tables the restaurant already has", () => {
   const c = cfg(), rest = mk(c, 25);
-  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 10 tables and you have 25/);
+  assert.match(B.quote(c, rest, "starter", "monthly").error, /up to 15 tables and you have 25/);
   assert.equal(B.quote(c, rest, "standard", "annual").amountKobo, 15000000);
   assert.equal(B.quote(c, rest, "standard", "monthly").amountKobo, 1500000);
   assert.ok(B.quote(c, rest, "gold", "monthly").error); assert.ok(B.quote(c, rest, "large", "weekly").error);
@@ -206,8 +206,8 @@ test("starter is refused when the restaurant already has more tables than it all
   const off = await startServer(3323, { env: { SESSION_SECRET: "billing-test-secret-billing-test" } });
   try {
     const api = client(s.base), base = `/api/r/${DEMO}`, as = { cookie: s.cookie };
-    for (let i = 0; i < 0; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
-    // 12 tables exist: starter (10) must be refused, standard accepted.
+    for (let i = 0; i < 4; i++) await api("POST", `${base}/tables`, { ...as, body: {} });
+    // 16 tables exist (12 + 4): starter (15) must be refused, standard accepted.
     const r = await api("POST", `${base}/billing/checkout`, { ...as, body: { plan: "starter", interval: "monthly" } });
     assert.equal(r.status, 400); assert.equal(r.body.code, "TOO_MANY_TABLES"); assert.equal(ps.calls.length, 0, "Paystack was never called");
     // No Paystack key at all: clear 503, trial still works.
