@@ -13,6 +13,12 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="admin/manifest.webmanifest">
 <link rel="stylesheet" href="/app.css?v=13">
+<script>
+(function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
+fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
+var to=d.mode==='shop'?(s?'/shop-admin.html':'/shop.html'):d.mode==='events'?(s?'/events-admin.html':'/book.html'):null;
+if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
+</script>
 </head>
 <body class="has-tabs">
 <header class="a-head">
@@ -22,7 +28,7 @@
     <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
     <div class="bar-drawer" id="navDrawer">
       <span class="bar-drawer__label">Go to</span>
-      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#report" data-spy><span class="bar-ic" data-ic="receipt"></span>Sales report</a><a href="#staff" data-spy><span class="bar-ic" data-ic="user"></span>Staff logins</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#stock" data-spy><span class="bar-ic" data-ic="receipt"></span>Stock</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#report" data-spy><span class="bar-ic" data-ic="receipt"></span>Sales report</a><a href="#staff" data-spy><span class="bar-ic" data-ic="user"></span>Staff logins</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
       <div class="bar-acct">
         <span class="staff-user" id="staffUser"></span>
         <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
@@ -47,6 +53,11 @@
     <div class="a-sec__head"><div><h2>Menu</h2><p class="muted">Switch a dish off and guests can no longer add it, straight away. Edit prices and descriptions, or add new dishes.</p></div>
       <button class="btn secondary" type="button" id="addDish"></button></div>
     <div class="avail-cols" id="menuAdmin"></div>
+  </section>
+
+  <section class="a-sec" id="stock">
+    <div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Count your dishes and drinks. Low items are flagged, and a dish that reaches 0 is switched to sold out for you.</p></div></div>
+    <div id="stockBox"></div>
   </section>
 
   <section class="a-sec" id="tables">
@@ -96,8 +107,8 @@
 <nav class="a-tabs" aria-label="Admin sections">
   <a href="#orders" data-spy><span data-ic="receipt"></span>Orders<span class="tab-badge" id="tabOrders" hidden></span></a>
   <a href="#menu" data-spy><span data-ic="menu"></span>Menu</a>
+  <a href="#stock" data-spy><span data-ic="receipt"></span>Stock</a>
   <a href="#tables" data-spy><span data-ic="qr"></span>Tables</a>
-  <a href="#settings" data-spy><span data-ic="sliders"></span>Charges</a>
 </nav>
 <dialog class="sheet" id="dishDlg" aria-labelledby="dishTitle">
   <div class="sheet__strip glaze glaze-mains"></div>
@@ -133,7 +144,8 @@
   </form>
 </dialog>
 <script src="/site.js"></script>
-<script src="/ui.js?v=12"></script>
+<script src="/ui.js?v=13"></script>
+<script src="/modes-ui.js?v=1"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
 const FILTERS = [['', 'All'], ['Received', 'Received'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served'], ['Cancelled', 'Cancelled'], ['PaymentFailed', 'Payment failed']];
@@ -244,8 +256,13 @@ $('#ordersBox').addEventListener('click', async e => {
   else { c.disabled = false; alert(data?.code === 'ORDER_CANCELLED' ? data.error : 'Could not confirm collection. Try again.'); if (data?.code === 'ORDER_CANCELLED') load(); }
 });
 
+let menuSig = null, ordSigPrev = null;
 function renderMenu(m) {
   menuItems = m.items;
+  // The Stock panel follows the menu: refresh it when a dish is added, removed, renamed or switched.
+  const sig = m.items.map((i) => i.id + '|' + i.name + '|' + i.available).join(',');
+  if (menuSig !== null && sig !== menuSig && typeof M !== 'undefined' && $('#stockBox')) M.stock($('#stockBox'));
+  menuSig = sig;
   const cats = [...new Set(m.items.map(i => i.category))];
   $('#menuAdmin').innerHTML = cats.map(cat => `<div class="panel avail-group"><h3><i class="${glaze(cat)}"></i>${esc(cat)}</h3>
     ${m.items.filter(i => i.category === cat).map(i => `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}<div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)} · ${esc(i.station)}</span></div>
@@ -314,7 +331,10 @@ async function load() {
   recentOrders = o.orders || []; serverTotal = o.total || 0;
   if (!olderOrders.length) serverHasMore = !!o.hasMore;
   mergeOrders();
+  const ordSig = recentOrders.map((x) => x.id + '|' + x.status).join(',');
+  const ordChanged = typeof ordSigPrev === 'string' && ordSig !== ordSigPrev; ordSigPrev = ordSig;
   renderOrders(); renderMenu(m); renderTables(t.tables || []); renderSettings(m.settings, m.restaurant);
+  if (ordChanged && typeof M !== 'undefined' && $('#stockBox')) M.stock($('#stockBox'));
   const reqs = a.requests || [];
   renderSummary(reqs);
   $('#assist').innerHTML = reqs.length ? `<div class="a-assist" role="alert">${icon('bell')}<strong>Guests need staff:</strong>${reqs.map(r => `<span class="row" style="gap:8px"><b>${esc(r.tableLabel)}</b><button class="btn small danger" type="button" onclick="doneAssist('${esc(r.id)}')">Done</button></span>`).join('')}</div>` : '';
@@ -608,7 +628,7 @@ $('#staffList').onclick = async (e) => {
 };
 ensureStaff({ roles: ['manager'] }).then((me) => {
   if (!me) return; // sign-in overlay is showing
-  loadAccount(); loadStaff(); loadReport();
+  loadAccount(); M.stock($('#stockBox')); loadStaff(); loadReport();
   $('#staffUser').textContent = me.user + ' · ' + me.role;
   wireSignOut();
   // Live events trigger a (debounced) refresh. The timer is only a safety net: slow while the live connection is up,

@@ -9,7 +9,7 @@
      - onlinePayment   : set to true on the day the Paystack keys are live. Until then the pages say "Online payment opens soon".
      - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
      - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
-     - plans[].tables  : keep equal to the backend limits (BILLING_PLANS in billing.js) once billing is on. */
+     - plans[].tables  : fallback only. The live limits and prices come from /api/billing/plans on the server. */
 (() => {
   const SITE = {
     brand: 'ChopCue',
@@ -123,6 +123,50 @@
     hydrateLinks();
   }
 
+
+  // Share a menu and Events plans come from the server (GET /api/billing/plans?mode=...), so the numbers live in one place:
+  // billing.js DEFAULT_MODE_SETTINGS, or Super admin > Billing. Only words are written here, never prices or limits.
+  const MODE_COPY = {
+    shop: {
+      href: '/signup?mode=shop', cta: 'Create my shop link',
+      free: { blurb: 'Start sharing your menu today.', feats: ['Your own menu link and QR code', 'Customers send their order to your WhatsApp', 'Photos, prices, categories, sold-out switch', '\u201cPowered by ChopCue\u201d on your page'] },
+      paid: { tag: 'For growing sellers', blurb: 'More items and no ChopCue label.', tiers: ['For a small menu. No ChopCue label.', 'For a big menu. No ChopCue label.'], feats: ['Everything in Free', 'No \u201cPowered by ChopCue\u201d', 'Stock counts and low-stock alerts, on every plan'] },
+    },
+    events: {
+      href: '/signup?mode=events', cta: 'Create my events page',
+      free: { blurb: 'Try it on a couple of events.', feats: ['Packages and a public enquiry form', 'Quotes, deposit and balance records', 'Calendar and a checklist for each event', 'Staff and supplier list, per-event menu and shopping list'] },
+      paid: { tag: 'For busy caterers', blurb: 'Room for a busy calendar.', tiers: ['For a few events a month.', 'Room for a busy calendar.'], feats: ['Everything in Free', 'Stock counts and low-stock alerts, on every plan'] },
+    },
+  };
+  const limLabel = (p) => (p.limit && p.limit.label) || '';
+  function modeCards(mode, plans) {
+    const c = MODE_COPY[mode], free = plans.find((p) => p.monthly === 0), paid = plans.filter((p) => p.monthly > 0);
+    const many = paid.length > 1;
+    const blurbOf = (p, k) => (k === 'paid' && many && c.paid.tiers[paid.indexOf(p)]) || c[k].blurb;
+    const card = (p, k, featured) => '<article class="n-plan' + (featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
+      (featured ? '<span class="n-plan__tag">' + esc(c.paid.tag) + '</span>' : '') + '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(blurbOf(p, k)) + '</p>' +
+      (k === 'free' ? '<p class="n-plan__price">' + money(0) + '<small>free forever \u00b7 up to ' + esc(limLabel(p)) + '</small></p>'
+        : '<p class="n-plan__price">' + money(p.monthly) + '<small>per month</small></p><p class="n-plan__yearly">or ' + money(p.annual) + ' a year (2 months free)</p>') +
+      '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>Up to ' + esc(limLabel(p)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
+        : c.free.feats.map((f) => '<li>' + esc(f) + '</li>').join('')) + '</ul>' +
+      '<a class="n-btn ' + (featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + c.href + '">' + esc(c.cta) + '</a></article>';
+    return (free ? card(free, 'free', false) : '') + paid.map((p, i) => card(p, 'paid', i === paid.length - 1)).join('');
+  }
+  function modePlans() {
+    ['shop', 'events'].forEach((mode) => {
+      const box = document.getElementById('plans-' + mode);
+      if (!box || typeof fetch !== 'function') return;
+      fetch('/api/billing/plans?mode=' + mode).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => {
+        const plans = (d && d.plans) || []; if (!plans.length) throw 0;
+        box.innerHTML = modeCards(mode, plans);
+        const free = plans.find((p) => p.monthly === 0), paidList = plans.filter((p) => p.monthly > 0), paid = paidList[paidList.length - 1];
+        document.querySelectorAll('[data-paid-all="' + mode + '"]').forEach((e) => { if (paidList.length) e.textContent = paidList.map((p) => p.name + ' allows up to ' + limLabel(p)).join(', ') + '.'; });
+        document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + limLabel(free); });
+        document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + limLabel(paid); });
+      }).catch(() => { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; });
+    });
+  }
+
   function pricing() {
     const el = document.getElementById('plans');
     if (!el) return;
@@ -130,6 +174,13 @@
     const sw = document.getElementById('billingSwitch');
     if (sw) sw.hidden = !hasYearly;
     render(el, false);
+    // The server owns the real numbers. When it answers, its prices and table counts replace the fallback list above.
+    if (typeof fetch === 'function') fetch('/api/billing/plans').then((r) => (r.ok ? r.json() : null)).then((d) => {
+      const sp = d && Array.isArray(d.plans) ? d.plans : null; if (!sp || !sp.length) return;
+      let changed = false;
+      SITE.plans.forEach((p) => { const q = sp.find((x) => x.id === p.id); if (!q) return; p.price = q.monthly; p.yearly = q.annual; p.tables = q.tables; p.features = p.features.map((f) => /^Up to \d+ tables/.test(f) ? 'Up to ' + q.tables + ' tables with QR cards' : f); changed = true; });
+      if (changed) { SITE.trial.days = d.trialDays || SITE.trial.days; render(el, sw && sw.querySelector('[aria-pressed="true"]')?.dataset.term === 'year'); }
+    }).catch(() => {});
     if (hasYearly && sw) sw.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-term]'); if (!b) return;
       sw.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
@@ -149,6 +200,6 @@
     }).catch(() => {});
   }
 
-  const start = () => { hydrateLinks(); hydrateContact(); pricing(); mergeServerContact(); };
+  const start = () => { hydrateLinks(); hydrateContact(); pricing(); modePlans(); mergeServerContact(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

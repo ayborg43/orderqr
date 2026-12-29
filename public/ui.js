@@ -24,6 +24,7 @@
     qr: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h3v3h-3z"/>',
     phone: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     text: '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/>',
@@ -59,7 +60,7 @@
   const send = (url, method, body) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
 
   /* --- Multi-restaurant: pages live under /r/<slug>/..., the API under /api/r/<slug>/... --- */
-  const rid = (location.pathname.match(/^\/r\/([a-z0-9-]+)/) || [])[1] || null;
+  const rid = (location.pathname.match(/^\/r\/([a-z0-9-]+)/) || [])[1] || (/^\/(shop|book|shop-admin|events-admin)\.html$/.test(location.pathname) && (new URLSearchParams(location.search).get('r') || '').toLowerCase().match(/^[a-z0-9-]+$/)?.[0]) || null;
   const R = (p = '') => '/api/r/' + rid + p;
   // Resolves to { slug, name }; swaps the page for a "not found" panel when the address is wrong.
   const info = rid ? api(R('/')).then(({ ok, data }) => {
@@ -89,7 +90,7 @@
       let gate = $('#authGate');
       if (!gate) {
         gate = document.createElement('div');
-        gate.id = 'authGate'; gate.className = 'auth-gate';
+        gate.id = 'authGate'; gate.className = 'auth-gate'; gate.setAttribute('role', 'region'); gate.setAttribute('aria-label', 'Staff sign in');
         document.body.appendChild(gate);
       }
       const wrongRole = me && roles && !roles.includes(me.role);
@@ -98,12 +99,12 @@
         <span class="auth-card__brand">${esc(rest?.name || 'Staff')}</span>
         <h2>Staff sign in</h2>
         ${expired && !me ? '<p class="auth-card__msg" role="status"><b>You were signed out.</b> Sign in again to carry on. Orders are safe.</p>' : ''}
-        ${wrongRole ? `<p class="auth-card__msg">You are signed in as <b>${esc(me.user)}</b> (${esc(me.role)}). This screen needs a ${esc(roles.join(' or '))} account.</p>` : '<p class="auth-card__msg">Kitchen and admin screens are for staff only. Guests order from the table QR code.</p>'}
+        ${wrongRole ? `<p class="auth-card__msg">You are signed in as <b>${esc(me.user)}</b> (${esc(me.role)}). This screen needs a ${esc(roles.join(' or '))} account.</p>` : `<p class="auth-card__msg">${rest?.mode === 'shop' || rest?.mode === 'events' ? 'This screen is for your team only.' : 'Kitchen and admin screens are for staff only. Guests order from the table QR code.'}</p>`}
         ${wrongRole ? '<button class="btn block" type="button" id="authSwitch">Sign in as someone else</button>' : `<label class="field"><span>Username</span><input type="text" id="authUser" autocomplete="username" required></label>
         <label class="field"><span>Password</span><input type="password" id="authPass" autocomplete="current-password" required></label>
         <p class="auth-card__err" id="authErr" role="alert"></p>
         <button class="btn block lg" type="submit">Sign in</button>
-        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : `<p class="auth-card__hint">Forgot your password? Ask your restaurant's manager to set a new one${supportHtml(rest?.support) ? ', or contact ChopCue: ' + supportHtml(rest?.support) : ''}.</p>`}`}
+        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : `<p class="auth-card__hint">Forgot your password? Ask ${rest?.mode === 'shop' || rest?.mode === 'events' ? 'the account owner' : "your restaurant's manager"} to set a new one${supportHtml(rest?.support) ? ', or contact ChopCue: ' + supportHtml(rest?.support) : ''}.</p>`}`}
         <a class="auth-card__home" href="/">← Back to home</a></form>`;
       if (wrongRole) {
         $('#authSwitch', gate).onclick = async () => { await send(R('/auth/logout'), 'POST'); location.reload(); };
