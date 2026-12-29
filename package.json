@@ -6,7 +6,7 @@
   "description": "ChopCue: multi-restaurant QR table ordering. Each restaurant gets its own menu, tables, staff logins, kitchen display and admin. Pay-at-counter ordering.",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test $(ls tests/*.test.mjs | grep -v menu-key-isolation)",
+    "test": "node --test tests/*.test.mjs",
     "test:pages": "node --test tests/pages.test.mjs",
     "test:menu-key": "node --test tests/menu-key-isolation.test.mjs",
     "backup": "bash scripts/backup.sh"
