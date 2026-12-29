@@ -335,7 +335,7 @@ async function flushFile() {
   try {
     const tmp = `${STORE_FILE}.tmp`;
     await mkdir(DATA_DIR, { recursive: true });
-    await writeFile(tmp, JSON.stringify(store));
+    await writeFile(tmp, JSON.stringify(store), { mode: 0o600 }); // password hashes and customer data: owner-only
     await rename(tmp, STORE_FILE);
   } catch (e) { fileDirty = true; throw e; }
 }
@@ -1077,7 +1077,7 @@ async function sendMail(to, subject, text) {
     await mkdir(MAIL_OUTBOX, { recursive: true });
     // Write to a hidden temp name and rename, so a reader never sees a half-written mail.
     const name = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}.json`, tmp = path.join(MAIL_OUTBOX, `.${name}.tmp`);
-    await writeFile(tmp, JSON.stringify({ from: MAIL_FROM, to, subject, text }));
+    await writeFile(tmp, JSON.stringify({ from: MAIL_FROM, to, subject, text }), { mode: 0o600 }); // mails carry reset links: owner-only
     return rename(tmp, path.join(MAIL_OUTBOX, name));
   }
   mailTransport ||= (await import("nodemailer")).default.createTransport(process.env.SMTP_URL);
