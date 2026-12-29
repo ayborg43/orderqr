@@ -34,7 +34,7 @@ function posInt(v, name, { min = 0, max = 1e9, fallback } = {}) {
   return n;
 }
 
-export function parsePlans(raw) {
+function parsePlans(raw) {
   let list = DEFAULT_PLANS;
   if (raw) {
     try { list = JSON.parse(raw); } catch { throw new Error("BILLING_PLANS is not valid JSON"); }
@@ -292,7 +292,7 @@ export function dueReminders(cfg, rest, now = Date.now()) {
 }
 
 /* --- Paystack --- */
-export function signWebhook(secret, rawBody) { return crypto.createHmac("sha512", secret).update(rawBody).digest("hex"); }
+function signWebhook(secret, rawBody) { return crypto.createHmac("sha512", secret).update(rawBody).digest("hex"); }
 export function verifyWebhook(secret, rawBody, signature) {
   if (!secret || !signature) return false;
   const want = Buffer.from(signWebhook(secret, rawBody)), got = Buffer.from(String(signature).toLowerCase());
