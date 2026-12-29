@@ -63,13 +63,13 @@ test('screens use the real routes: no "not available on this server yet" text an
 
 test('super admin can set the Share a menu and Events plan limits and prices', () => {
   const s = read('superadmin-billing.html');
-  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
+  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'mpBasicItems', 'mpShopBasicPrice', 'mpBasicEv', 'mpEvBasicPrice', 'basicMonthly', 'basicItems', 'basicEventsPerMonth', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
 });
 
-test('pricing: a tab per mode, restaurant prices exact, other modes marked to be confirmed', () => {
+test('pricing: a tab per mode, restaurant prices exact, other modes have no placeholder notes', () => {
   const p = read('pricing.html');
   for (const t of ['t-restaurant', 't-shop', 't-events']) assert.ok(p.includes('id="' + t + '"'), t);
-  assert.equal((p.match(/Placeholder prices\./g) || []).length, 2);
+  assert.ok(!/Placeholder prices|working numbers|prices are placeholders/.test(p) && !/[Pp]laceholder price/.test(read('site.js')) && !/Placeholder prices/.test(read('index.html')), 'placeholder notes are gone');
   const site = read('site.js');
   for (const [n, price] of [['Starter', 10000], ['Standard', 15000], ['Large', 30000]]) assert.match(site, new RegExp(price)); // restaurant prices untouched
   assert.match(p, /Which mode should I pick\?/);
