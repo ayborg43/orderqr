@@ -101,7 +101,7 @@ function enqSheet(e) {
     ${e.message ? `<p class="enq__msg">“${esc(e.message)}”</p>` : ''}
     <div class="formgrid">
       <label class="field span2"><span>Status</span><select id="eStatus">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="field"><span>Quote (₦)</span><input type="text" id="eQuote" inputmode="decimal" value="${e.quoteAmount || ''}"></label>
+      <label class="field"><span>Quote (₦)</span><input type="text" id="eQuote" inputmode="decimal" value="${e.quoteAmount || ''}" aria-describedby="eQuoteErr"><span class="inline-err" id="eQuoteErr" role="alert" hidden></span></label>
       <label class="field"><span>Deposit asked (₦)</span><input type="text" id="eDep" inputmode="decimal" value="${e.depositAmount || ''}"></label>
       <label class="field"><span>Deposit received (₦)</span><input type="text" id="eDepPaid" inputmode="decimal" value="${e.depositPaid || ''}"></label>
       <label class="field"><span>Balance received (₦)</span><input type="text" id="eBal" inputmode="decimal" value="${e.balancePaid || ''}"></label>
@@ -122,7 +122,7 @@ function enqSheet(e) {
       if (items.some((x) => x.qty === null || !Number.isInteger(x.qty) || x.qty < 1)) return M.err(er, 'Portions must be whole numbers from 1.');
       const ids = $$('[data-crew]', f).filter((c) => c.checked).map((c) => c.dataset.crew);
       const r = await send(UI.R('/enquiries/' + encodeURIComponent(e.id)), 'PATCH', body);
-      if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
+      if (!r.ok) { if (r.data.code === 'QUOTE_REQUIRED' || r.data.field === 'quoteAmount') { M.err($('#eQuoteErr', f), r.data.error); $('#eQuote', f).setAttribute('aria-invalid', 'true'); $('#eQuote', f).focus(); } return M.err(er, r.data.error || 'Could not save. Try again.'); }
       const oldM = JSON.stringify((e.menu || []).map((m) => [m.itemId, m.qty]).sort()), newM = JSON.stringify(items.map((m) => [m.itemId, m.qty]).sort());
       if (oldM !== newM && (dishes.length || e.menu?.length)) { const m = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/menu'), 'PUT', { items }); if (!m.ok) return M.err(er, m.data.error || 'Saved, but the menu was not.'); }
       if (JSON.stringify([...crew].sort()) !== JSON.stringify([...ids].sort())) { const t = await send(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/team'), 'PUT', { contactIds: ids }); if (!t.ok) return M.err(er, t.data.error || 'Saved, but the team was not.'); }
@@ -130,6 +130,7 @@ function enqSheet(e) {
     }, { submit: 'Save' });
   const owe = () => { const g = (id) => M.num($(id, d).value || '0') || 0; const o = Math.max(0, g('#eQuote') - g('#eDepPaid') - g('#eBal')); $('#eOwing', d).innerHTML = g('#eQuote') ? 'Still owing: <b>' + fmt(o) + '</b>' : ''; };
   $$('#eQuote,#eDepPaid,#eBal', d).forEach((i) => i.addEventListener('input', owe)); owe();
+  $('#eQuote', d).addEventListener('input', () => { M.err($('#eQuoteErr', d), ''); $('#eQuote', d).removeAttribute('aria-invalid'); });
   $('#eShop', d).onclick = async () => {
     const box = $('#shopBox', d); box.hidden = false; box.textContent = 'Loading…';
     const r = await api(UI.R('/enquiries/' + encodeURIComponent(e.id) + '/shopping-list'));
