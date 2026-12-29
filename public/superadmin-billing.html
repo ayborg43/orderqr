@@ -37,13 +37,17 @@
     <p class="muted" style="margin:0">Limits change at once. Prices apply to new payments. Whole numbers only. These are placeholders until the owner decides. Restaurant plans are not changed here.</p>
     <h3 style="margin:6px 0 0;font-size:.95rem">Share a menu</h3>
     <label class="field"><span>Free plan: items allowed</span><input type="text" id="mpFreeItems" inputmode="numeric" autocomplete="off"></label>
-    <label class="field"><span>Paid plan: items allowed</span><input type="text" id="mpPaidItems" inputmode="numeric" autocomplete="off"></label>
-    <label class="field"><span>Paid plan: price per month (₦)</span><input type="text" id="mpShopPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Seller): items allowed</span><input type="text" id="mpBasicItems" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Seller): price per month (₦)</span><input type="text" id="mpBasicShopPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: items allowed</span><input type="text" id="mpPaidItems" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: price per month (₦)</span><input type="text" id="mpShopPrice" inputmode="numeric" autocomplete="off"></label>
     <label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="mpBadge" style="width:22px;height:22px"><span>Show “Powered by ChopCue” on free shops</span></label>
     <h3 style="margin:6px 0 0;font-size:.95rem">Events</h3>
     <label class="field"><span>Free plan: confirmed events a month</span><input type="text" id="mpFreeEv" inputmode="numeric" autocomplete="off"></label>
-    <label class="field"><span>Paid plan: confirmed events a month</span><input type="text" id="mpPaidEv" inputmode="numeric" autocomplete="off"></label>
-    <label class="field"><span>Paid plan: price per month (₦)</span><input type="text" id="mpEvPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Caterer): confirmed events a month</span><input type="text" id="mpBasicEv" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Caterer): price per month (₦)</span><input type="text" id="mpBasicEvPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: confirmed events a month</span><input type="text" id="mpPaidEv" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: price per month (₦)</span><input type="text" id="mpEvPrice" inputmode="numeric" autocomplete="off"></label>
     <p class="muted" id="modeMsg" role="status" aria-live="polite" style="margin:0"></p>
     <div class="row" style="gap:8px"><button class="btn" type="submit" id="modeGo">Save</button><button class="btn secondary" type="button" id="modeReset">Reset to defaults</button></div>
   </form>
@@ -134,7 +138,7 @@ $('#dlgForm').onsubmit = async (e) => {
   $('#trialDays').value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays === true ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; $('#trialBox').style.display = 'grid'; $('#trialBox').hidden = false;
 })();
 // Share a menu and Events plan limits and prices.
-const MP = { mpFreeItems: ['shop', 'freeItems'], mpPaidItems: ['shop', 'paidItems'], mpShopPrice: ['shop', 'paidMonthly'], mpFreeEv: ['events', 'freeEventsPerMonth'], mpPaidEv: ['events', 'paidEventsPerMonth'], mpEvPrice: ['events', 'paidMonthly'] };
+const MP = { mpFreeItems: ['shop', 'freeItems'], mpBasicItems: ['shop', 'basicItems'], mpBasicShopPrice: ['shop', 'basicMonthly'], mpPaidItems: ['shop', 'paidItems'], mpShopPrice: ['shop', 'paidMonthly'], mpFreeEv: ['events', 'freeEventsPerMonth'], mpBasicEv: ['events', 'basicEventsPerMonth'], mpBasicEvPrice: ['events', 'basicMonthly'], mpPaidEv: ['events', 'paidEventsPerMonth'], mpEvPrice: ['events', 'paidMonthly'] };
 function fillModes(d) { const m = d.modePlans || d.defaultModePlans || {}; for (const [id, [g, k]] of Object.entries(MP)) $('#' + id).value = m[g]?.[k] ?? ''; $('#mpBadge').checked = m.shop?.freeBadge !== false; }
 (async () => {
   const { ok, data } = await api('/api/superadmin/settings');
