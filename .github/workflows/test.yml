@@ -43,6 +43,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - run: npm run test:menu-key
 
   audit:
     runs-on: ubuntu-latest
