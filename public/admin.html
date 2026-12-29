@@ -22,7 +22,7 @@
     <div class="bar-scrim" id="navScrim" aria-hidden="true"></div>
     <div class="bar-drawer" id="navDrawer">
       <span class="bar-drawer__label">Go to</span>
-      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
+      <nav class="a-nav" aria-label="Sections"><a href="#orders" data-spy><span class="bar-ic" data-ic="receipt"></span>Orders</a><a href="#menu" data-spy><span class="bar-ic" data-ic="menu"></span>Menu</a><a href="#tables" data-spy><span class="bar-ic" data-ic="qr"></span>Tables &amp; QR</a><a href="#settings" data-spy><span class="bar-ic" data-ic="sliders"></span>Service charge</a><a href="#report" data-spy><span class="bar-ic" data-ic="receipt"></span>Sales report</a><a href="#staff" data-spy><span class="bar-ic" data-ic="user"></span>Staff logins</a><a href="#account" data-spy><span class="bar-ic" data-ic="user"></span>Your account</a><a href="#" id="billingLink"><span class="bar-ic" data-ic="card"></span>Plan &amp; billing</a></nav>
       <div class="bar-acct">
         <span class="staff-user" id="staffUser"></span>
         <button class="btn small ghost" type="button" id="signOut" hidden>Sign out</button>
@@ -59,6 +59,33 @@
   <section class="a-sec" id="settings">
     <div class="a-sec__head"><div><h2>Service charge</h2><p class="muted">Optional. It starts at 0%, and when set it is added to every order and itemised on the bill. The holiday surcharge applies only while holiday mode is on.</p></div></div>
     <div class="panel pad" id="settingsBox"></div>
+  </section>
+
+  <section class="a-sec" id="report">
+    <div class="a-sec__head"><div><h2>Sales report</h2><p class="muted">Pick a start and end date (up to 92 days). Money counts on the day a payment was confirmed. Times are Lagos time.</p></div></div>
+    <form class="panel pad" id="repForm" novalidate>
+      <div class="setrow">
+        <label class="field"><span>From</span><input type="date" id="repFrom" required></label>
+        <label class="field"><span>To</span><input type="date" id="repTo" required></label>
+        <div class="row"><button class="btn" type="submit" id="repGo">Show report</button><a class="btn secondary" id="repCsv" href="#" download>Download CSV</a></div>
+      </div>
+      <div class="chips" id="repQuick" role="group" aria-label="Quick ranges" style="margin-top:14px"><button class="chip" type="button" data-d="0">Today</button><button class="chip" type="button" data-d="6">Last 7 days</button><button class="chip" type="button" data-d="29">Last 30 days</button></div>
+      <p class="inline-err" id="repErr" role="alert" hidden></p>
+    </form>
+    <div id="repOut" aria-live="polite" style="margin-top:16px"></div>
+  </section>
+
+  <section class="a-sec" id="staff">
+    <div class="a-sec__head"><div><h2>Staff logins</h2><p class="muted">Give each waiter and cook their own login, so changes show who made them. Remove a login and their screens close at once.</p></div></div>
+    <div class="panel pad">
+      <form id="staffForm" class="setrow" novalidate>
+        <label class="field name"><span>Username (3 to 24 letters or digits)</span><input type="text" id="stUser" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <label class="field name"><span>Password (8+ characters)</span><input type="password" id="stPw" maxlength="200" autocomplete="new-password"></label>
+        <label class="field"><span>Role</span><select id="stRole"><option value="waiter">Waiter</option><option value="kitchen">Kitchen</option></select></label>
+        <div class="row"><button class="btn" type="submit">Add login</button><span id="stMsg" role="status"></span></div>
+      </form>
+    </div>
+    <div class="panel" id="staffList" style="margin-top:14px"></div>
   </section>
 
   <section class="a-sec" id="account">
@@ -184,7 +211,7 @@ function renderOrders() {
       <td data-label="Table"><strong>${esc(o.tableLabel)}</strong></td>
       <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}${i.note ? `<br><span class="muted o-note">Note: ${esc(i.note)}</span>` : ''}`).join('<br>')}</td>
       <td data-label="Total" class="num">${fmt(o.total)}</td>
-      <td data-label="Payment">${o.payment?.state === 'void' ? `<strong>VOID</strong><br><span class="muted">Paid, then cancelled. Refund the guest.</span>` : o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
+      <td data-label="Payment">${o.payment?.state === 'void' ? `<strong>VOID</strong><br><span class="muted">Paid, then cancelled. Refund the guest.</span>` : o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span><br><button class="btn small ghost" type="button" data-undo="${esc(o.id)}">Undo</button>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
       <td data-label="Status">${statusCell(o)}</td></tr>`).join('')}</tbody></table>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
     : `<div class="empty-row">${allOrders.length ? 'No orders with this status.' : 'No orders yet. Place one as a guest and it will show up here.'}</div>`;
 }
@@ -199,9 +226,18 @@ $('#ordersBox').addEventListener('click', async e => {
   if (e.target.closest('#moreOrders')) { loadOlder(); return; }
   const st = e.target.closest('[data-status]');
   if (st) { st.disabled = true; setOrderStatus(st.dataset.status, st.dataset.to, () => { st.disabled = false; }); return; }
+  const u = e.target.closest('[data-undo]');
+  if (u) {
+    const uo = allOrders.find(x => x.id === u.dataset.undo);
+    if (!confirm(`Undo the collected payment${uo ? ' for ' + uo.tableLabel + ' (' + fmt(uo.total) + ')' : ''}?\n\nThe order goes back to "not yet paid". Use this only if Confirm collected was pressed by mistake.`)) return;
+    u.disabled = true;
+    const r = await send(UI.R('/orders/' + encodeURIComponent(u.dataset.undo) + '/undo-payment'), 'POST');
+    if (r.ok) load(); else { u.disabled = false; alert(r.data?.error || 'Could not undo. Try again.'); if (r.data?.code) load(); }
+    return;
+  }
   const c = e.target.closest('[data-confirm]'); if (!c) return;
   const co = allOrders.find(x => x.id === c.dataset.confirm);
-  if (!confirm(`Confirm that ${co ? fmt(co.total) + ' was collected for ' + co.tableLabel + ' (' + co.id + ')' : c.dataset.confirm}?\n\nIt can only be reversed by voiding the order.`)) return;
+  if (!confirm(`Confirm that ${co ? fmt(co.total) + ' was collected for ' + co.tableLabel + ' (' + co.id + ')' : c.dataset.confirm}?\n\nA manager can undo it from this list if it was a mistake.`)) return;
   c.disabled = true;
   const { ok, data } = await send(UI.R('/orders/' + encodeURIComponent(c.dataset.confirm) + '/confirm-payment'), 'POST');
   if (ok) load();
@@ -505,9 +541,72 @@ async function loadAccount() {
     acctMsg('kitchenMsg', ok, ok ? 'Kitchen password set. Kitchen screens must sign in again.' : (d.error || 'Could not set it.'));
   };
 }
+
+// --- Sales report (backend /report/range) ---
+const lagosDay = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+const shiftDay = (iso, n) => lagosDay(new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400e3));
+const hourWord = h => (h % 12 || 12) + (h < 12 ? ' am' : ' pm');
+function repErr(m, el) { $('#repErr').textContent = m || ''; $('#repErr').hidden = !m; if (m && el) el.focus(); }
+function repQuery() { return 'from=' + encodeURIComponent($('#repFrom').value) + '&to=' + encodeURIComponent($('#repTo').value); }
+function repCheck() {
+  const f = $('#repFrom').value, t = $('#repTo').value;
+  if (!f) { repErr('Choose a start date.', $('#repFrom')); return false; }
+  if (!t) { repErr('Choose an end date.', $('#repTo')); return false; }
+  if (f > t) { repErr('The start date must not be after the end date.', $('#repFrom')); return false; }
+  if ((Date.parse(t) - Date.parse(f)) / 86400e3 + 1 > 92) { repErr('Pick up to 92 days at a time.', $('#repTo')); return false; }
+  repErr(''); return true;
+}
+async function loadReport() {
+  if (!repCheck()) return;
+  $('#repCsv').href = UI.R('/report/range') + '?' + repQuery() + '&format=csv';
+  const btn = $('#repGo'); btn.disabled = true; btn.textContent = 'Loading…';
+  const { ok, data } = await api(UI.R('/report/range') + '?' + repQuery());
+  btn.disabled = false; btn.textContent = 'Show report';
+  if (!ok) { repErr(data.error || 'Could not load the report. Try again.'); return; }
+  const t = data.totals, tile = (l, v, n) => `<div class="a-tile"><span class="a-tile__value">${v}</span><span class="a-tile__label">${l}</span>${n ? `<span class="muted">${n}</span>` : ''}</div>`;
+  const maxH = Math.max(1, ...(data.busiestHours || []).map(h => h.orders));
+  $('#repOut').innerHTML =
+    `<div class="a-summary" aria-label="Totals">${tile('Collected', fmt(t.collectedTotal), t.collectedCount + ' payment' + (t.collectedCount === 1 ? '' : 's'))}${tile('Orders placed', t.placed, '')}${tile('Cancelled', t.cancelled, '')}</div>` +
+    `<h3 style="margin:22px 0 8px">Day by day</h3><div class="panel">${data.daily.some(d => d.placed || d.collectedCount) ? `<table class="dt"><thead><tr><th scope="col">Date</th><th scope="col">Orders</th><th scope="col">Cancelled</th><th scope="col">Payments</th><th scope="col">Collected</th></tr></thead><tbody>` +
+      data.daily.map(d => `<tr><td data-label="Date">${esc(d.date)}</td><td data-label="Orders" class="num">${d.placed}</td><td data-label="Cancelled" class="num">${d.cancelled}</td><td data-label="Payments" class="num">${d.collectedCount}</td><td data-label="Collected" class="num">${fmt(d.collectedTotal)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No orders in these dates.</div>'}</div>` +
+    `<h3 style="margin:22px 0 8px">Best dishes</h3><div class="panel">${data.topItems.length ? `<table class="dt"><thead><tr><th scope="col">Dish</th><th scope="col">Sold</th><th scope="col">Sales</th></tr></thead><tbody>` + data.topItems.map(i => `<tr><td data-label="Dish"><b>${esc(i.name)}</b></td><td data-label="Sold" class="num">${i.qty}</td><td data-label="Sales" class="num">${fmt(i.revenue)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No dishes sold in these dates.</div>'}</div>` +
+    `<h3 style="margin:22px 0 8px">Busiest hours</h3><div class="panel pad">${data.busiestHours.length ? `<ul class="rep-hours">` + data.busiestHours.map(h => `<li><span>${hourWord(h.hour)}</span><i style="width:${Math.max(4, Math.round(h.orders / maxH * 100))}%" aria-hidden="true"></i><b>${h.orders} order${h.orders === 1 ? '' : 's'}</b></li>`).join('') + '</ul>' : '<p class="muted" style="margin:0">No orders in these dates.</p>'}</div>` +
+    `<h3 style="margin:22px 0 8px">Who collected payments</h3><div class="panel">${data.byStaff.length ? `<table class="dt"><thead><tr><th scope="col">Login</th><th scope="col">Payments</th><th scope="col">Collected</th></tr></thead><tbody>` + data.byStaff.map(x => `<tr><td data-label="Login"><b>${esc(x.by)}</b></td><td data-label="Payments" class="num">${x.count}</td><td data-label="Collected" class="num">${fmt(x.total)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No payments collected in these dates.</div>'}</div>`;
+}
+$('#repForm').onsubmit = (e) => { e.preventDefault(); loadReport(); };
+$('#repQuick').onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; const to = lagosDay(); $('#repTo').value = to; $('#repFrom').value = shiftDay(to, -Number(b.dataset.d)); loadReport(); };
+{ const to = lagosDay(); $('#repTo').value = to; $('#repFrom').value = shiftDay(to, -6); $('#repCsv').href = UI.R('/report/range') + '?' + repQuery() + '&format=csv'; }
+$('#repFrom').onchange = $('#repTo').onchange = () => { $('#repCsv').href = UI.R('/report/range') + '?' + repQuery() + '&format=csv'; };
+$('#repCsv').onclick = (e) => { if (!repCheck()) e.preventDefault(); };
+
+// --- Staff logins (backend /staff) ---
+const ROLE_WORD = { manager: 'Manager', waiter: 'Waiter', kitchen: 'Kitchen' };
+function stMsg(ok, text) { $('#stMsg').innerHTML = text ? (ok ? `<span class="saved">${icon('check')}${esc(text)}</span>` : `<span class="muted" style="color:var(--paprika-deep)">${esc(text)}</span>`) : ''; }
+function renderStaff(list) {
+  $('#staffList').innerHTML = list.length ? `<table class="dt"><thead><tr><th scope="col">Login</th><th scope="col">Role</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>` +
+    list.map(a => `<tr><td data-label="Login"><b>${esc(a.username)}</b></td><td data-label="Role">${esc(ROLE_WORD[a.role] || a.role)}</td><td data-label="">${a.role === 'manager' ? '' : `<button class="btn small danger plainish" type="button" data-rm="${esc(a.username)}" aria-label="Remove ${esc(a.username)}">Remove</button>`}</td></tr>`).join('') + '</tbody></table>'
+    : '<div class="empty-row">No personal logins yet. Add one for each waiter and cook.</div>';
+}
+async function loadStaff() { const { ok, data } = await api(UI.R('/staff')); if (ok) renderStaff(data.staff || []); }
+$('#staffForm').onsubmit = async (e) => {
+  e.preventDefault(); stMsg(true, '');
+  const username = $('#stUser').value.trim(), password = $('#stPw').value;
+  if (!username) { stMsg(false, 'Enter a username.'); $('#stUser').focus(); return; }
+  if (password.length < 8) { stMsg(false, 'Password must be at least 8 characters.'); $('#stPw').focus(); return; }
+  const { ok, data } = await send(UI.R('/staff'), 'POST', { username, password, role: $('#stRole').value });
+  if (!ok) { stMsg(false, data.error || 'Could not add the login.'); const el = data.field && $('#' + ({ username: 'stUser', password: 'stPw', role: 'stRole' }[data.field] || '')); if (el) el.focus(); return; }
+  $('#stUser').value = ''; $('#stPw').value = ''; renderStaff(data.staff || []); stMsg(true, 'Login added.');
+};
+$('#staffList').onclick = async (e) => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  if (!confirm(`Remove the login "${b.dataset.rm}"?\n\nTheir open screens close at once. Past changes still show their name.`)) return;
+  b.disabled = true;
+  const { ok, data } = await send(UI.R('/staff/' + encodeURIComponent(b.dataset.rm)), 'DELETE');
+  if (ok) { renderStaff(data.staff || []); stMsg(true, 'Login removed.'); } else { b.disabled = false; stMsg(false, data.error || 'Could not remove it.'); }
+};
 ensureStaff({ roles: ['manager'] }).then((me) => {
   if (!me) return; // sign-in overlay is showing
-  loadAccount();
+  loadAccount(); loadStaff(); loadReport();
   $('#staffUser').textContent = me.user + ' · ' + me.role;
   wireSignOut();
   // Live events trigger a (debounced) refresh. The timer is only a safety net: slow while the live connection is up,

@@ -1109,3 +1109,4 @@ button.btn.small,.btn.small.plain{min-height:44px}
   body:has(.wa-fab:not([hidden])){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 }
 .ticket__more{margin-top:10px;display:flex;justify-content:flex-end}.t-item__name .badge{margin-left:8px}.t-item__name .btn.small{margin-left:8px}
+.rep-hours{list-style:none;margin:0;padding:0;display:grid;gap:10px}.rep-hours li{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:12px}.rep-hours i{display:block;height:12px;border-radius:99px;background:var(--grass,#1f7a4d)}.rep-hours b{font-weight:650;white-space:nowrap}
