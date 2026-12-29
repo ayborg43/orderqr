@@ -1736,6 +1736,62 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     });
   }
 
+  // --- sales report over a date range (manager): per day, best dishes, busiest hours, staff; JSON or CSV ---
+  if (req.method === "GET" && p === "/report/range") {
+    if (!staffOnly(["manager"])) return;
+    const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: APP_TZ }) : "");
+    const today = day(new Date().toISOString());
+    const bad = (m, field) => json(res, 400, { error: m, field });
+    const okDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+    const to = String(url.searchParams.get("to") || today);
+    if (!okDate(to)) return bad("Use an end date like 2026-12-28.", "to");
+    const from = String(url.searchParams.get("from") || day(new Date(Date.parse(to) - 29 * 86400e3).toISOString()));
+    if (!okDate(from)) return bad("Use a start date like 2026-12-01.", "from");
+    if (from > to) return bad("The start date must not be after the end date.", "from");
+    const span = Math.round((Date.parse(to) - Date.parse(from)) / 86400e3) + 1;
+    if (span > 92) return bad("Pick up to 92 days at a time.", "to");
+    let pool_ = rest.orders;
+    if (archivedOf(slug).orders && pool) {
+      const lo = new Date(Date.parse(from) - 2 * 86400e3).toISOString(), hi = new Date(Date.parse(to) + 3 * 86400e3).toISOString();
+      const { rows } = await pool.query("SELECT data FROM orders WHERE slug = $1 AND data->>'createdAt' >= $2 AND data->>'createdAt' < $3", [slug, lo, hi]);
+      const have = new Set(pool_.map((o) => o.id));
+      pool_ = pool_.concat(rows.map((r) => r.data).filter((o) => !have.has(o.id)));
+    }
+    const inRange = (d) => d >= from && d <= to;
+    const days = {};
+    for (let i = 0; i < span; i++) days[day(new Date(Date.parse(from) + i * 86400e3).toISOString())] = { date: "", placed: 0, cancelled: 0, collectedCount: 0, collectedTotal: 0 };
+    for (const [d, e] of Object.entries(days)) e.date = d;
+    const items = {}, hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, orders: 0 })), staff = {};
+    for (const o of pool_) {
+      const d = day(o.createdAt);
+      if (inRange(d) && days[d]) {
+        days[d].placed++;
+        if (o.status === "Cancelled") days[d].cancelled++;
+        else {
+          hours[Number(new Date(o.createdAt).toLocaleString("en-GB", { timeZone: APP_TZ, hour: "2-digit", hour12: false })) % 24].orders++;
+          for (const i of o.items || []) { const e = (items[i.name] ||= { name: i.name, qty: 0, revenue: 0 }); e.qty += i.qty; e.revenue = money(e.revenue + (Number(i.lineTotal) || 0)); }
+        }
+      }
+      if (o.payment?.state === "paid") {
+        const c = day(o.payment.confirmedAt);
+        if (inRange(c) && days[c]) {
+          days[c].collectedCount++; days[c].collectedTotal = money(days[c].collectedTotal + (Number(o.total) || 0));
+          const k = o.payment.confirmedBy || "unknown"; const e = (staff[k] ||= { by: k, count: 0, total: 0 }); e.count++; e.total = money(e.total + (Number(o.total) || 0));
+        }
+      }
+    }
+    const daily = Object.values(days);
+    const totals = { placed: daily.reduce((t, e) => t + e.placed, 0), cancelled: daily.reduce((t, e) => t + e.cancelled, 0), collectedCount: daily.reduce((t, e) => t + e.collectedCount, 0), collectedTotal: money(daily.reduce((t, e) => t + e.collectedTotal, 0)) };
+    if (url.searchParams.get("format") === "csv") {
+      const cell = (v) => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+      const rows = [["Date", "Orders placed", "Cancelled", "Payments collected", "Collected (NGN)"], ...daily.map((e) => [e.date, e.placed, e.cancelled, e.collectedCount, e.collectedTotal]), ["Total", totals.placed, totals.cancelled, totals.collectedCount, totals.collectedTotal]];
+      res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="sales-${from}-to-${to}.csv"`, "Cache-Control": "private, no-store" });
+      return res.end(rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n");
+    }
+    const ranked = Object.values(items).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
+    return json(res, 200, { from, to, timezone: APP_TZ, days: span, totals, daily, topItems: ranked.slice(0, 20), busiestHours: hours.filter((h) => h.orders).sort((a, b) => b.orders - a.orders || a.hour - b.hour).slice(0, 5), byStaff: Object.values(staff).sort((a, b) => b.total - a.total) });
+  }
+
   // --- settings (manager) ---
   if (req.method === "PATCH" && p === "/settings") {
     if (!staffOnly(["manager"])) return;
