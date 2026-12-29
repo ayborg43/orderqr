@@ -76,11 +76,12 @@ test('pricing: a tab per mode, restaurant prices exact, other modes have no plac
   assert.match(p, /href="\/#modes"/);
 });
 
-test('terms and privacy carry a clearly marked draft section for the legal reviewer, and Fees wording is untouched', () => {
+test('terms and privacy cover Share a menu and Events without any draft label', () => {
   for (const f of ['terms.html', 'privacy.html']) {
     const h = read(f);
-    assert.match(h, /id="draft-modes"/); assert.match(h, /DRAFT for the legal reviewer/); assert.match(h, /Not yet part of/);
+    assert.match(h, /Share a menu and Events/); assert.ok(!/DRAFT|legal reviewer|staging site only|Not yet part of/i.test(h), f);
   }
+  assert.match(read('privacy.html'), /ChopCue keeps them with the order/);
 });
 
 test('QA fixes: sign-up wording follows the mode, plan page counts items or events, no "0 tables"', () => {
