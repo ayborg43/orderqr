@@ -1263,3 +1263,5 @@ button.cal__c{cursor:pointer;font-weight:700}
 .ord{margin-bottom:12px}.ord__lines{margin:8px 0;padding-left:20px;overflow-wrap:anywhere}
 .ord__foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .field>.inline-err{margin:6px 0 0}
+
+.n-plan__yearly{margin:-6px 0 12px;color:#4a5b4f;font-size:14px}

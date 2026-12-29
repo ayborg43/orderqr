@@ -69,8 +69,7 @@ test('super admin can set the Share a menu and Events plan limits and prices', (
 test('pricing: a tab per mode, restaurant prices exact, other modes marked to be confirmed', () => {
   const p = read('pricing.html');
   for (const t of ['t-restaurant', 't-shop', 't-events']) assert.ok(p.includes('id="' + t + '"'), t);
-  assert.equal((p.match(/Prices to be confirmed/g) || []).length, 2);
-  assert.match(p, /to be confirmed/);
+  assert.equal((p.match(/Placeholder prices\./g) || []).length, 2);
   const site = read('site.js');
   for (const [n, price] of [['Starter', 10000], ['Standard', 15000], ['Large', 30000]]) assert.match(site, new RegExp(price)); // restaurant prices untouched
   assert.match(p, /Which mode should I pick\?/);
@@ -138,4 +137,13 @@ test('QA round 2: shop WhatsApp uses waNum, month names, quote error clears, no 
   assert.match(p, /data-for="restaurant">Waiters collect payment in person/);
   assert.match(p, /aria-label="Operate" data-for="restaurant"/);
   assert.match(rd('admin.html'), /ordChanged/);
+});
+
+test('pricing page: Share a menu and Events plan cards are built from the server, no prices written on the page', () => {
+  const p = readFileSync(new URL('../public/pricing.html', import.meta.url), 'utf8');
+  assert.match(p, /\/api\/billing\/plans\?mode=/);
+  assert.match(p, /id="plans-shop"/); assert.match(p, /id="plans-events"/);
+  assert.ok(!/₦5,000|₦10,000|500 items|100 confirmed/.test(p), 'no hard-coded mode prices');
+  const j = readFileSync(new URL('../public/site.js', import.meta.url), 'utf8');
+  assert.match(j, /fetch\('\/api\/billing\/plans'\)/);
 });
