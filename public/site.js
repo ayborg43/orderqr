@@ -9,7 +9,7 @@
      - onlinePayment   : set to true on the day the Paystack keys are live. Until then the pages say "Online payment opens soon".
      - plans[].price   : Naira per month. null = "price to be confirmed" placeholder, shown as such on the page.
      - plans[].yearly  : optional Naira per year. If any plan sets it, a Monthly/Yearly switch appears.
-     - plans[].tables  : keep equal to the backend limits (BILLING_PLANS in billing.js) once billing is on. */
+     - plans[].tables  : fallback only. The live limits and prices come from /api/billing/plans on the server. */
 (() => {
   const SITE = {
     brand: 'ChopCue',
@@ -146,7 +146,7 @@
     const card = (p, k, featured) => '<article class="n-plan' + (featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
       (featured ? '<span class="n-plan__tag">' + esc(c.paid.tag) + '</span>' : '') + '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(blurbOf(p, k)) + '</p>' +
       (k === 'free' ? '<p class="n-plan__price">' + money(0) + '<small>free forever \u00b7 up to ' + esc(limLabel(p)) + '</small></p>'
-        : '<p class="n-plan__price">' + money(p.monthly) + '<small>per month \u00b7 placeholder price</small></p><p class="n-plan__yearly">or ' + money(p.annual) + ' a year (2 months free)</p>') +
+        : '<p class="n-plan__price">' + money(p.monthly) + '<small>per month</small></p><p class="n-plan__yearly">or ' + money(p.annual) + ' a year (2 months free)</p>') +
       '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>Up to ' + esc(limLabel(p)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
         : c.free.feats.map((f) => '<li>' + esc(f) + '</li>').join('')) + '</ul>' +
       '<a class="n-btn ' + (featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + c.href + '">' + esc(c.cta) + '</a></article>';
@@ -159,7 +159,8 @@
       fetch('/api/billing/plans?mode=' + mode).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((d) => {
         const plans = (d && d.plans) || []; if (!plans.length) throw 0;
         box.innerHTML = modeCards(mode, plans);
-        const free = plans.find((p) => p.monthly === 0), paid = plans.find((p) => p.monthly > 0);
+        const free = plans.find((p) => p.monthly === 0), paidList = plans.filter((p) => p.monthly > 0), paid = paidList[paidList.length - 1];
+        document.querySelectorAll('[data-paid-all="' + mode + '"]').forEach((e) => { if (paidList.length) e.textContent = paidList.map((p) => p.name + ' allows up to ' + limLabel(p)).join(', ') + '.'; });
         document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + limLabel(free); });
         document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + limLabel(paid); });
       }).catch(() => { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; });

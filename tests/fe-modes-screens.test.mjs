@@ -63,13 +63,13 @@ test('screens use the real routes: no "not available on this server yet" text an
 
 test('super admin can set the Share a menu and Events plan limits and prices', () => {
   const s = read('superadmin-billing.html');
-  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
+  for (const t of ['modePlans', 'mpFreeItems', 'mpPaidItems', 'mpShopPrice', 'mpFreeEv', 'mpPaidEv', 'mpEvPrice', 'mpBasicItems', 'mpBasicShopPrice', 'mpBasicEv', 'mpBasicEvPrice', 'basicMonthly', 'basicItems', 'basicEventsPerMonth', 'freeEventsPerMonth', 'paidMonthly']) assert.ok(s.includes(t), t);
 });
 
-test('pricing: a tab per mode, restaurant prices exact, other modes marked to be confirmed', () => {
+test('pricing: a tab per mode, restaurant prices exact, other modes have no placeholder notes', () => {
   const p = read('pricing.html');
   for (const t of ['t-restaurant', 't-shop', 't-events']) assert.ok(p.includes('id="' + t + '"'), t);
-  assert.equal((p.match(/Placeholder prices\./g) || []).length, 2);
+  assert.ok(!/Placeholder prices|working numbers|prices are placeholders/.test(p) && !/[Pp]laceholder price/.test(read('site.js')) && !/Placeholder prices/.test(read('index.html')), 'placeholder notes are gone');
   const site = read('site.js');
   for (const [n, price] of [['Starter', 10000], ['Standard', 15000], ['Large', 30000]]) assert.match(site, new RegExp(price)); // restaurant prices untouched
   assert.match(p, /Which mode should I pick\?/);
@@ -149,4 +149,13 @@ test('pricing page: Share a menu and Events plan cards are built from the server
   assert.ok(!/₦5,000|₦10,000|500 items|100 confirmed/.test(p), 'no hard-coded mode prices');
   const j = readFileSync(new URL('../public/site.js', import.meta.url), 'utf8');
   assert.match(j, /fetch\('\/api\/billing\/plans'\)/);
+});
+
+test('Menu orders show customer name, WhatsApp, call link and note; FAQ uses the top plan', () => {
+  const s = read('shop-admin.html');
+  for (const t of ['o.name', 'o.phone', 'o.note', 'M.waNum(phone)', 'https://wa.me/', 'tel:', 'No customer details']) assert.ok(s.includes(t), t);
+  const j = read('site.js'), p = read('pricing.html');
+  assert.ok(!/PLAN_TABLES_/.test(j), 'stale comment gone');
+  assert.match(j, /paidList\[paidList\.length - 1\]/);
+  assert.match(p, /data-paid-all="shop"/); assert.match(p, /data-paid-all="events"/);
 });
