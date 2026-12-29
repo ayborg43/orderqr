@@ -12,11 +12,12 @@ test('home page asks "What do you run?" with three mode cards', () => {
   assert.match(h, /href="\/events\.html"/);
 });
 
-test('mode preview pages are marked preview and kept out of search', () => {
+test('mode pages are live (no Preview banner), still kept out of search while on staging', () => {
   for (const f of ['share-a-menu.html', 'events.html']) {
     const p = read(f);
     assert.match(p, /<meta name="robots" content="noindex">/);
-    assert.match(p, /<b>Preview\.<\/b>/);
+    assert.doesNotMatch(p, /n-prevbar|<b>Preview\.<\/b>/);
+    assert.match(p, /href="\/signup\?mode=(shop|events)"/);
     assert.match(p, /<h1 /);
   }
 });

@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import QRCode from "qrcode";
 import { startServer } from "./helpers.mjs";
 
-const PORT = 3197;
-const base = `http://localhost:${PORT}`;
+let base;
 let srv;
 
 // Rebuild the module matrix from the SVG our /qr endpoint returns.
@@ -40,7 +39,8 @@ const encodes = async (query, expectedUrl, cookie = srv.cookie) => {
 };
 
 before(async () => {
-  srv = await startServer(PORT, { env: { PUBLIC_BASE_URL: "https://chopcue.com.ng" } });
+  srv = await startServer(0, { env: { PUBLIC_BASE_URL: "https://chopcue.com.ng" } });
+  base = srv.base;
 });
 after(() => srv?.stop());
 

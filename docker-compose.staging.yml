@@ -1,0 +1,67 @@
+# STAGING ONLY. A private test copy of ChopCue, deployed by Dokploy from the `staging` branch.
+# Separate image, volumes, database and secrets from production. No payments, no outgoing email.
+# Do not merge this file or the `staging` branch into main.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chopcue-staging:latest # never chopcue:latest, that is the production image
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      stg-db:
+        condition: service_healthy
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgres://orderqr:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@stg-db:5432/orderqr
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      SUPERADMIN_USER: ${SUPERADMIN_USER:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      BILLING_ENABLED: "0"
+      PUBLIC_BASE_URL: https://${STAGING_HOST:?Set STAGING_HOST}
+    volumes:
+      - stg-data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+    # The web address and certificate are set in Dokploy (Domains). Dokploy adds the router labels on deploy.
+    # This middleware keeps search engines away; the Dokploy domain refers to it by name.
+    labels:
+      - traefik.http.middlewares.chopcue-staging-noindex.headers.customresponseheaders.X-Robots-Tag=noindex, nofollow
+    networks:
+      - dokploy-network
+      - default
+
+  stg-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: orderqr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: orderqr
+    volumes:
+      - stg-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderqr -d orderqr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  stg-data:
+  stg-db-data:
+
+networks:
+  dokploy-network:
+    external: true

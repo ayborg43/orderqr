@@ -37,19 +37,33 @@
 <main class="n-in signup">
   <div class="signup__intro">
     <p class="n-kicker">Get started</p>
-    <h1>Create your restaurant</h1>
-    <p class="n-sub">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up. Every new restaurant starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (up to 5 tables, free forever).</p>
+    <h1 id="h1">Create your restaurant</h1>
+    <p class="n-sub" id="intro">Each restaurant gets its own address, menu, tables, QR codes and staff logins. You can change the menu and add tables after signing up. Every new restaurant starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (up to 5 tables, free forever).</p>
     <ul class="n-checks signup__points">
-      <li><span data-ic="checkCircle"></span> A menu builder with photos, prices and categories</li>
-      <li><span data-ic="checkCircle"></span> Printable QR cards for every table</li>
-      <li><span data-ic="checkCircle"></span> Kitchen display and admin dashboard</li>
+      <li data-m="restaurant"><span data-ic="checkCircle"></span> A menu builder with photos, prices and categories</li>
+      <li data-m="restaurant"><span data-ic="checkCircle"></span> Printable QR cards for every table</li>
+      <li data-m="restaurant"><span data-ic="checkCircle"></span> Kitchen display and admin dashboard</li>
+      <li data-m="shop"><span data-ic="checkCircle"></span> Items with photos, prices and a sold-out switch</li>
+      <li data-m="shop"><span data-ic="checkCircle"></span> One link and QR code to share anywhere</li>
+      <li data-m="shop"><span data-ic="checkCircle"></span> Orders arrive in your WhatsApp. No tables, no kitchen screen</li>
+      <li data-m="events"><span data-ic="checkCircle"></span> Packages, a public enquiry form and a quote for each enquiry</li>
+      <li data-m="events"><span data-ic="checkCircle"></span> Deposit and balance records, calendar and checklist</li>
+      <li data-m="events"><span data-ic="checkCircle"></span> Staff, suppliers and a shopping list. No tables, no kitchen screen</li>
     </ul>
-    <p class="muted signup__note">Guests order from the table; a waiter collects payment in person, and confirmed orders unlock invoice and receipt downloads for the guest. Already have a restaurant? <a href="/login">Log in</a>.</p>
+    <p class="muted signup__note" id="note">Guests order from the table; a waiter collects payment in person, and confirmed orders unlock invoice and receipt downloads for the guest. Already have a restaurant? <a href="/login">Log in</a>.</p>
   </div>
 
   <form class="hub__card signup__form" id="form" novalidate>
+    <fieldset class="modepick">
+      <legend>What do you run?</legend>
+      <div class="modepick__row">
+        <label class="modepick__opt"><input type="radio" name="mode" value="restaurant" checked><span><b>Restaurant</b><small>Guests order from their table. Kitchen screen, tables and QR cards.</small></span></label>
+        <label class="modepick__opt"><input type="radio" name="mode" value="shop"><span><b>Share a menu</b><small>One link and QR. Customers send their order to your WhatsApp.</small></span></label>
+        <label class="modepick__opt"><input type="radio" name="mode" value="events"><span><b>Events</b><small>Packages, enquiries, quotes and deposits for caterers and planners.</small></span></label>
+      </div>
+    </fieldset>
     <div class="fld">
-      <label for="name">Restaurant name</label>
+      <label for="name" id="nameLbl">Restaurant name</label>
       <input type="text" id="name" name="organization" maxlength="60" autocomplete="organization" required aria-describedby="e-name" placeholder="Lagos Grill House">
       <p class="field-err" id="e-name" aria-live="polite"></p>
     </div>
@@ -84,14 +98,14 @@
         <p class="field-err" id="e-email" aria-live="polite"></p>
       </div>
 
-      <div class="fld">
+      <div class="fld" id="tablesFld">
         <label for="tables">Number of tables</label>
         <input type="text" id="tables" name="tables" value="10" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" aria-describedby="h-tables e-tables">
         <p class="hint" id="h-tables">Between 1 and 30. Your 14-day free trial includes up to 30 tables. After the trial, the Free plan has up to 5 tables. You can add more on a paid plan.</p>
         <p class="field-err" id="e-tables" aria-live="polite"></p>
       </div>
 
-      <div class="fld">
+      <div class="fld" id="kitchenFld">
         <label for="kitchenPassword">Kitchen screen password <em>(optional)</em></label>
         <div class="pwrow"><input type="password" id="kitchenPassword" name="kitchen-password" maxlength="200" autocomplete="new-password" aria-describedby="h-kitchen e-kitchenPassword"><button class="pwtoggle" type="button" data-for="kitchenPassword" aria-pressed="false" aria-label="Show kitchen password">Show</button></div>
         <p class="hint" id="h-kitchen">Kitchen staff sign in as <b>kitchen</b> with this, without admin access. Must differ from yours.</p>
@@ -99,7 +113,7 @@
       </div>
     </div>
 
-    <p class="legal__agree">By creating a restaurant you agree to the <a href="/terms">Terms of Service</a> and confirm you have read the <a href="/privacy">Privacy Policy</a>.</p>
+    <p class="legal__agree">By creating an account you agree to the <a href="/terms">Terms of Service</a> and confirm you have read the <a href="/privacy">Privacy Policy</a>.</p>
     <p class="inline-err" id="err" role="alert" hidden></p>
     <button class="btn lg block" type="submit" id="go">Create restaurant</button>
   </form>
@@ -111,17 +125,52 @@ const { $, $$, icon, send, api, esc } = UI;
 $$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
 $('#origin').textContent = location.host + '/r/';
 
+
+/* ---------- Step 1: what do you run? ---------- */
+let freeSay = { shop: 'a small number of items', events: 'a few confirmed events a month' };
+const MODES = {
+  restaurant: { title: 'Create your restaurant', who: 'restaurant', h1: 'Create your restaurant', name: 'Restaurant name', ph: 'Lagos Grill House', btn: 'Create restaurant', pre: '/r/' },
+  shop: { title: 'Create your shop link', who: 'business', h1: 'Create your shop link', name: 'Business name', ph: 'Mama Put Kitchen', btn: 'Create my shop link', pre: '/r/' },
+  events: { title: 'Create your events page', who: 'business', h1: 'Create your events page', name: 'Business name', ph: 'Zaza Events and Catering', btn: 'Create my events page', pre: '/r/' },
+};
+const INTRO = {
+  restaurant: $('#intro').innerHTML, note: $('#note').innerHTML,
+};
+const introFor = (m) => m === 'shop'
+  ? 'Your business gets its own link, a page with your items and photos, and a basket that sends each order to your WhatsApp. You can add items and photos after signing up. Every new account starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (' + freeSay.shop + ', free forever).'
+  : 'Your business gets its own link, a public enquiry form, packages, quotes, a calendar and a checklist for each event. You can add packages and dishes after signing up. Every new account starts with a 14-day free trial, no card needed. Afterwards you can pick a paid plan or move to the Free plan (' + freeSay.events + ', free forever).';
+const noteFor = (m) => m === 'shop'
+  ? 'Customers choose items on your page and send the order to your WhatsApp. You agree payment and delivery with them directly. Already have an account? <a href="/login">Log in</a>.'
+  : 'Customers send an enquiry, and you reply with a quote. Deposits and balances are records you keep; ChopCue does not take payment for you. Already have an account? <a href="/login">Log in</a>.';
+const modeNow = () => $('input[name=mode]:checked').value;
+function applyMode() {
+  const m = modeNow(), c = MODES[m], rest = m === 'restaurant';
+  $('#h1').textContent = c.h1; $('#nameLbl').textContent = c.name; $('#name').placeholder = c.ph; $('#go').textContent = c.btn;
+  document.title = c.title + ' · ChopCue';
+  $('#intro').innerHTML = rest ? INTRO.restaurant : esc(introFor(m)); $('#note').innerHTML = rest ? INTRO.note : noteFor(m);
+  $('#tablesFld').hidden = !rest; $('#kitchenFld').hidden = !rest;
+  $$('.signup__points li').forEach((li) => { li.hidden = li.dataset.m && li.dataset.m !== m; });
+  try { history.replaceState(null, '', m === 'restaurant' ? location.pathname : '?mode=' + m); } catch {}
+}
+{ const q = new URLSearchParams(location.search).get('mode'); const el = q && $('input[name=mode][value="' + q + '"]'); if (el) el.checked = true; }
+$$('input[name=mode]').forEach((r) => r.addEventListener('change', applyMode));
+// Free-plan wording comes from the plans the server really offers, so it never goes stale.
+['shop', 'events'].forEach((m) => api('/api/billing/plans?mode=' + m).then((r) => {
+  const list = r.ok && (Array.isArray(r.data) ? r.data : r.data.plans); const f = list && list.find((p) => p.monthly === 0);
+  if (f && f.limit && f.limit.label) { freeSay[m] = 'up to ' + f.limit.label; if (modeNow() === m) applyMode(); }
+}).catch(() => {}));
+
 /* ---------- Rules (the server enforces the same ones) ---------- */
 const USER_BAD = /[^A-Za-z0-9._-]/g;
 const SLUG_OK = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RULES = {
-  name: (v) => { v = v.trim(); return v.length < 2 || v.length > 60 ? 'Enter your restaurant name (2–60 characters).' : ''; },
+  name: (v) => { v = v.trim(); return v.length < 2 || v.length > 60 ? 'Enter your ' + (modeNow() === 'restaurant' ? 'restaurant' : 'business') + ' name (2–60 characters).' : ''; },
   slug: (v) => !v ? 'Choose a web address.' : (v.length < 3 || v.length > 40 || !SLUG_OK.test(v)) ? 'Use 3–40 letters, numbers and single hyphens.' : slugState.bad && slugState.slug === v ? slugState.bad : '',
   username: (v) => /\s/.test(v) ? 'Username can’t contain spaces.' : /^kitchen(-screen)?$/i.test(v) ? 'That username is kept for the kitchen screen.' : !/^[A-Za-z0-9._-]{3,32}$/.test(v) ? 'Use 3–32 letters, numbers, dots, dashes or underscores.' : '',
   password: (v) => v.length < 8 ? 'Password must be at least 8 characters.' : '',
   email: (v) => !v.trim() ? 'Enter your email address.' : /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Enter a valid email address.',
-  tables: (v) => { const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 30 ? 'Enter a whole number from 1 to 30. The free trial includes up to 30 tables.' : ''; },
-  kitchenPassword: (v) => !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
+  tables: (v) => { if (modeNow() !== 'restaurant') return ''; const n = Number(v); return !/^\d{1,2}$/.test(v.trim()) || n < 1 || n > 30 ? 'Enter a whole number from 1 to 30. The free trial includes up to 30 tables.' : ''; },
+  kitchenPassword: (v) => modeNow() !== 'restaurant' || !v ? '' : v.length < 8 ? 'Kitchen password must be at least 8 characters.' : v === $('#password').value ? 'Use a different password from your own.' : '',
 };
 // The hint promises a reset link only when this server can actually send email.
 UI.platform().then((p) => {
@@ -209,22 +258,23 @@ $('#form').onsubmit = async (e) => {
   let first = null;
   FIELDS.forEach((id) => { touched.add(id); if (validate(id) && !first) first = id; });
   if (first) { $('#' + first).focus(); $('#' + first).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Creating…';
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Creating…'; const label = MODES[modeNow()].btn;
   try {
     const { ok, data } = await send('/api/restaurants', 'POST', {
       name: $('#name').value.trim(), slug: $('#slug').value, username: $('#username').value,
-      password: $('#password').value, kitchenPassword: $('#kitchenPassword').value, email: $('#email').value.trim(),
-      tables: Number($('#tables').value),
+      password: $('#password').value, kitchenPassword: modeNow() === 'restaurant' ? $('#kitchenPassword').value : '', email: $('#email').value.trim(),
+      tables: Number($('#tables').value), mode: modeNow(),
     });
     if (ok) { location.href = data.adminUrl; return; }
-    btn.disabled = false; btn.textContent = 'Create restaurant';
+    btn.disabled = false; btn.textContent = label;
     if (data.field && FIELDS.includes(data.field)) { setError(data.field, data.error); $('#' + data.field).focus(); }
-    else fail(data.error || 'Could not create the restaurant. Try again.');
+    else fail(data.error || 'Could not create your account. Try again.');
   } catch {
-    btn.disabled = false; btn.textContent = 'Create restaurant';
+    btn.disabled = false; btn.textContent = label;
     fail('Couldn’t reach the server. Check your connection and try again.');
   }
 };
+applyMode();
 </script>
 </body>
 </html>

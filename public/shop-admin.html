@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<meta name="robots" content="noindex, nofollow">
+<title>Your shop · ChopCue</title>
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css?v=17">
+</head>
+<body>
+<main class="wrap">
+  <h1 class="sr">Your shop</h1>
+  <div id="notice"></div>
+
+  <section class="a-sec" id="share">
+    <div class="a-sec__head"><div><h2>Share your menu</h2><p class="muted">Customers open this link, pick items and send the order to your WhatsApp.</p></div></div>
+    <div class="panel pad" id="shareBox"></div>
+  </section>
+
+  <section class="a-sec" id="items">
+    <div class="a-sec__head"><div><h2>Items</h2><p class="muted">Add what you sell, with a photo and price. Switch an item to sold out and customers can no longer add it.</p></div>
+      <button class="btn secondary" type="button" id="addItem"></button></div>
+    <p class="inline-err" id="limitNote" role="status" hidden></p>
+    <div id="itemsBox"></div>
+  </section>
+
+  <section class="a-sec" id="orders">
+    <div class="a-sec__head"><div><h2>Menu orders</h2><p class="muted">The last orders customers sent to your WhatsApp. If an order will not happen, cancel it here and counted items go back into stock.</p></div></div>
+    <p class="inline-err" id="ordErr" role="alert" hidden></p><p class="saved" id="ordOk" role="status" hidden></p>
+    <div id="ordersBox"></div>
+  </section>
+
+  <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Count what you have. Low items are flagged, and an item that reaches 0 is switched to sold out for you.</p></div></div><div id="stockBox"></div></section>
+
+  <section class="a-sec" id="whatsapp">
+    <div class="a-sec__head"><div><h2>WhatsApp number</h2><p class="muted">Orders open in this number. Enter a valid phone number, for example 0801 234 5678 or 2348012345678.</p></div></div>
+    <form class="panel pad" id="waForm" novalidate>
+      <div class="setrow"><label class="field" style="flex:1"><span>WhatsApp number</span><input type="text" id="wa" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="2348012345678"></label>
+        <button class="btn" type="submit" id="waSave">Save</button></div>
+      <p class="inline-err" id="waErr" role="alert" hidden></p><p class="saved" id="waOk" role="status" hidden></p>
+    </form>
+  </section>
+</main>
+<script src="/site.js"></script>
+<script src="/ui.js?v=13"></script>
+<script src="/qr.js"></script>
+<script src="/modes-ui.js?v=1"></script>
+<script>
+const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
+if (!UI.rid) location.replace('/login');
+M.frame({ kicker: 'Share a menu', sections: [['share', 'Share', 'qr'], ['items', 'Items', 'menu'], ['orders', 'Orders', 'receipt'], ['stock', 'Stock', 'sliders'], ['whatsapp', 'WhatsApp', 'bell']] });
+$('#addItem').innerHTML = icon('plus') + 'Add item';
+const CATS_DEFAULT = ['Food', 'Drinks', 'Snacks', 'Other'];
+let items = [], me = null, rest = {}, stockById = {}, bill = {};
+const photoUrl = (it, thumb) => UI.R('/photos/' + encodeURIComponent(it.id)) + '?' + (thumb ? 'size=thumb&' : '') + 'v=' + encodeURIComponent(it.photo);
+
+/* Photos: the same resize-and-upload the restaurant menu uses */
+async function shrinkPhoto(file) {
+  const src = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
+  const draw = async (max, q) => {
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return { c, blob: await new Promise((ok) => c.toBlob(ok, 'image/jpeg', q)) };
+  };
+  const big = await draw(960, 0.82); if (!big.blob) throw new Error('encode');
+  let thumb = (await draw(320, 0.72)).blob; if (thumb && thumb.size > 110000) thumb = (await draw(320, 0.5)).blob;
+  return { blob: big.blob, thumb, preview: big.c.toDataURL('image/jpeg', 0.7) };
+}
+async function uploadPhoto(id, photo) {
+  if (photo.blob) {
+    const r = await fetch(UI.R('/menu/') + encodeURIComponent(id) + '/photo', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo.blob, credentials: 'same-origin' }).catch(() => null);
+    if (!r || !r.ok) { const d = r ? await r.json().catch(() => ({})) : {}; return d.error || 'The item was saved, but the photo did not upload. Try again.'; }
+    if (photo.thumb) await fetch(UI.R('/menu/') + encodeURIComponent(id) + '/photo?size=thumb', { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: photo.thumb, credentials: 'same-origin' }).catch(() => null);
+  } else if (photo.remove) {
+    const { ok } = await send(UI.R('/menu/') + encodeURIComponent(id) + '/photo', 'DELETE');
+    if (!ok) return 'The item was saved, but the photo could not be removed.';
+  }
+  return null;
+}
+
+function renderItems() {
+  const cats = [...new Set(items.map((i) => i.category))];
+  const lim = bill.itemLimit;
+  $('#itemsBox').innerHTML = items.length ? cats.map((c) => `<div class="panel avail-group" style="margin-bottom:14px"><h3><i class="${glaze(c)}"></i>${esc(c)}</h3>
+    ${items.filter((i) => i.category === c).map((i) => { const s = stockById[i.id];
+      return `<div class="avail-row srow ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}
+      <div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)}${s !== undefined && s !== null ? ' · ' + s + ' in stock' : ''}</span></div>
+      <div class="row srow__btns" style="gap:8px;margin-left:auto"><button class="btn small ${i.available ? 'secondary' : ''}" type="button" data-sold="${esc(i.id)}" aria-pressed="${!i.available}">${i.available ? 'Mark sold out' : 'Back on'}</button><button class="btn small ghost" type="button" data-edit="${esc(i.id)}">Edit</button></div></div>`; }).join('')}</div>`).join('')
+    : '<div class="panel pad"><p class="empty-row">No items yet. Add your first one: a name, a price and a photo.</p></div>';
+  $('#addItem').disabled = lim != null && items.length >= lim;
+  $('#addItem').title = '';
+  const full = $('#addItem').disabled, note = $('#limitNote');
+  note.hidden = !full;
+  note.innerHTML = full ? icon('alert') + `<span>You have reached the limit of ${lim} items on your plan. To add more, choose a bigger plan on the <a href="/r/${esc(UI.rid)}/billing">Plan page</a>.</span>` : '';
+  $$('[data-sold]').forEach((b) => b.onclick = async () => {
+    const i = items.find((x) => x.id === b.dataset.sold); b.disabled = true;
+    const r = await send(UI.R('/menu/' + encodeURIComponent(i.id) + '/sold-out'), 'PATCH', { soldOut: !!i.available });
+    if (r.ok) i.available = !i.available; renderItems();
+  });
+  $$('[data-edit]').forEach((b) => b.onclick = () => itemSheet(items.find((x) => x.id === b.dataset.edit)));
+}
+function itemSheet(it) {
+  const isNew = !it; let photo = { blob: null, thumb: null, remove: false };
+  const cats = [...new Set([...CATS_DEFAULT, ...items.map((i) => i.category)])];
+  const d = M.sheet(isNew ? 'Add item' : 'Edit item', `<div class="formgrid">
+    <label class="field span2"><span>Name</span><input type="text" id="iName" maxlength="80" required value="${esc(it?.name || '')}"></label>
+    <label class="field span2"><span>Description <em>(optional)</em></span><textarea id="iDesc" maxlength="200" rows="2">${esc(it?.desc || '')}</textarea></label>
+    <label class="field"><span>Price (₦)</span><input type="text" id="iPrice" inputmode="decimal" required value="${it ? esc(it.price) : ''}"></label>
+    <label class="field"><span>Category</span><input type="text" id="iCat" list="iCats" maxlength="30" required value="${esc(it?.category || '')}" placeholder="e.g. Food"><datalist id="iCats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <label class="field"><span>In stock <em>(optional)</em></span><input type="text" id="iStock" inputmode="numeric" value="${stockById[it?.id] ?? ''}" placeholder="Leave empty to not count"></label>
+    <div class="field span2 photo-field"><span class="photo-field__label">Photo <em>(optional)</em></span><div class="photo-pick"><div class="photo-pick__preview" id="iPrev">${it?.photo ? `<img src="${esc(photoUrl(it, true))}" alt="">` : icon('image')}</div>
+      <div class="photo-pick__acts"><label class="btn small secondary photo-pick__choose"><input type="file" id="iPhoto" accept="image/*" class="sr"><span id="iPhotoBtn">${it?.photo ? 'Change photo' : 'Choose photo'}</span></label><button class="btn small plain" type="button" id="iPhotoRm" ${it?.photo ? '' : 'hidden'}>Remove</button></div></div></div></div>`,
+    async (f, er, close) => {
+      const price = M.num($('#iPrice', f).value), name = $('#iName', f).value.trim(), cat = $('#iCat', f).value.trim(), st = $('#iStock', f).value.trim();
+      if (!name) return M.err(er, 'Enter the item name.');
+      if (price === null || price <= 0) return M.err(er, 'Enter a price above 0, numbers only, for example 2500.');
+      if (!cat) return M.err(er, 'Enter a category, for example Food.');
+      if (st !== '' && M.num(st) === null) return M.err(er, 'Stock must be a whole number, or empty.');
+      const body = { name, desc: $('#iDesc', f).value.trim(), price, category: cat, station: 'Kitchen', dietary: [] };
+      if (st !== '') { if (String(stockById[it?.id] ?? '') !== st) body.stock = Number(st); } else if (!isNew && stockById[it.id] !== undefined) body.stock = null;
+      const r = isNew ? await send(UI.R('/menu'), 'POST', body) : await send(UI.R('/menu/' + encodeURIComponent(it.id)), 'PATCH', body);
+      if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
+      const id = (r.data.item || it).id, pe = await uploadPhoto(id, photo);
+      if (pe) return M.err(er, pe);
+      close(); load();
+    }, { submit: 'Save item', danger: isNew ? null : { label: 'Delete', fn: async (er, close) => { if (!confirm('Delete ' + it.name + '?')) return; const r = await send(UI.R('/menu/' + encodeURIComponent(it.id)), 'DELETE'); if (r.ok) { close(); load(); } else M.err(er, 'Could not delete. Try again.'); } } });
+  $('#iPhoto', d).onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    try { const r = await shrinkPhoto(file); photo = { blob: r.blob, thumb: r.thumb, remove: false }; $('#iPrev', d).innerHTML = `<img src="${r.preview}" alt="">`; $('#iPhotoRm', d).hidden = false; $('#iPhotoBtn', d).textContent = 'Change photo'; }
+    catch { M.err($('#mErr', d), 'That file can’t be read as a photo. Try a JPEG or PNG.'); }
+  };
+  $('#iPhotoRm', d).onclick = () => { photo = { blob: null, thumb: null, remove: true }; $('#iPrev', d).innerHTML = icon('image'); $('#iPhotoRm', d).hidden = true; $('#iPhotoBtn', d).textContent = 'Choose photo'; };
+}
+$('#addItem').onclick = () => itemSheet(null);
+
+
+/* Menu orders: the last orders sent to WhatsApp, with Cancel */
+let shopOrders = [];
+function orderWho(o) {
+  const name = (o.name || '').trim(), phone = (o.phone || '').trim(), note = (o.note || '').trim();
+  if (!name && !phone && !note) return '<p class="ord__who muted">No customer details on this order.</p>';
+  const wa = phone ? M.waNum(phone) : '', tel = phone.replace(/[^+\d]/g, '');
+  return `<div class="ord__who"><b>${name ? esc(name) : 'No name given'}</b>${phone ? `<span class="ord__ph">${esc(phone)}</span>
+      ${wa ? `<a class="btn small secondary" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${tel ? `<a class="btn small secondary" href="tel:${esc(tel)}">Call</a>` : ''}` : ''}
+    ${note ? `<p class="ord__note">Note: ${esc(note)}</p>` : ''}</div>`;
+}
+function renderOrders() {
+  const box = $('#ordersBox');
+  box.innerHTML = shopOrders.length ? shopOrders.map((o) => {
+    const when = new Date(o.at), cancelled = o.status === 'cancelled';
+    return `<div class="panel pad ord ${cancelled ? 'off' : ''}" data-ord="${esc(o.id)}">
+      <div class="enq__top"><div><b>${esc(o.id)}</b><span class="muted"> · ${esc(when.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span></div>
+        <span class="badge ${cancelled ? 'Cancelled' : 'Received'}">${cancelled ? 'Cancelled' : 'Sent'}</span></div>
+      ${orderWho(o)}
+      <ul class="ord__lines">${(o.lines || []).map((l) => `<li>${esc(l.qty)} × ${esc(l.name)}</li>`).join('')}</ul>
+      <div class="ord__foot"><b>${fmt(o.total)}</b>${cancelled ? '' : `<button class="btn small secondary" type="button" data-cancel="${esc(o.id)}">Cancel order</button>`}</div>
+    </div>`;
+  }).join('') : '<div class="panel pad"><p class="empty-row">No orders yet. They appear here after a customer sends one to your WhatsApp.</p></div>';
+  $$('[data-cancel]').forEach((b) => b.onclick = async () => {
+    const id = b.dataset.cancel, er = $('#ordErr'), ok = $('#ordOk'); er.hidden = true; ok.hidden = true;
+    if (!confirm('Cancel order ' + id + '? Counted items go back into stock. Tell the customer yourself.')) return;
+    b.disabled = true;
+    const r = await send(UI.R('/shop-orders/' + encodeURIComponent(id) + '/cancel'), 'POST', {});
+    if (r.ok) {
+      const back = (r.data.restocked || []).map((x) => x.name + ' (now ' + x.stock + ')');
+      ok.innerHTML = icon('check') + '<span>Order ' + esc(id) + ' cancelled. ' + (back.length ? 'Back in stock: ' + esc(back.join(', ')) + '.' : 'No counted items to put back.') + '</span>'; ok.hidden = false;
+    } else if (r.status === 409 && r.data.code === 'ALREADY_CANCELLED') {
+      M.err(er, 'Order ' + id + ' was already cancelled. Nothing was put back twice.');
+    } else if (r.status === 404) {
+      M.err(er, 'That order is no longer on the list.');
+    } else { M.err(er, r.data.error || 'Could not cancel. Try again.'); b.disabled = false; return; }
+    await loadOrders(); load();
+  });
+}
+async function loadOrders() { const r = await api(UI.R('/shop-orders')); if (r.ok) shopOrders = r.data.orders || []; renderOrders(); }
+
+async function load() {
+  const [m, b] = await Promise.all([api(UI.R('/menu')), api(UI.R('/billing'))]);
+  if (m.ok) items = m.data.items || [];
+  if (b.ok) bill = b.data;
+  stockById = {}; items.forEach((i) => { if (Number.isInteger(i.stock)) stockById[i.id] = i.stock; });
+  renderItems(); M.stock($('#stockBox'));
+}
+async function boot() {
+  me = await ensureStaff({ roles: ['manager'] }); if (!me) return;
+  wireSignOut(); $('#staffUser').textContent = me.user;
+  rest = await UI.info;
+  const url = location.origin + '/r/' + UI.rid;
+  M.sharePanel($('#shareBox'), { url, what: 'This is your shop link' });
+  const st = await api(UI.R('/menu'));
+  if (st.ok) $('#wa').value = st.data.settings?.whatsapp || '';
+  const notes = [];
+  if (!$('#wa').value) notes.push('Add your WhatsApp number below. Customers cannot send orders until you do.');
+  if (rest.poweredBy !== false) notes.push('You are on the Free plan, so your page shows “Powered by ChopCue”.');
+  $('#notice').innerHTML = notes.map((n) => `<p class="panel pad shop-note">${icon('alert')}<span>${esc(n)}</span></p>`).join('');
+  await Promise.all([load(), loadOrders()]);
+}
+$('#waForm').onsubmit = async (e) => {
+  e.preventDefault(); const er = $('#waErr'), ok = $('#waOk'); er.hidden = true; ok.hidden = true;
+  const raw = $('#wa').value.trim(), v = M.waNum(raw);
+  if (raw && !/^\d{8,15}$/.test(v)) { M.err(er, 'Enter a valid phone number, for example 0801 234 5678 or 2348012345678.'); return; }
+  const b = $('#waSave'); b.disabled = true;
+  const r = await send(UI.R('/settings'), 'PATCH', { whatsapp: v });
+  b.disabled = false;
+  if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
+  $('#wa').value = v; ok.innerHTML = icon('check') + 'Saved'; ok.hidden = false; $('#notice').innerHTML = $('#notice').innerHTML.replace(/<p class="panel pad shop-note">(?:(?!<\/p>).)*Add your WhatsApp number(?:(?!<\/p>).)*<\/p>/, '');
+};
+let pollSig = '';
+async function poll() {
+  if (document.hidden || document.querySelector('dialog[open]')) return;
+  const [m, o] = await Promise.all([api(UI.R('/menu')), api(UI.R('/shop-orders'))]);
+  if (!m.ok || !o.ok) return;
+  const sig = JSON.stringify([m.data.items, o.data.orders]);
+  const changed = pollSig && sig !== pollSig; pollSig = sig;
+  if (changed) await Promise.all([load(), loadOrders()]);
+}
+boot().then(() => { poll(); setInterval(poll, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); });
+</script>
+</body>
+</html>

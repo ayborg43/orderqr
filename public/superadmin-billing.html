@@ -32,6 +32,25 @@
     <p class="muted" id="trialMsg" role="status" aria-live="polite" style="margin:0"></p>
     <div><button class="btn" type="submit" id="trialGo">Save</button></div>
   </form>
+  <form class="panel pad" id="modeBox" novalidate hidden style="margin-top:20px;gap:10px;max-width:520px" aria-labelledby="modeH">
+    <h2 id="modeH" style="margin:0;font-size:1.05rem">Share a menu and Events plans</h2>
+    <p class="muted" style="margin:0">Limits change at once. Prices apply to new payments. Whole numbers only. Restaurant plans are not changed here.</p>
+    <h3 style="margin:6px 0 0;font-size:.95rem">Share a menu</h3>
+    <label class="field"><span>Free plan: items allowed</span><input type="text" id="mpFreeItems" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Seller): items allowed</span><input type="text" id="mpBasicItems" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Seller): price per month (₦)</span><input type="text" id="mpBasicShopPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: items allowed</span><input type="text" id="mpPaidItems" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: price per month (₦)</span><input type="text" id="mpShopPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="mpBadge" style="width:22px;height:22px"><span>Show “Powered by ChopCue” on free shops</span></label>
+    <h3 style="margin:6px 0 0;font-size:.95rem">Events</h3>
+    <label class="field"><span>Free plan: confirmed events a month</span><input type="text" id="mpFreeEv" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Caterer): confirmed events a month</span><input type="text" id="mpBasicEv" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Middle plan (Caterer): price per month (₦)</span><input type="text" id="mpBasicEvPrice" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: confirmed events a month</span><input type="text" id="mpPaidEv" inputmode="numeric" autocomplete="off"></label>
+    <label class="field"><span>Top plan: price per month (₦)</span><input type="text" id="mpEvPrice" inputmode="numeric" autocomplete="off"></label>
+    <p class="muted" id="modeMsg" role="status" aria-live="polite" style="margin:0"></p>
+    <div class="row" style="gap:8px"><button class="btn" type="submit" id="modeGo">Save</button><button class="btn secondary" type="button" id="modeReset">Reset to defaults</button></div>
+  </form>
   <div class="a-summary" id="totals" aria-label="Restaurants by plan status" style="margin-top:20px"></div>
   <div class="panel" style="margin-top:20px"><div id="rows"><p class="muted" style="padding:18px">Loading…</p></div></div>
 </main>
@@ -106,16 +125,42 @@ $('#dlgForm').onsubmit = async (e) => {
 };
 // The plan list comes from any restaurant's billing brief, so the dropdown matches what is configured.
 (async () => {
-  const { ok, data } = await api('/api/billing/plans');
-  plans = ok && data.plans ? data.plans : [{ id: 'starter', name: 'Starter' }, { id: 'standard', name: 'Standard' }, { id: 'large', name: 'Large' }];
-  $('#iPlan').innerHTML = plans.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const all = await Promise.all(['restaurant', 'shop', 'events'].map((m) => api('/api/billing/plans?mode=' + m)));
+  const lab = { restaurant: 'Restaurant', shop: 'Share a menu', events: 'Events' };
+  const grp = ['restaurant', 'shop', 'events'].map((m, i) => ({ m, list: all[i].ok && all[i].data.plans ? all[i].data.plans : (m === 'restaurant' ? [{ id: 'starter', name: 'Starter' }, { id: 'standard', name: 'Standard' }, { id: 'large', name: 'Large' }] : []) }));
+  plans = grp.flatMap((g) => g.list);
+  $('#iPlan').innerHTML = grp.filter((g) => g.list.length).map((g) => `<optgroup label="${lab[g.m]}">${g.list.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
 })();
 // Default trial length for new sign-ups. Hidden when the server does not offer the setting.
 (async () => {
   const { ok, data } = await api('/api/superadmin/settings');
   if (!ok || typeof data.trialDays !== 'number') return;
-  $('#trialDays').value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays != null ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; $('#trialBox').style.display = 'grid'; $('#trialBox').hidden = false;
+  $('#trialDays').value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays === true ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; $('#trialBox').style.display = 'grid'; $('#trialBox').hidden = false;
 })();
+// Share a menu and Events plan limits and prices.
+const MP = { mpFreeItems: ['shop', 'freeItems'], mpBasicItems: ['shop', 'basicItems'], mpBasicShopPrice: ['shop', 'basicMonthly'], mpPaidItems: ['shop', 'paidItems'], mpShopPrice: ['shop', 'paidMonthly'], mpFreeEv: ['events', 'freeEventsPerMonth'], mpBasicEv: ['events', 'basicEventsPerMonth'], mpBasicEvPrice: ['events', 'basicMonthly'], mpPaidEv: ['events', 'paidEventsPerMonth'], mpEvPrice: ['events', 'paidMonthly'] };
+function fillModes(d) { const m = d.modePlans || d.defaultModePlans || {}; for (const [id, [g, k]] of Object.entries(MP)) $('#' + id).value = m[g]?.[k] ?? ''; $('#mpBadge').checked = m.shop?.freeBadge !== false; }
+(async () => {
+  const { ok, data } = await api('/api/superadmin/settings');
+  if (!ok || !data.defaultModePlans) return;
+  fillModes(data); $('#modeBox').style.display = 'grid'; $('#modeBox').hidden = false;
+})();
+$('#modeBox').onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $('#modeMsg'), say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? 'var(--bad, #b3261e)' : ''; };
+  const mp = { shop: { freeBadge: $('#mpBadge').checked }, events: {} };
+  for (const [id, [g, k]] of Object.entries(MP)) { const raw = $('#' + id).value.trim().replace(/,/g, ''); if (!/^\d{1,9}$/.test(raw)) { say('Use whole numbers only (no letters or decimals).', true); $('#' + id).focus(); $('#' + id).setAttribute('aria-invalid', 'true'); return; } $('#' + id).removeAttribute('aria-invalid'); mp[g][k] = Number(raw); }
+  const btn = $('#modeGo'); btn.disabled = true; btn.textContent = 'Saving…';
+  const { ok, data } = await send('/api/superadmin/settings', 'PUT', { modePlans: mp });
+  btn.disabled = false; btn.textContent = 'Save';
+  if (!ok) return say(data.error || 'Could not save. Try again.', true);
+  fillModes(data); say('Saved. Limits apply now; prices apply to new payments.', false);
+};
+$('#modeReset').onclick = async () => {
+  if (!confirm('Put the Share a menu and Events plan settings back to the defaults?')) return;
+  const { ok, data } = await send('/api/superadmin/settings', 'PUT', { modePlans: null });
+  if (ok) { fillModes(data); $('#modeMsg').textContent = 'Back to the defaults.'; } else $('#modeMsg').textContent = data.error || 'Could not reset.';
+};
 $('#trialBox').onsubmit = async (e) => {
   e.preventDefault();
   const msg = $('#trialMsg'), inp = $('#trialDays'), raw = inp.value.trim();
@@ -125,7 +170,7 @@ $('#trialBox').onsubmit = async (e) => {
   const { ok, data } = await send('/api/superadmin/settings', 'PUT', { trialDays: raw === '' ? null : Number(raw) });
   btn.disabled = false; btn.textContent = 'Save';
   if (!ok) { say(data.error || 'Could not save. Try again.', true); inp.focus(); return; }
-  inp.value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays != null ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; say('Saved. New restaurants now get ' + data.trialDays + ' trial day' + (data.trialDays === 1 ? '' : 's') + '.', false);
+  inp.value = data.trialDays; $('#trialSrc').textContent = data.customTrialDays === true ? 'Set here. Clear the box and save to go back to the server default (' + data.envTrialDays + ' days).' : 'Using the server default.'; say('Saved. New restaurants now get ' + data.trialDays + ' trial day' + (data.trialDays === 1 ? '' : 's') + '.', false);
 };
 load();
 </script>

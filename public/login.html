@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ChopCue">
 <meta property="og:title" content="Staff log in · ChopCue">
-<meta property="og:description" content="Log in to your ChopCue restaurant: managers land on the admin dashboard, kitchen staff on the kitchen display.">
+<meta property="og:description" content="Log in to your ChopCue account: managers land on the admin dashboard, kitchen staff on the kitchen display.">
 <meta property="og:url" content="https://chopcue.com.ng/login">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
 <meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
 <meta name="twitter:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
-<meta name="description" content="Log in to your ChopCue restaurant: managers land on the admin dashboard, kitchen staff on the kitchen display.">
+<meta name="description" content="Log in to your ChopCue account: managers land on the admin dashboard, kitchen staff on the kitchen display.">
 <title>Staff log in · ChopCue</title>
 <link rel="canonical" href="https://chopcue.com.ng/login">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -39,16 +39,16 @@
   <div class="signup__intro">
     <p class="n-kicker">Staff log in</p>
     <h1>Welcome back</h1>
-    <p class="n-sub">Logins belong to one restaurant, so start with your restaurant's address — the part after <b>/r/</b> in your link.</p>
+    <p class="n-sub">Logins belong to one business, so start with your address: the part after <b>/r/</b> in your link.</p>
     <ul class="n-checks signup__points">
       <li><span data-ic="checkCircle"></span> Managers land on the admin dashboard</li>
       <li><span data-ic="checkCircle"></span> Kitchen staff land on the kitchen display</li>
     </ul>
-    <p class="muted signup__note">New here? <a href="/signup">Create your restaurant</a> instead.</p>
+    <p class="muted signup__note">New here? <a href="/signup">Create your account</a> instead.</p>
   </div>
 
   <form class="hub__card signup__form" id="form" novalidate>
-    <label class="field"><span>Restaurant address</span>
+    <label class="field"><span>Business address</span>
       <span class="slugrow"><span class="slugrow__pre" id="origin">chopcue.com.ng/r/</span><input type="text" id="slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="lagos-grill-house"></span>
     </label>
     <label class="field"><span id="userLabel">Username</span><input type="text" id="username" maxlength="120" autocomplete="username" autocapitalize="none" required></label>
@@ -95,14 +95,14 @@ async function requestReset(slug) {
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sending…';
   const done = () => { btn.disabled = false; btn.textContent = 'Email me a reset link'; };
   const info = await UI.api('/api/r/' + encodeURIComponent(slug) + '/');
-  if (!info.ok) { done(); return fail('No restaurant at that address. Check it and try again.', 'slug'); }
+  if (!info.ok) { done(); return fail('No business at that address. Check it and try again.', 'slug'); }
   const contact = UI.supportHtml(info.data.support || platformInfo.support);
   if (!info.data.passwordReset) {
     // No email on this platform: still tell the server (it leaves a note for the operator), then say who to contact.
     const id = $('#username').value.trim();
     if (id) await send('/api/r/' + encodeURIComponent(slug) + '/auth/forgot', 'POST', { identifier: id });
     done();
-    $('#ok').innerHTML = icon('check') + '<span>Password reset by email isn’t switched on yet. ' + (id ? 'We have passed your request to the ChopCue team. ' : '') + 'Ask your restaurant’s manager to set a new password for you' + (contact ? ', or contact ChopCue: ' + contact : '') + '.</span>';
+    $('#ok').innerHTML = icon('check') + '<span>Password reset by email isn’t switched on yet. ' + (id ? 'We have passed your request to the ChopCue team. ' : '') + 'Ask the account owner to set a new password for you' + (contact ? ', or contact ChopCue: ' + contact : '') + '.</span>';
     $('#ok').hidden = false;
     return;
   }
@@ -115,7 +115,7 @@ async function requestReset(slug) {
 $('#form').onsubmit = async (e) => {
   e.preventDefault(); $('#err').hidden = true; $('#ok').hidden = true;
   const slug = $('#slug').value.trim().toLowerCase();
-  if (!slug) { fail('Enter your restaurant address.', 'slug'); return; }
+  if (!slug) { fail('Enter your business address.', 'slug'); return; }
   if (forgot) return requestReset(slug);
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Logging in…';
   const { ok, data, status } = await send(`/api/r/${encodeURIComponent(slug)}/auth/login`, 'POST', {
@@ -127,7 +127,7 @@ $('#form').onsubmit = async (e) => {
     return;
   }
   btn.disabled = false; btn.textContent = 'Log in';
-  fail(status === 404 ? 'No restaurant at that address. Check it and try again.' : (data.error || 'Could not log in. Try again.'), status === 404 ? 'slug' : 'password');
+  fail(status === 404 ? 'No business at that address. Check it and try again.' : (data.error || 'Could not log in. Try again.'), status === 404 ? 'slug' : 'password');
 };
 function fail(msg, field) {
   $('#err').innerHTML = icon('alert') + '<span>' + UI.esc(msg) + '</span>'; $('#err').hidden = false;

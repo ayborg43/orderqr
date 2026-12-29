@@ -13,6 +13,12 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="kitchen/manifest.webmanifest">
 <link rel="stylesheet" href="/app.css?v=13">
+<script>
+(function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
+fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
+var to=d.mode==='shop'?(s?'/shop-admin.html':'/shop.html'):d.mode==='events'?(s?'/events-admin.html':'/book.html'):null;
+if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
+</script>
 </head>
 <body class="kds">
 <header class="k-head">
@@ -45,7 +51,7 @@
 <script>
 const { $, $$, esc, fmt, icon, send, api, ensureStaff, wireSignOut } = UI;
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'];
-let station = '', orders = [], seen = null, assistSeen = null;
+let station = '', orders = [], seen = null, assistSeen = null, soldOut = new Set();
 UI.initNav();
 $('#homeLink').innerHTML = icon('home') + 'Overview'; $('#homeLink').href = '/r/' + UI.rid;
 // Large text for a wall-mounted screen, remembered on this device.
@@ -120,6 +126,7 @@ async function load() {
   orders = (d.orders || []).filter(o => o.status !== 'Served' && o.status !== 'Cancelled')
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   const fresh = seen ? orders.filter(o => !seen.has(o.id)).length : 0;
+  await loadMenu();
   render();
   if (fresh) Alerts.ping();
   const { data: a } = await api(UI.R('/assist')); const reqs = a.requests || [];
@@ -147,10 +154,11 @@ function ticket(o) {
     <div class="ticket__status"><span class="badge ${esc(o.status)}">${esc(o.status)}</span><span>${new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${fmt(o.total)}</span></div>
     ${station && items.length < (o.items || []).length ? `<p class="t-whole">Showing ${esc(station)} items only. The total and the buttons are for the whole order.</p>` : ''}
     <div class="ticket__items">${(items || []).map(i => `<div class="t-item"><span class="t-item__qty">${i.qty}×</span>
-      <span class="t-item__name">${esc(i.name)}<span class="tag">${esc(i.station)}</span></span>
+      <span class="t-item__name">${esc(i.name)}<span class="tag">${esc(i.station)}</span>${i.menuItemId ? (soldOut.has(i.menuItemId) ? `<span class="badge Cancelled">Sold out</span> <button class="btn small ghost" type="button" data-sold="${esc(i.menuItemId)}" data-to="0" aria-label="Put ${esc(i.name)} back on the menu">Back on</button>` : `<button class="btn small ghost" type="button" data-sold="${esc(i.menuItemId)}" data-to="1" aria-label="Mark ${esc(i.name)} sold out">Sold out</button>`) : ''}</span>
       ${(i.modifiers || []).length ? `<span class="t-item__mods">${(i.modifiers || []).map(m => esc(m.group) + ': ' + esc(m.name)).join(' · ')}</span>` : ''}
       ${i.note ? `<span class="t-item__note">${icon('note')}<span>${esc(i.note)}</span></span>` : ''}</div>`).join('')}</div>
     <div class="ticket__foot">${action(o)}${o.payment?.state === 'paid' ? '<span class="badge Ready">Paid</span>' : `<button class="btn secondary" type="button" onclick="confirmPay('${esc(o.id)}')">Confirm collected</button>`}${o.payment?.state === 'paid' ? '<span class="muted t-paidnote">Paid. Only a manager can void it, after refunding the guest.</span>' : `<button class="btn plain" type="button" onclick="cancelOrder('${esc(o.id)}')">Can’t fulfil</button>`}</div>
+    <div class="ticket__more"><button class="btn small ghost" type="button" data-clear="${esc(o.tableId || '')}" data-label="${esc(o.tableLabel)}">Clear table</button></div>
   </article>`;
 }
 function render() {
@@ -178,6 +186,26 @@ window.cancelOrder = async (id) => {
   if (!ok) alert(data?.code === 'PAID_ORDER' ? data.error : 'Could not cancel the order. Try again.');
   load();
 };
+// Sold-out dishes: one tap hides the dish from guests; the badge shows on every ticket until it is back on.
+async function loadMenu() { try { const { ok, data } = await api(UI.R('/menu')); if (ok) soldOut = new Set((data.items || []).filter(i => !i.available).map(i => i.id)); } catch {} }
+$('#board').addEventListener('click', async (e) => {
+  const s = e.target.closest('[data-sold]');
+  if (s) {
+    const off = s.dataset.to === '1';
+    if (off && !confirm('Mark this dish as sold out? Guests cannot add it until you turn it back on.')) return;
+    s.disabled = true;
+    const r = await kSend(UI.R('/menu/') + encodeURIComponent(s.dataset.sold) + '/sold-out', 'PATCH', { soldOut: off });
+    if (r.ok) { if (off) soldOut.add(s.dataset.sold); else soldOut.delete(s.dataset.sold); render(); } else s.disabled = false;
+    return;
+  }
+  const c = e.target.closest('[data-clear]');
+  if (c && c.dataset.clear) {
+    if (!confirm('Clear ' + c.dataset.label + '? The guests there lose their order list and the next guests start fresh. Orders already on this screen stay here.')) return;
+    c.disabled = true;
+    const r = await kSend(UI.R('/tables/') + encodeURIComponent(c.dataset.clear) + '/close', 'POST');
+    if (r.ok) { c.textContent = 'Cleared'; } else c.disabled = false;
+  }
+});
 $('#stations').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; station = b.dataset.s; render(); });
 
 let live = false, last = 0;
@@ -195,7 +223,7 @@ ensureStaff().then((me) => {
   try {
     const es = new EventSource(UI.R('/events'));
     es.addEventListener('ready', () => { live = true; setConn('on', 'Live'); });
-    es.addEventListener('order', refresh); es.addEventListener('assist', refresh);
+    es.addEventListener('order', refresh); es.addEventListener('assist', refresh); es.addEventListener('menu', refresh);
     es.onerror = () => { live = false; setConn('bad', 'Reconnecting — polling'); };
   } catch { setConn('bad', 'Polling'); }
   setInterval(() => { if (!document.hidden && Date.now() - last > (live ? 30000 : 6000)) { last = Date.now(); load(); } }, 2000);
