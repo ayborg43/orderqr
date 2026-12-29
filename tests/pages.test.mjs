@@ -179,3 +179,25 @@ test("admin banner: pilot and closed-payment trial texts", () => {
   assert.doesNotMatch(t, /Pick a plan|Choose a plan/);
   assert.match(banner({ status: "trial", daysLeft: 3, paymentsOpen: true }), /Pick a plan/);
 });
+
+test("billing wording with payments open: ordering is only 'paused' when the account is really locked", () => {
+  const days = (n) => n + " days", day = (x) => String(x);
+  const view = new Function("days", "day", `${grabFn("billing.html", "view")}; return view;`)(days, day);
+  const banner = new Function("esc", "icon", "UI", "dayWord", "dayLong", `${grabFn("admin.html", "billBanner")}; return billBanner;`)((s) => s, () => "", { rid: "r" }, (n) => n + " days", (x) => x);
+  const base = { paymentsOpen: true, endsAt: "e", graceEndsAt: "g", dataKeptUntil: "k", tableLimit: 30 };
+  // trial just ended, grace running: still ordering, told what to do
+  const grace = view({ ...base, status: "grace" });
+  assert.doesNotMatch(grace.h + grace.p, /paused/i); assert.match(grace.p, /Pick a plan/);
+  assert.doesNotMatch(banner({ ...base, status: "grace" }), /ordering is paused/i);
+  // a notice period is not a lock
+  const notice = view({ ...base, status: "notice", daysLeft: 4 });
+  assert.doesNotMatch(notice.h + notice.p, /paused/i); assert.match(notice.p, /Pick a plan/);
+  assert.doesNotMatch(banner({ ...base, status: "notice", daysLeft: 4 }), /paused/i);
+  // locked in name only (ordering still on): not "paused"
+  assert.doesNotMatch(view({ ...base, status: "locked", ordering: true }).h, /paused/i);
+  assert.doesNotMatch(banner({ ...base, status: "locked", ordering: true }), /ordering is paused/i);
+  // really locked: paused, and says what to do
+  const locked = view({ ...base, status: "locked", ordering: false });
+  assert.match(locked.h, /Guest ordering is paused/); assert.match(locked.p, /Pick a plan/);
+  assert.match(banner({ ...base, status: "locked", ordering: false }), /Guest ordering is paused[\s\S]*Pick a plan/);
+});
