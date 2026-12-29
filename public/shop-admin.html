@@ -25,6 +25,7 @@
   <section class="a-sec" id="items">
     <div class="a-sec__head"><div><h2>Items</h2><p class="muted">Add what you sell, with a photo and price. Switch an item to sold out and customers can no longer add it.</p></div>
       <button class="btn secondary" type="button" id="addItem"></button></div>
+    <p class="inline-err" id="limitNote" role="status" hidden></p>
     <div id="itemsBox"></div>
   </section>
 
@@ -83,12 +84,15 @@ function renderItems() {
   const lim = bill.itemLimit;
   $('#itemsBox').innerHTML = items.length ? cats.map((c) => `<div class="panel avail-group" style="margin-bottom:14px"><h3><i class="${glaze(c)}"></i>${esc(c)}</h3>
     ${items.filter((i) => i.category === c).map((i) => { const s = stockById[i.id];
-      return `<div class="avail-row ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}
+      return `<div class="avail-row srow ${i.available ? '' : 'off'}">${i.photo ? `<img class="avail-thumb" src="${esc(photoUrl(i, true))}" alt="" loading="lazy">` : `<span class="avail-thumb none" aria-hidden="true">${icon('image')}</span>`}
       <div><b>${esc(i.name)}</b><span class="muted">${fmt(i.price)}${s !== undefined && s !== null ? ' · ' + s + ' in stock' : ''}</span></div>
-      <div class="row" style="gap:8px;margin-left:auto"><button class="btn small ${i.available ? 'secondary' : ''}" type="button" data-sold="${esc(i.id)}" aria-pressed="${!i.available}">${i.available ? 'Mark sold out' : 'Back on'}</button><button class="btn small ghost" type="button" data-edit="${esc(i.id)}">Edit</button></div></div>`; }).join('')}</div>`).join('')
+      <div class="row srow__btns" style="gap:8px;margin-left:auto"><button class="btn small ${i.available ? 'secondary' : ''}" type="button" data-sold="${esc(i.id)}" aria-pressed="${!i.available}">${i.available ? 'Mark sold out' : 'Back on'}</button><button class="btn small ghost" type="button" data-edit="${esc(i.id)}">Edit</button></div></div>`; }).join('')}</div>`).join('')
     : '<div class="panel pad"><p class="empty-row">No items yet. Add your first one: a name, a price and a photo.</p></div>';
   $('#addItem').disabled = lim != null && items.length >= lim;
-  $('#addItem').title = $('#addItem').disabled ? `Your plan has up to ${lim} items.` : '';
+  $('#addItem').title = '';
+  const full = $('#addItem').disabled, note = $('#limitNote');
+  note.hidden = !full;
+  note.innerHTML = full ? icon('alert') + `<span>You have reached the limit of ${lim} items on your plan. To add more, choose a bigger plan on the <a href="/r/${esc(UI.rid)}/billing">Plan page</a>.</span>` : '';
   $$('[data-sold]').forEach((b) => b.onclick = async () => {
     const i = items.find((x) => x.id === b.dataset.sold); b.disabled = true;
     const r = await send(UI.R('/menu/' + encodeURIComponent(i.id) + '/sold-out'), 'PATCH', { soldOut: !!i.available });

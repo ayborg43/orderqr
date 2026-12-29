@@ -1237,3 +1237,13 @@ button.cal__c{cursor:pointer;font-weight:700}
 .ckev h3{margin:0 0 6px}
 .cal__c--busy{background:#fde4e0;color:#7a1d12;border-color:#c0392b}
 .cal__dot--busy{background:#c0392b}
+
+/* Sheet: the error sits in the sticky footer so it is always visible next to Save */
+.sheet__foot{flex-wrap:wrap}
+.sheet__foot>.inline-err{flex:1 0 100%;margin:0}
+/* Share a menu item rows: text first, buttons below on a phone */
+@media (max-width:720px){
+  .avail-row.srow{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"thumb name" "thumb btns";row-gap:8px}
+  .avail-row.srow>div:nth-child(2){grid-area:name}
+  .avail-row.srow>.srow__btns{grid-area:btns;margin-left:0!important;justify-self:start;flex-wrap:wrap}
+}

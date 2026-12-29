@@ -53,12 +53,14 @@ const FIELDS = ['name', 'phone', 'date', 'guests', 'place', 'budget', 'email'];
 function renderPkgs() {
   $('#pkgSec').hidden = !pkgs.length; $('#pkgFld').hidden = !pkgs.length;
   $('#pkgs').innerHTML = pkgs.map((p) => `<article class="pkg"><h3>${esc(p.name)}</h3><p class="pkg__price"><b>${fmt(p.pricePerHead)}</b> <span class="muted">per guest</span></p>
-    <p class="muted pkg__g">${p.minGuests > 1 || p.maxGuests < 5000 ? `For ${p.minGuests} to ${p.maxGuests} guests` : 'Any number of guests'}</p>
+    <p class="muted pkg__g">${p.maxGuests < 5000 ? `For ${p.minGuests} to ${p.maxGuests} guests` : p.minGuests > 1 ? `For ${p.minGuests} guests or more` : 'Any number of guests'}</p>
     ${p.description ? `<p>${esc(p.description)}</p>` : ''}${(p.includes || []).length ? `<ul class="n-checks">${p.includes.map((x) => `<li><span class="ic-wrap">${icon('checkCircle')}</span>${esc(x)}</li>`).join('')}</ul>` : ''}
     <button class="btn secondary" type="button" data-pick="${esc(p.id)}">Ask about this package</button></article>`).join('');
   $('#pkg').innerHTML = '<option value="">Not sure yet</option>' + pkgs.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${fmt(p.pricePerHead)} per guest)</option>`).join('');
   $$('[data-pick]').forEach((b) => b.onclick = () => { $('#pkg').value = b.dataset.pick; $('#name1').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#name1').focus(); });
 }
+// A red message goes away as soon as the visitor edits that field.
+FIELDS.forEach((f) => { const el = $('#' + (f === 'name' ? 'name1' : f)); if (el) { el.addEventListener('input', () => setErr(f, '')); el.addEventListener('change', () => setErr(f, '')); } });
 $('#form').onsubmit = async (e) => {
   e.preventDefault(); FIELDS.forEach((f) => setErr(f, '')); $('#err').hidden = true;
   const g = Number($('#guests').value.replace(/,/g, '')), bud = $('#budget').value.replace(/[,₦\s]/g, '');

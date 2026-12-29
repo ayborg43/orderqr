@@ -90,7 +90,7 @@
       let gate = $('#authGate');
       if (!gate) {
         gate = document.createElement('div');
-        gate.id = 'authGate'; gate.className = 'auth-gate';
+        gate.id = 'authGate'; gate.className = 'auth-gate'; gate.setAttribute('role', 'region'); gate.setAttribute('aria-label', 'Staff sign in');
         document.body.appendChild(gate);
       }
       const wrongRole = me && roles && !roles.includes(me.role);
@@ -99,12 +99,12 @@
         <span class="auth-card__brand">${esc(rest?.name || 'Staff')}</span>
         <h2>Staff sign in</h2>
         ${expired && !me ? '<p class="auth-card__msg" role="status"><b>You were signed out.</b> Sign in again to carry on. Orders are safe.</p>' : ''}
-        ${wrongRole ? `<p class="auth-card__msg">You are signed in as <b>${esc(me.user)}</b> (${esc(me.role)}). This screen needs a ${esc(roles.join(' or '))} account.</p>` : '<p class="auth-card__msg">Kitchen and admin screens are for staff only. Guests order from the table QR code.</p>'}
+        ${wrongRole ? `<p class="auth-card__msg">You are signed in as <b>${esc(me.user)}</b> (${esc(me.role)}). This screen needs a ${esc(roles.join(' or '))} account.</p>` : `<p class="auth-card__msg">${rest?.mode === 'shop' || rest?.mode === 'events' ? 'This screen is for your team only.' : 'Kitchen and admin screens are for staff only. Guests order from the table QR code.'}</p>`}
         ${wrongRole ? '<button class="btn block" type="button" id="authSwitch">Sign in as someone else</button>' : `<label class="field"><span>Username</span><input type="text" id="authUser" autocomplete="username" required></label>
         <label class="field"><span>Password</span><input type="password" id="authPass" autocomplete="current-password" required></label>
         <p class="auth-card__err" id="authErr" role="alert"></p>
         <button class="btn block lg" type="submit">Sign in</button>
-        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : `<p class="auth-card__hint">Forgot your password? Ask your restaurant's manager to set a new one${supportHtml(rest?.support) ? ', or contact ChopCue: ' + supportHtml(rest?.support) : ''}.</p>`}`}
+        ${rest?.passwordReset ? `<p class="auth-card__hint"><a href="/login?r=${encodeURIComponent(rest.slug)}#forgot">Forgot your password?</a></p>` : `<p class="auth-card__hint">Forgot your password? Ask ${rest?.mode === 'shop' || rest?.mode === 'events' ? 'the account owner' : "your restaurant's manager"} to set a new one${supportHtml(rest?.support) ? ', or contact ChopCue: ' + supportHtml(rest?.support) : ''}.</p>`}`}
         <a class="auth-card__home" href="/">← Back to home</a></form>`;
       if (wrongRole) {
         $('#authSwitch', gate).onclick = async () => { await send(R('/auth/logout'), 'POST'); location.reload(); };

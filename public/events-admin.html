@@ -49,7 +49,7 @@
     <div class="panel" id="dishBox"></div>
   </section>
 
-  <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">Ingredients and items you keep in store. Low ones are flagged.</p></div></div><div id="stockBox"></div></section>
+  <section class="a-sec" id="stock"><div class="a-sec__head"><div><h2>Stock</h2><p class="muted">The dishes you count in store. Low ones are flagged.</p></div></div><div id="stockBox"></div></section>
 
   <section class="a-sec" id="share">
     <div class="a-sec__head"><div><h2>Your booking page</h2><p class="muted">Share this link or QR so customers can send an enquiry.</p></div></div>
@@ -87,7 +87,7 @@ function renderEnq() {
   $('#enqBox').innerHTML = list.length ? `<div class="enqs">${list.map((e) => `<article class="enq">
     <div class="enq__top"><div><h3>${esc(e.name)}</h3><p class="muted">${esc(M.day(e.date))} · ${esc(e.guests)} guests${e.place ? ' · ' + esc(e.place) : ''}</p></div><span class="badge ${BADGE[e.status] || ''}">${esc(STATUS[e.status] || e.status)}</span></div>
     <p class="enq__money">${e.quoteAmount ? `Quote <b>${fmt(e.quoteAmount)}</b> · Owing <b>${fmt(e.owing ?? 0)}</b>` : `<span class="muted">No quote yet${e.budget ? ' · Budget ' + fmt(e.budget) : ''}</span>`}${pkgName(e.packageId) ? ` · <span class="muted">${esc(pkgName(e.packageId))}</span>` : ''}</p>
-    <div class="row" style="gap:8px"><button class="btn small" type="button" data-open="${esc(e.id)}">Open</button><a class="btn small secondary" href="tel:${esc(e.phone)}">Call</a><a class="btn small secondary" href="https://wa.me/${esc(String(e.phone).replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a></div></article>`).join('')}</div>`
+    <div class="row" style="gap:8px"><button class="btn small" type="button" data-open="${esc(e.id)}">Open</button><a class="btn small secondary" href="tel:${esc(e.phone)}">Call</a><a class="btn small secondary" href="https://wa.me/${esc(M.waNum(e.phone))}" target="_blank" rel="noopener">WhatsApp</a></div></article>`).join('')}</div>`
     : `<div class="panel pad"><p class="empty-row">${enqs.length ? 'No enquiries with that status.' : 'No enquiries yet. Share your booking page link below to get the first one.'}</p></div>`;
   $$('[data-open]').forEach((b) => b.onclick = () => enqSheet(enqs.find((e) => e.id === b.dataset.open)));
   summary(); renderCal();
@@ -232,7 +232,7 @@ $('#addContact').onclick = () => contactSheet(null);
 
 /* ---------- packages ---------- */
 function renderPkgs() {
-  $('#pkgBox').innerHTML = pkgs.length ? `<table class="dt"><thead><tr><th>Package</th><th class="num">Per guest</th><th>Guests</th><th>Shown</th><th></th></tr></thead><tbody>${pkgs.map((p) => `<tr><td data-label="Package"><b>${esc(p.name)}</b>${p.description ? `<br><span class="muted">${esc(p.description)}</span>` : ''}</td><td data-label="Per guest" class="num">${fmt(p.pricePerHead)}</td><td data-label="Guests">${esc(p.minGuests)}–${esc(p.maxGuests)}</td><td data-label="Shown">${p.active === false ? 'Hidden' : 'Yes'}</td><td><button class="btn small ghost" type="button" data-pedit="${esc(p.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty-row">No packages yet. Add one, for example “Small wedding, 100 guests”.</p>';
+  $('#pkgBox').innerHTML = pkgs.length ? `<table class="dt"><thead><tr><th>Package</th><th class="num">Per guest</th><th>Guests</th><th>Shown</th><th></th></tr></thead><tbody>${pkgs.map((p) => `<tr><td data-label="Package"><b>${esc(p.name)}</b>${p.description ? `<br><span class="muted">${esc(p.description)}</span>` : ''}</td><td data-label="Per guest" class="num">${fmt(p.pricePerHead)}</td><td data-label="Guests">${p.maxGuests && p.maxGuests < 5000 ? esc(p.minGuests) + '–' + esc(p.maxGuests) : esc(p.minGuests) + ' or more'}</td><td data-label="Shown">${p.active === false ? 'Hidden' : 'Yes'}</td><td><button class="btn small ghost" type="button" data-pedit="${esc(p.id)}">Edit</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty-row">No packages yet. Add one, for example “Small wedding, 100 guests”.</p>';
   $$('[data-pedit]').forEach((b) => b.onclick = () => pkgSheet(pkgs.find((p) => p.id === b.dataset.pedit)));
 }
 function pkgSheet(p) {
@@ -241,7 +241,7 @@ function pkgSheet(p) {
     <label class="field"><span>Price per guest (₦)</span><input type="text" id="pPrice" inputmode="decimal" value="${p ? esc(p.pricePerHead) : ''}"></label>
     <label class="field"><span>Shown on booking page</span><select id="pActive"><option value="1">Yes</option><option value="0" ${p?.active === false ? 'selected' : ''}>Hidden</option></select></label>
     <label class="field"><span>Fewest guests</span><input type="text" id="pMin" inputmode="numeric" value="${p ? esc(p.minGuests) : '1'}"></label>
-    <label class="field"><span>Most guests</span><input type="text" id="pMax" inputmode="numeric" value="${p ? esc(p.maxGuests) : ''}" placeholder="No limit"></label>
+    <label class="field"><span>Most guests</span><input type="text" id="pMax" inputmode="numeric" value="${p && p.maxGuests < 5000 ? esc(p.maxGuests) : ''}" placeholder="No limit"></label>
     <label class="field span2"><span>What is included <em>(one per line)</em></span><textarea id="pInc" rows="4" placeholder="Jollof rice&#10;Fried chicken&#10;Drinks">${esc((p?.includes || []).join('\n'))}</textarea></label></div>`,
     async (f, er, close) => {
       const price = M.num($('#pPrice', f).value), mn = M.num($('#pMin', f).value || '1'), mx = $('#pMax', f).value.trim() === '' ? null : M.num($('#pMax', f).value);

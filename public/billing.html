@@ -29,7 +29,7 @@
 
   <section id="payPlans" hidden style="margin-top:28px" aria-labelledby="plansH">
     <div class="a-sec__head"><div><h2 id="plansH">Choose a plan</h2>
-      <p class="muted">Every plan has the same features. The only difference is how many tables you can have. Pay for a whole year and get 2 months free.</p></div></div>
+      <p class="muted" id="plansNote">Every plan has the same features. The only difference is how many tables you can have. Pay for a whole year and get 2 months free.</p></div></div>
     <div class="b-plans" id="list"></div>
     <p class="muted" id="oldFreeNote" hidden>Restaurants that were already using ChopCue free with more than 5 tables get a notice period before anything changes. Nobody is moved or locked without notice. Ask us if you have questions.</p>
     <p class="b-trust">You pay on Paystack's secure page, by card or bank transfer. ChopCue never sees your card or bank details. A plan does not renew by itself. The date it ends is shown at the top of this page.</p>
@@ -56,34 +56,50 @@ const contactMsg = (lead) => { const line = supportLine || UI.supportHtml(); ret
 function failHtml(m) { $('#err').innerHTML = icon('alert') + '<span>' + m + '</span>'; $('#err').hidden = false; }
 function fail(m) { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; }
 const BADGE = { trial: ['Free trial', ''], active: ['Active', 'Ready'], grace: ['Ended, still ordering', 'Preparing'], locked: ['Ordering paused', 'Cancelled'], exempt: ['Free of charge', 'Ready'], free: ['Free plan', 'Ready'], pilot: ['Free trial ended', 'Preparing'] };
+// What the plan limit counts depends on the mode (tables, items, or confirmed events a month).
+const MODEW = {
+  restaurant: { noun: 'tables', one: 'table', has: (b) => b.tables, cap: (b) => b.tableLimit, more: 'To have more tables, choose a paid plan below.', diff: 'how many tables you can have', inUse: 'Tables in use' },
+  shop: { noun: 'items', one: 'item', has: (b) => b.items, cap: (b) => b.limit && b.limit.amount != null ? b.limit.amount : b.itemLimit, more: 'To have more items, choose a paid plan below.', diff: 'how many items you can sell', inUse: 'Items on your menu' },
+  events: { noun: 'confirmed events a month', one: 'confirmed event', has: (b) => b.eventsThisMonth, cap: (b) => b.limit && b.limit.amount != null ? b.limit.amount : b.eventLimit, more: 'To confirm more events a month, choose a paid plan below.', diff: 'how many events you can confirm each month', inUse: 'Confirmed events this month' },
+};
+const mw = (b) => MODEW[b.mode] || MODEW.restaurant;
+const planCap = (p, b) => b.mode === 'shop' || b.mode === 'events' ? (p.limit && p.limit.amount) : p.tables;
+const planLabel = (p, b) => b.mode === 'shop' || b.mode === 'events' ? 'Up to ' + (p.limit && p.limit.label ? p.limit.label : planCap(p, b) + ' ' + mw(b).noun) : 'Up to ' + p.tables + ' tables';
+let freeText = 'up to 5 tables';
 function view(b) {
+  // render() fills limText and moreText per mode; the defaults are the restaurant wording.
+  const lim = b.limText || 'You can have up to ' + b.tableLimit + ' tables.', more = b.moreText || 'To have more tables, choose a paid plan below.';
   if (b.status === 'exempt') return { h: 'Your plan is free of charge', p: 'There is nothing for you to pay.' };
-  if (b.status === 'free') return { h: 'You are on the Free plan', p: 'It never ends and costs nothing. You can have up to ' + b.tableLimit + ' tables. To have more tables, choose a paid plan below.' };
-  if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so guests can keep ordering.') };
+  if (b.status === 'free') return { h: 'You are on the Free plan', p: 'It never ends and costs nothing. ' + lim + ' ' + more };
+  if (b.status === 'trial') return { h: 'Free trial: ' + (b.daysLeft > 0 ? days(b.daysLeft) + ' left' : 'ends today'), p: 'Your trial ends on ' + day(b.endsAt) + '. ' + lim + ' ' + (b.paymentsOpen === false ? 'Guest ordering stays on while online payment is being set up.' : 'Pick a plan before then so ' + (b.mode === 'events' ? 'you can keep confirming events' : 'guests can keep ordering') + '.') };
   if (b.status === 'pilot') return { h: 'Your free trial has ended', p: 'Guest ordering stays on while online payment is being set up.', contact: true };
-  if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. You can have up to ' + b.tableLimit + ' tables. To add another period, choose a plan below.' };
+  if (b.status === 'active') return { h: (b.planName || 'Your') + ' plan is paid', p: 'Paid until ' + day(b.endsAt) + '. ' + lim + ' To add another period, choose a plan below.' };
   if (b.status === 'grace') return { h: 'Your plan has ended', p: 'It ended on ' + day(b.endsAt) + '. Guests can still order until ' + day(b.graceEndsAt) + '. Pay to keep ordering on.' };
   return { h: 'Guest ordering is paused', p: 'Your admin, menu and orders are safe and kept until ' + day(b.dataKeptUntil) + '. Pay and ordering comes back at once.' };
 }
 function render(b) {
-  const v = view(b), bd = BADGE[b.status] || [b.status, ''];
-  const pct = b.tableLimit ? Math.min(100, Math.round(b.tables / b.tableLimit * 100)) : 0;
+  const w = mw(b), cap = w.cap(b), used = w.has(b) || 0;
+  $('#plansNote').textContent = 'Every plan has the same features. The only difference is ' + w.diff + '. Pay for a whole year and get 2 months free.';
+  const fp = b.plans.find((p) => p.monthly === 0); if (fp) freeText = planLabel(fp, b).toLowerCase();
+  const limText = 'You can have up to ' + (b.mode === 'restaurant' || !b.mode ? cap + ' tables' : (b.limit && b.limit.label ? b.limit.label : cap + ' ' + w.noun)) + '.';
+  const v = view(Object.assign({}, b, { limText, moreText: w.more })), bd = BADGE[b.status] || [b.status, ''];
+  const pct = cap ? Math.min(100, Math.round(used / cap * 100)) : 0;
   $('#status').innerHTML = `<span class="badge ${bd[1]}" style="justify-self:start">${esc(bd[0])}</span><h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>` + (v.contact ? `<p>${(supportLine || UI.supportHtml()) ? 'Questions? Contact ChopCue: ' + (supportLine || UI.supportHtml()) : 'We will tell you here when you can pay.'}</p>` : '') +
-    (b.status === 'exempt' ? '' : `<div class="b-meter ${pct >= 100 ? 'is-full' : ''}" role="img" aria-label="${b.tables} of ${b.tableLimit} tables in use"><i style="width:${pct}%"></i></div><p class="muted">Tables in use: <b>${b.tables}</b> of ${b.tableLimit}</p>`);
-  $('#oldFreeNote').hidden = !b.plans.some((p) => p.monthly === 0) || b.tables <= 5;
+    (b.status === 'exempt' ? '' : `<div class="b-meter ${pct >= 100 ? 'is-full' : ''}" role="img" aria-label="${used} of ${cap} ${w.noun} in use"><i style="width:${pct}%"></i></div><p class="muted">${w.inUse}: <b>${used}</b> of ${cap}</p>`);
+  $('#oldFreeNote').hidden = b.mode !== 'restaurant' || !b.plans.some((p) => p.monthly === 0) || b.tables <= 5;
   $('#list').innerHTML = b.plans.map((p) => {
     const off = b.paystack === 'off' || b.paymentsOpen === false;
-    const small = p.tables < b.tables || off, cur = p.id === b.plan && b.status === 'active';
+    const pc = planCap(p, b), over = b.mode !== 'events' && pc != null && pc < used, small = over || off, cur = p.id === b.plan && b.status === 'active';
     if (p.monthly === 0) {
-      const onFree = p.id === b.plan && b.status === 'free', tooMany = p.tables < b.tables;
-      return `<article class="b-plan ${onFree ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">Up to ${p.tables} tables</p>` +
+      const onFree = p.id === b.plan && b.status === 'free', tooMany = over;
+      return `<article class="b-plan ${onFree ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">${esc(planLabel(p, b))}</p>` +
         `<div class="b-plan__price">` + (onFree ? '<p class="muted">This is your plan now.</p>' : `<button class="btn secondary" type="button" data-free="${esc(p.id)}"${tooMany ? ' disabled' : ''}>Switch to ${esc(p.name)}<small>free forever, no card</small></button>`) + `</div>` +
-        (tooMany && !onFree ? `<p class="muted">You have ${b.tables} tables. To switch, remove ${b.tables - p.tables} table${b.tables - p.tables === 1 ? '' : 's'} (Admin, Tables &amp; QR) to get down to ${p.tables}.</p>` : '') + '</article>';
+        (tooMany && !onFree ? (b.mode === 'restaurant' || !b.mode ? `<p class="muted">You have ${b.tables} tables. To switch, remove ${b.tables - p.tables} table${b.tables - p.tables === 1 ? '' : 's'} (Admin, Tables &amp; QR) to get down to ${p.tables}.</p>` : `<p class="muted">You have ${used} ${w.noun}. To switch, remove ${used - pc} ${used - pc === 1 ? w.one : w.noun} to get down to ${pc}.</p>`) : '') + '</article>';
     }
-    return `<article class="b-plan ${cur ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">Up to ${p.tables} tables</p>` +
+    return `<article class="b-plan ${cur ? 'is-current' : ''}"><h3>${esc(p.name)}</h3><p class="b-plan__tables">${esc(planLabel(p, b))}</p>` +
       `<div class="b-plan__price"><button class="btn" type="button" data-plan="${esc(p.id)}" data-int="monthly"${small ? ' disabled' : ''}>${naira(p.monthly)}<small>for 1 month</small></button>` +
       `<button class="btn secondary" type="button" data-plan="${esc(p.id)}" data-int="annual"${small ? ' disabled' : ''}>${naira(p.annual)}<small>for 1 year</small></button></div>` +
-      (p.tables < b.tables ? `<p class="muted">You have ${b.tables} tables, more than this plan allows.</p>` : off ? '<p class="muted">Online payment opens soon.</p>' : '') + '</article>';
+      (over ? `<p class="muted">You have ${used} ${w.noun}, more than this plan allows.</p>` : off ? '<p class="muted">Online payment opens soon.</p>' : '') + '</article>';
   }).join('');
   $('#payPlans').hidden = b.status === 'exempt';
   const pays = b.payments || [];
@@ -103,7 +119,7 @@ async function load(path) {
 $('#list').onclick = async (e) => {
   const f = e.target.closest('button[data-free]');
   if (f) {
-    if (!confirm('Switch to the Free plan? It allows up to 5 tables and never ends.')) return;
+    if (!confirm('Switch to the Free plan? It allows ' + freeText + ' and never ends.')) return;
     fail(''); f.disabled = true;
     const { ok, data } = await send(UI.R('/billing/free'), 'POST', {});
     if (ok) { await load(); return; }
