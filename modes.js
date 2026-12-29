@@ -6,7 +6,18 @@ const MODES = ["restaurant", "shop", "events"];
 const money = (n) => Math.round(n * 100) / 100;
 const oneLine = (v, max) => String(v ?? "").replace(/[\r\n\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const modeOf = (rest) => (MODES.includes(rest?.mode) ? rest.mode : "restaurant");
-const cleanWhatsapp = (v) => { const d = String(v ?? "").replace(/[\s()+.-]/g, ""); return /^\d{8,15}$/.test(d) ? d : null; };
+/* WhatsApp links need the country code and no leading 0. Nigerian local numbers become 234 format:
+   08012345678, 8012345678, 2340801..., 00234801... all give 2348012345678. Other country codes pass through. */
+const cleanWhatsapp = (v) => {
+  let d = String(v ?? "").replace(/[\s()+.-]/g, "");
+  if (!/^\d+$/.test(d)) return null;
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("2340") && d.length === 14) d = "234" + d.slice(4);
+  else if (d.startsWith("0")) { if (d.length !== 11) return null; d = "234" + d.slice(1); } // a local number must be 0 + 10 digits
+  else if (d.length === 10 && /^[789]/.test(d)) d = "234" + d;
+  if (d.startsWith("234") && d.length !== 13) return null;
+  return /^\d{8,15}$/.test(d) ? d : null;
+};
 const naira = (n) => `₦${Number(n).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
 /* Share-a-menu: check the basket against the live menu (prices come from the menu, never from the customer) and
