@@ -147,7 +147,7 @@ async function emailLogin(slug) {
   if (ok && data.choose) {
     btn.disabled = false; btn.textContent = 'Log in';
     const list = $('#chooseList'); list.innerHTML = '';
-    data.choose.forEach((c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn block'; b.textContent = c.name; b.onclick = () => emailLogin(c.slug); list.appendChild(b); });
+    data.choose.forEach((c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn block'; b.style.cssText = 'display:grid;gap:2px;justify-items:center;height:auto;padding-block:10px'; const T = { restaurant: 'Restaurant', shop: 'Share a menu', events: 'Events' }; b.innerHTML = '<span></span><small style="opacity:.8;font-weight:600"></small>'; b.firstChild.textContent = c.name; b.lastChild.textContent = T[c.mode] || 'Restaurant'; b.onclick = () => emailLogin(c.slug); list.appendChild(b); });
     $('#choose').hidden = false; list.firstChild.focus();
     return;
   }
