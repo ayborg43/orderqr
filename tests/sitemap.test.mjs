@@ -58,6 +58,8 @@ test("GET /sitemap.xml: 200, valid XML, absolute canonical URLs, public pages on
     for (const p of ["/", "/signup", "/login", "/terms", "/privacy"]) {
       assert.ok(urls.includes(CANONICAL + p), `missing public page ${p}`);
     }
+    assert.ok(urls.includes(CANONICAL + "/restaurants.html"), "missing /restaurants.html (its canonical address)");
+    assert.ok(!urls.some((u) => /share-a-menu|events/.test(u)), "noindex pages must not be listed");
     // /pricing is listed exactly when the page is actually deployed (docs/frontend/01-pricing-page.md).
     assert.equal(urls.includes(CANONICAL + "/pricing"), existsSync(path.join(PUBLIC, "pricing.html")),
       "/pricing must appear in the sitemap iff public/pricing.html exists");
@@ -94,4 +96,15 @@ test("an empty database still returns a valid sitemap, never a 500", async () =>
     assertWellFormed(r.body);
     assert.ok(locs(r.body).includes(CANONICAL + "/"), "the root page must survive an empty database");
   } finally { proc.kill(); }
+});
+
+test("clean addresses /restaurants, /share-a-menu, /events serve their pages; unknown ones stay 404", async () => {
+  const s = await startServer(3241, {});
+  try {
+    for (const p of ["/restaurants", "/share-a-menu", "/events"]) {
+      const r = await get(s.port, p);
+      assert.equal(r.status, 200, `${p} should be 200`);
+    }
+    assert.equal((await get(s.port, "/nope")).status, 404);
+  } finally { await s.stop(); }
 });
