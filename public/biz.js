@@ -33,6 +33,29 @@
     '<label class="field span2" id="bTablesFld"><span>Number of tables</span><input type="text" id="bTables" value="10" inputmode="numeric" maxlength="2" autocomplete="off"></label>' +
     '</div><p class="field-err" id="bErr" role="alert"></p>' +
     '</div><div class="sheet__foot"><button class="btn block" type="submit" id="bGo">Create business</button></div></form>');
+  var link = location.origin + '/r/' + UI.rid;
+  var shareBtn = mk('button', { type: 'button', class: 'btn small ghost', id: 'bizLink' }, 'Share my link');
+  acct.insertBefore(shareBtn, acct.firstChild);
+  var dlgL = mk('dialog', { class: 'sheet', id: 'bizLinkDlg', 'aria-labelledby': 'bizLinkTitle' },
+    '<button type="button" class="sheet__close" aria-label="Close" data-bclose></button>' +
+    '<div class="sheet__body"><h3 class="sheet__title" id="bizLinkTitle">Your business link</h3>' +
+    '<p class="muted" id="bizLinkNote">Customers open this link. Send it on WhatsApp, put it in your bio or print the QR code.</p>' +
+    '<label class="field"><span>Your link</span><input type="text" id="bizUrl" readonly></label>' +
+    '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn" type="button" id="bizCopy">Copy link</button><button class="btn secondary" type="button" id="bizShare">Share</button><a class="btn secondary" id="bizWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn secondary" id="bizOpen" target="_blank" rel="noopener">Open page</a></div></div>');
+  document.body.appendChild(dlgL);
+  $('#bizUrl').value = link; $('#bizOpen').href = link;
+  var bizName = function () { return (document.getElementById('restName') || {}).textContent || 'my business'; };
+  $('#bizWa').href = 'https://wa.me/?text=' + encodeURIComponent(link);
+  $('#bizUrl').onfocus = function (e) { e.target.select(); };
+  $('#bizCopy').onclick = async function (e) {
+    var b = e.currentTarget, old = 'Copy link';
+    try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; } catch (x) { $('#bizUrl').select(); try { document.execCommand('copy'); b.textContent = 'Copied'; } catch (y) { b.textContent = 'Press and hold to copy'; } }
+    setTimeout(function () { b.textContent = old; }, 1800);
+  };
+  if (navigator.share) $('#bizShare').onclick = function () { navigator.share({ title: bizName(), text: bizName() + ' on ChopCue', url: link }).catch(function () {}); };
+  else $('#bizShare').hidden = true;
+  shareBtn.onclick = function () { dlgL.showModal(); };
+  try { if (sessionStorage.getItem('cc-new') === UI.rid) { $('#bizLinkTitle').textContent = 'Your business is ready'; $('#bizLinkNote').textContent = 'This is your link. Send it to customers on WhatsApp, put it in your bio or print the QR code. You can find it again in the menu under Share my link.'; setTimeout(function () { try { sessionStorage.removeItem('cc-new'); } catch (x) {} dlgL.showModal(); }, 600); } } catch (x) {}
   document.body.appendChild(dlgS); document.body.appendChild(dlgA);
   Array.prototype.forEach.call(document.querySelectorAll('[data-bclose]'), function (b) { b.innerHTML = UI.icon('x'); b.onclick = function () { b.closest('dialog').close(); }; });
 
@@ -68,7 +91,7 @@
     var go = $('#bGo'); go.disabled = true; go.textContent = 'Creating…';
     try {
       var r = await send(UI.R('/businesses'), 'POST', { name: name, slug: slug, mode: mode, tables: mode === 'restaurant' ? n : 10 });
-      if (r.ok && r.data.adminUrl) { location.href = r.data.adminUrl; return; }
+      if (r.ok && r.data.adminUrl) { try { sessionStorage.setItem('cc-new', slug); } catch (x) {} location.href = r.data.adminUrl; return; }
       err.textContent = (r.data && r.data.error) || 'Could not create it. Try again.';
       var f = r.data && r.data.field === 'slug' ? '#bSlug' : r.data && r.data.field === 'name' ? '#bName' : null; if (f) $(f).focus();
     } catch (x) { err.textContent = 'Could not reach the server. Check your connection and try again.'; }

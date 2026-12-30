@@ -18,3 +18,9 @@ test('login choice list shows the business type; billing names the business; sig
   assert.match(f('billing.html'), /Plan and billing for/);
   assert.match(f('signup.html'), /Already have a ChopCue business\?/);
 });
+
+test('a new business shows its link with copy and share, and the menu keeps a Share my link button', () => {
+  const s = f('biz.js');
+  assert.match(s, /Share my link/); assert.match(s, /navigator\.share/); assert.match(s, /wa\.me/);
+  assert.match(s, /cc-new/); assert.match(f('signup.html'), /cc-new/);
+});
