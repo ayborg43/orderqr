@@ -43,6 +43,7 @@ function smtpCatcher({ user, pass }) {
 const qp = (s) => s.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 const bodyOf = (raw) => qp(raw.split(/\r\n\r\n/).slice(1).join("\r\n\r\n"));
 const headerOf = (raw, name) => (raw.match(new RegExp(`^${name}:\\s*(.*)$`, "im")) || [])[1] || "";
+const notWelcome = (list) => list.filter((m) => !/Welcome to ChopCue/.test(headerOf(m.raw, "Subject"))); // sign-up welcome mails are tested in welcome.test.mjs
 const waitFor = async (fn, ms = 4000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
 
 test("password reset over real SMTP (AUTH, URL-encoded password): link works once, notice follows", async () => {
@@ -54,7 +55,7 @@ test("password reset over real SMTP (AUTH, URL-encoded password): link works onc
     assert.equal((await api("GET", `${base}/`)).body.passwordReset, true, "SMTP_URL turns the feature on");
     assert.equal((await api("POST", `${base}/auth/forgot`, { body: { identifier: "admin" } })).status, 200);
 
-    const mail = await waitFor(() => smtp.messages[0]);
+    const mail = await waitFor(() => notWelcome(smtp.messages)[0]);
     assert.ok(mail, `a message reached the SMTP server (auth failures: ${smtp.authFailures.length})`);
     assert.equal(smtp.authFailures.length, 0, "credentials from SMTP_URL were decoded correctly");
     assert.match(mail.to.join(), /admin@test\.example/);
@@ -70,7 +71,7 @@ test("password reset over real SMTP (AUTH, URL-encoded password): link works onc
     assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "admin123" } })).status, 401);
     assert.equal((await api("POST", `${base}/auth/login`, { body: { username: "admin", password: "brand-new-pass-1" } })).status, 200);
 
-    const notice = await waitFor(() => smtp.messages[1]);
+    const notice = await waitFor(() => notWelcome(smtp.messages)[1]);
     assert.ok(notice, "a 'password was changed' notice was mailed");
     assert.match(headerOf(notice.raw, "Subject"), /password was changed/);
   } finally { s.stop(); smtp.close(); }

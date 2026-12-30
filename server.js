@@ -803,7 +803,24 @@ async function createRestaurant(req, res, inherit = null) {
   try { await persist(rest); }
   catch (e) { delete store.restaurants[slug]; markDeleted(slug); throw e; } // never keep a restaurant that was not stored
   res.writeHead(201, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, slug, makeSession(rest.staff[0], rest), SESSION_MS / 1000), deviceCookie(req, slug, username)] });
-  res.end(JSON.stringify({ slug, name, adminUrl: `/r/${slug}/admin`, kitchenUser: kitchenPassword && mode === "restaurant" ? "kitchen" : null, mode }));
+  const base = resetBase(req), pagePath = `/r/${slug}`;
+  welcomeMail(email, rest, mode, base);
+  res.end(JSON.stringify({ slug, name, adminUrl: `${pagePath}/admin`, publicPath: pagePath, publicUrl: base ? base + pagePath : null, kitchenUser: kitchenPassword && mode === "restaurant" ? "kitchen" : null, mode }));
+}
+
+/* Welcome email after a business is created: its public address to share, and the admin address. Sent in the background. */
+const WELCOME = {
+  restaurant: { what: "restaurant", share: "Print your table QR codes from the admin screen and put them on your tables. Guests scan, order and you see it on your kitchen screen." },
+  shop: { what: "menu", share: "Send your menu link to customers on WhatsApp, Instagram or anywhere. They pick items and the order opens in your WhatsApp." },
+  events: { what: "events page", share: "Send your events link to people planning an event. They see your packages and send you an enquiry." },
+};
+function welcomeMail(to, rest, mode, base) {
+  const w = WELCOME[mode] || WELCOME.restaurant, name = oneLine(rest.name);
+  const pub = base ? `${base}/r/${rest.slug}` : "", adm = base ? `${base}/r/${rest.slug}/admin` : "";
+  mailLater(to, `Welcome to ChopCue: ${name} is ready`,
+    `Hello,\n\nWelcome to ChopCue. "${name}" is set up, and your free trial has started.\n\n` +
+    (pub ? `Your ${w.what} address (share this):\n${pub}\n\nYour admin screen (for you only):\n${adm}\n\n` : "") +
+    `${w.share}\n\nTo log in later, go to ${base ? base + "/login" : "the ChopCue login page"} and use your email and password.\n\nIf you did not create this, reply to this email or ignore it.\n`);
 }
 
 /* --- Printable invoice / receipt (guest opens after payment is confirmed) --- */
