@@ -2152,8 +2152,8 @@ async function serveStatic(req, res, url) {
     file = "superadmin-billing.html";
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
-    // Only /signup, /login, /pricing, /superadmin, /privacy and /terms are bare top-level pages; /guest etc. are gone.
-    if (!path.extname(file)) { if (!["/signup", "/login", "/pricing", "/superadmin", "/privacy", "/terms"].includes(p)) return notFoundPage(res); file += ".html"; }
+    // Only these are bare top-level pages (no .html); /guest etc. are gone.
+    if (!path.extname(file)) { if (!["/signup", "/login", "/pricing", "/superadmin", "/privacy", "/terms", "/restaurants", "/share-a-menu", "/events"].includes(p)) return notFoundPage(res); file += ".html"; }
   }
   const full = path.join(PUBLIC_DIR, path.normalize(file));
   if (!full.startsWith(PUBLIC_DIR + path.sep) || !existsSync(full)) return notFoundPage(res);
@@ -2211,6 +2211,7 @@ const SITEMAP_BASE = (() => {
 const SITEMAP_PAGES = [
   { path: "/", file: "index.html", priority: "1.0" },
   { path: "/signup", file: "signup.html", priority: "0.8" },
+  { path: "/restaurants.html", file: "restaurants.html", priority: "0.9" }, // matches its canonical tag
   { path: "/pricing", file: "pricing.html", priority: "0.8" },
   { path: "/login", file: "login.html", priority: "0.5" },
   { path: "/terms", file: "terms.html", priority: "0.3" },
