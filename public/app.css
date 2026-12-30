@@ -480,9 +480,6 @@ body.home{background:var(--ground);color:var(--ink)}
 .n-logo.light{color:#fff}.n-logo.light small{color:rgba(255,255,255,.7)}
 .n-logo__img{display:block;height:36px;width:auto;max-width:100%}
 .n-logo__icon{flex:none;width:40px;height:40px;border-radius:12px}
-.n-logo__mark{flex:none;width:40px;height:40px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center}
-.n-logo__mark svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.n-logo.light .n-logo__mark{background:var(--yolk);color:var(--brand-deep)}
 .n-links{display:flex;gap:4px;margin-left:8px}
 .n-links a{padding:9px 13px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:650;font-size:15px}
 .n-links a:hover{background:#fff;color:var(--brand)}
@@ -965,7 +962,6 @@ select.status-sel{width:auto;min-height:36px;padding:4px 28px 4px 10px;font-size
 .signup__note a,.legal__agree a,.legal__meta a,.muted a,.n-foot__legal a,.n-in--narrow p a,.n-faq p a{display:inline-block;padding:11px 3px;margin:-11px -3px}
 .legal__toc a{display:flex;align-items:center;min-height:44px}
 .n-foot__col a,.n-foot__legal a{display:inline-flex;align-items:center;min-height:44px}
-.n-demo-links a{display:inline-flex;align-items:center;min-height:44px}
 .n-step>a{display:inline-flex;align-items:center;min-height:44px}
 button.btn.small,.btn.small.plain{min-height:44px}
 .tcard>a{display:flex;align-items:center;justify-content:center;min-height:44px}
@@ -1245,6 +1241,7 @@ button.cal__c{cursor:pointer;font-weight:700}
   .avail-row.srow{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"thumb name" "thumb btns";row-gap:8px}
   .avail-row.srow>div:nth-child(2){grid-area:name}
   .avail-row.srow>.srow__btns{grid-area:btns;margin-left:0!important;justify-self:start;flex-wrap:wrap}
+}
 /* Phones: legal tables stack into cards, and the WhatsApp button is smaller and leaves room under the last line. */
 @media(max-width:600px){
   .legal__table,.legal__table tbody{display:block}
@@ -1267,3 +1264,6 @@ button.cal__c{cursor:pointer;font-weight:700}
 .n-plan__yearly{margin:-6px 0 12px;color:#4a5b4f;font-size:14px}
 .ticket__more{margin-top:10px;display:flex;justify-content:flex-end}.t-item__name .badge{margin-left:8px}.t-item__name .btn.small{margin-left:8px}
 .rep-hours{list-style:none;margin:0;padding:0;display:grid;gap:10px}.rep-hours li{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:12px}.rep-hours i{display:block;height:12px;border-radius:99px;background:var(--grass,#1f7a4d)}.rep-hours b{font-weight:650;white-space:nowrap}
+
+/* Nav links glide to their section on every screen size (people who ask for less motion keep the instant jump) */
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}

@@ -34,7 +34,7 @@ function posInt(v, name, { min = 0, max = 1e9, fallback } = {}) {
   return n;
 }
 
-export function parsePlans(raw) {
+function parsePlans(raw) {
   let list = DEFAULT_PLANS;
   if (raw) {
     try { list = JSON.parse(raw); } catch { throw new Error("BILLING_PLANS is not valid JSON"); }
@@ -59,10 +59,10 @@ export function parsePlans(raw) {
    confirmed per month. These numbers and prices are PLACEHOLDERS until the owner decides: they live in the platform
    settings and the super admin can change them from the dashboard. Restaurant plans above never change with them. */
 export const DEFAULT_MODE_SETTINGS = {
-  shop: { freeItems: 15, basicItems: 100, basicMonthly: 2500, paidItems: 500, paidMonthly: 5000, freeBadge: true },
+  shop: { freeItems: 3, basicItems: 10, basicMonthly: 2500, paidItems: 0, paidMonthly: 5000, freeBadge: true }, // paidItems 0 = unlimited
   events: { freeEventsPerMonth: 2, basicEventsPerMonth: 10, basicMonthly: 7500, paidEventsPerMonth: 100, paidMonthly: 15000 },
 };
-const MODE_LIMITS = { freeItems: [1, 10000], basicItems: [1, 10000], paidItems: [1, 10000], basicMonthly: [100, 1e8], paidMonthly: [100, 1e8], freeEventsPerMonth: [1, 1000], basicEventsPerMonth: [1, 10000], paidEventsPerMonth: [1, 10000] };
+const MODE_LIMITS = { freeItems: [1, 10000], basicItems: [1, 10000], paidItems: [0, 10000], basicMonthly: [100, 1e8], paidMonthly: [100, 1e8], freeEventsPerMonth: [1, 1000], basicEventsPerMonth: [1, 10000], paidEventsPerMonth: [1, 10000] };
 /* Merge a partial change into the current settings. Returns { value } or { error, field }. */
 export function cleanModeSettings(current, input) {
   const out = JSON.parse(JSON.stringify(current));
@@ -81,7 +81,7 @@ export function cleanModeSettings(current, input) {
   }
   for (const [mode, [lim, label]] of Object.entries({ shop: [["basicItems", "paidItems"], "items"], events: [["basicEventsPerMonth", "paidEventsPerMonth"], "events a month"] })) {
     const o = out[mode];
-    if (o[lim[0]] >= o[lim[1]]) return { error: `The middle plan must allow fewer ${label} than the top plan.`, field: `modePlans.${mode}.${lim[0]}` };
+    if (o[lim[1]] !== 0 && o[lim[0]] >= o[lim[1]]) return { error: `The middle plan must allow fewer ${label} than the top plan.`, field: `modePlans.${mode}.${lim[0]}` };
     if (o.basicMonthly >= o.paidMonthly) return { error: "The middle plan must cost less than the top plan.", field: `modePlans.${mode}.basicMonthly` };
   }
   return { value: out };
@@ -107,7 +107,7 @@ export const plansFor = (cfg, mode) => cfg.plans.filter((p) => (p.mode || "resta
 export const freePlanFor = (cfg, mode) => plansFor(cfg, mode).find(isFreePlan) || null;
 const trialPlanFor = (cfg, rest) => TRIAL_PLAN_FOR[modeOfRest(rest)] || cfg.trialPlan;
 /* What the plan limits, in words a seller understands: "15 tables", "500 items", "100 events a month". */
-export const limitOf = (plan) => plan.items != null ? { unit: "items", amount: plan.items, label: `${plan.items} items` } : plan.events != null ? { unit: "events a month", amount: plan.events, label: `${plan.events} events a month` } : { unit: "tables", amount: plan.tables, label: `${plan.tables} tables` };
+export const limitOf = (plan) => plan.items === 0 ? { unit: "items", amount: null, label: "unlimited items" } : plan.items != null ? { unit: "items", amount: plan.items, label: `${plan.items} items` } : plan.events != null ? { unit: "events a month", amount: plan.events, label: `${plan.events} events a month` } : { unit: "tables", amount: plan.tables, label: `${plan.tables} tables` };
 export const countItems = (rest) => (rest.menu || []).length;
 /* Confirmed events whose date falls in the month "YYYY-MM". */
 export const eventsInMonth = (rest, ym) => (rest.enquiries || []).filter((e) => e.status === "confirmed" && String(e.date || "").startsWith(ym)).length;
@@ -220,7 +220,7 @@ export function stateOf(cfg, rest, now = Date.now()) {
   const free = isFreePlan(plan) && b.plan === plan.id;
   return {
     mode, plan: plan.id, planName: plan.name, tableLimit: plan.tables, tables: tableCount, limit: limitOf(plan),
-    itemLimit: plan.items ?? null, items, canAddItem: !cfg.enforce || b.exempt || plan.items == null || items < plan.items,
+    itemLimit: plan.items || null, items, canAddItem: !cfg.enforce || b.exempt || !plan.items || items < plan.items, // plan.items 0 = unlimited
     eventLimit: plan.events ?? null, eventsThisMonth: evCount, canConfirmEvent: !cfg.enforce || b.exempt || plan.events == null || evCount < plan.events,
     poweredBy: mode === "shop" && free && !!cfg.modeSettings?.shop?.freeBadge,
     interval: b.interval || null, status, exempt: !!b.exempt, paymentsOpen: cfg.paymentsOpen,
@@ -236,7 +236,7 @@ export function stateOf(cfg, rest, now = Date.now()) {
 /* Does the account hold more than this plan allows? Restaurants count tables, sellers count items on the menu. */
 function overLimit(rest, plan) {
   const mode = modeOfRest(rest);
-  return mode === "shop" ? countItems(rest) > plan.items : mode === "events" ? false : (rest.tables || []).length > plan.tables;
+  return mode === "shop" ? plan.items > 0 && countItems(rest) > plan.items : mode === "events" ? false : (rest.tables || []).length > plan.tables;
 }
 function tooBig(rest, plan, hint) {
   if (!overLimit(rest, plan)) return null;
@@ -373,7 +373,7 @@ export function dueReminders(cfg, rest, now = Date.now()) {
 }
 
 /* --- Paystack --- */
-export function signWebhook(secret, rawBody) { return crypto.createHmac("sha512", secret).update(rawBody).digest("hex"); }
+function signWebhook(secret, rawBody) { return crypto.createHmac("sha512", secret).update(rawBody).digest("hex"); }
 export function verifyWebhook(secret, rawBody, signature) {
   if (!secret || !signature) return false;
   const want = Buffer.from(signWebhook(secret, rawBody)), got = Buffer.from(String(signature).toLowerCase());
