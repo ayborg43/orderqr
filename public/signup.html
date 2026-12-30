@@ -266,7 +266,7 @@ $('#form').onsubmit = async (e) => {
       password: $('#password').value, kitchenPassword: modeNow() === 'restaurant' ? $('#kitchenPassword').value : '', email: $('#email').value.trim(),
       tables: Number($('#tables').value), mode: modeNow(),
     });
-    if (ok) { location.href = data.adminUrl; return; }
+    if (ok) { try { sessionStorage.setItem('cc-new', data.slug); } catch {} location.href = data.adminUrl; return; }
     btn.disabled = false; btn.textContent = label;
     if (data.field && FIELDS.includes(data.field)) { setError(data.field, data.error); $('#' + data.field).focus(); }
     else fail(data.error || 'Could not create your account. Try again.');
