@@ -39,7 +39,7 @@
   <div class="signup__intro">
     <p class="n-kicker">Staff log in</p>
     <h1>Welcome back</h1>
-    <p class="n-sub">Logins belong to one business, so start with your address: the part after <b>/r/</b> in your link.</p>
+    <p class="n-sub" id="sub">Log in with the email you signed up with.</p>
     <ul class="n-checks signup__points">
       <li><span data-ic="checkCircle"></span> Managers land on the admin dashboard</li>
       <li><span data-ic="checkCircle"></span> Kitchen staff land on the kitchen display</li>
@@ -48,15 +48,17 @@
   </div>
 
   <form class="hub__card signup__form" id="form" novalidate>
-    <label class="field"><span>Business address</span>
+    <label class="field" id="slugRow" hidden><span>Business address</span>
       <span class="slugrow"><span class="slugrow__pre" id="origin">chopcue.com.ng/r/</span><input type="text" id="slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="lagos-grill-house"></span>
     </label>
-    <label class="field"><span id="userLabel">Username</span><input type="text" id="username" maxlength="120" autocomplete="username" autocapitalize="none" required></label>
+    <label class="field"><span id="userLabel">Email</span><input type="email" id="username" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
     <label class="field" id="pwRow"><span>Password</span><input type="password" id="password" autocomplete="current-password" required></label>
     <p class="muted" style="margin:0"><a href="#forgot" id="modeLink">Forgot your password?</a></p>
+    <div id="choose" hidden><p><b>This email has more than one business. Which one?</b></p><div id="chooseList" style="display:grid;gap:8px;margin-top:8px"></div></div>
     <p class="inline-err" id="err" role="alert" hidden></p>
     <p class="saved" id="ok" role="status" hidden></p>
     <button class="btn lg block" type="submit" id="go">Log in</button>
+    <p class="muted signup__note"><a href="#staff" id="staffLink">Kitchen or waiter log in</a></p>
     <p class="muted signup__note" id="support" hidden></p>
     <p class="legal__agree"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
   </form>
@@ -67,9 +69,21 @@
 const { $, $$, icon, send } = UI;
 $$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
 $('#origin').textContent = location.host + '/r/';
-// Prefill from ?r=<slug> (restaurant pages link here) or the last used address.
-const prefill = new URLSearchParams(location.search).get('r') || (() => { try { return localStorage.getItem('staff-restaurant') || ''; } catch { return ''; } })();
-if (prefill) { $('#slug').value = prefill.toLowerCase(); $('#username').focus(); } else $('#slug').focus();
+// Managers log in with email. Kitchen and waiter accounts have no email, so they use the business address
+// (a restaurant page links here with ?r=<address>, which opens that form straight away).
+const qs = new URLSearchParams(location.search);
+const prefill = qs.get('r') || '';
+let staff = !!prefill || location.hash === '#staff';
+function setKind(on) {
+  staff = on;
+  $('#slugRow').hidden = !on; $('#slug').required = on;
+  $('#userLabel').textContent = on ? (forgot ? 'Username or email' : 'Username') : 'Email';
+  const u = $('#username'); u.type = on ? 'text' : 'email'; u.autocomplete = on ? 'username' : 'email';
+  $('#sub').textContent = on ? 'Kitchen and waiter accounts belong to one business, so start with your address: the part after /r/ in your link.' : 'Log in with the email you signed up with.';
+  $('#staffLink').textContent = on ? 'Manager? Log in with your email' : 'Kitchen or waiter log in';
+  $('#choose').hidden = true; $('#err').hidden = true;
+}
+$('#staffLink').onclick = (e) => { e.preventDefault(); setKind(!staff); (staff ? $('#slug') : $('#username')).focus(); };
 
 // Who to contact when email reset is off (the platform operator sets SUPPORT_EMAIL / SUPPORT_WHATSAPP).
 let platformInfo = {};
@@ -83,7 +97,7 @@ let forgot = false;
 function setMode(on) {
   forgot = on;
   $('#pwRow').hidden = on; $('#password').required = !on;
-  $('#userLabel').textContent = on ? 'Username or email' : 'Username';
+  $('#userLabel').textContent = staff ? (on ? 'Username or email' : 'Username') : 'Email';
   $('#go').textContent = on ? 'Email me a reset link' : 'Log in';
   $('#modeLink').textContent = on ? 'Back to log in' : 'Forgot your password?';
   $('#modeLink').setAttribute('href', on ? '#' : '#forgot');
@@ -91,6 +105,8 @@ function setMode(on) {
 }
 $('#modeLink').onclick = (e) => { e.preventDefault(); setMode(!forgot); };
 if (location.hash === '#forgot') setMode(true);
+setKind(staff);
+if (prefill) { $('#slug').value = prefill.toLowerCase(); $('#username').focus(); } else (staff ? $('#slug') : $('#username')).focus();
 async function requestReset(slug) {
   const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sending…';
   const done = () => { btn.disabled = false; btn.textContent = 'Email me a reset link'; };
@@ -112,8 +128,40 @@ async function requestReset(slug) {
   $('#ok').innerHTML = icon('check') + 'If that account has an email address on file, a reset link is on its way. It works for 1 hour. Check your spam folder. Kitchen logins have no email: ask your manager to set a new kitchen password.';
   $('#ok').hidden = false;
 }
+async function emailForgot() {
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Sending…';
+  const { ok, data } = await send('/api/auth/email-forgot', 'POST', { email: $('#username').value.trim() });
+  btn.disabled = false; btn.textContent = 'Email me a reset link';
+  if (!ok) return fail((data && data.error) || 'Could not send the email. Try again later.');
+  if (data && data.enabled === false) {
+    const c = UI.supportHtml(data.support || platformInfo.support);
+    $('#ok').innerHTML = icon('check') + '<span>Password reset by email isn’t switched on yet. ' + (c ? 'Contact ChopCue: ' + c + '.' : 'Ask the ChopCue team.') + '</span>';
+  } else $('#ok').innerHTML = icon('check') + '<span>If that email has an account, a reset link is on its way. It works for 1 hour. Check your spam folder.</span>';
+  $('#ok').hidden = false;
+}
+async function emailLogin(slug) {
+  const btn = $('#go'); btn.disabled = true; btn.textContent = 'Logging in…';
+  const body = { email: $('#username').value.trim(), password: $('#password').value };
+  if (slug) body.slug = slug;
+  const { ok, data } = await send('/api/auth/email-login', 'POST', body);
+  if (ok && data.choose) {
+    btn.disabled = false; btn.textContent = 'Log in';
+    const list = $('#chooseList'); list.innerHTML = '';
+    data.choose.forEach((c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn block'; b.style.cssText = 'display:grid;gap:2px;justify-items:center;height:auto;padding-block:10px'; const T = { restaurant: 'Restaurant', shop: 'Share a menu', events: 'Events' }; b.innerHTML = '<span></span><small style="opacity:.8;font-weight:600"></small>'; b.firstChild.textContent = c.name; b.lastChild.textContent = T[c.mode] || 'Restaurant'; b.onclick = () => emailLogin(c.slug); list.appendChild(b); });
+    $('#choose').hidden = false; list.firstChild.focus();
+    return;
+  }
+  if (ok) {
+    try { localStorage.setItem('staff-restaurant', data.slug); } catch {}
+    location.href = data.next || ('/r/' + data.slug + '/admin');
+    return;
+  }
+  btn.disabled = false; btn.textContent = 'Log in';
+  fail((data && data.error) || 'Could not log in. Try again.', 'password');
+}
 $('#form').onsubmit = async (e) => {
-  e.preventDefault(); $('#err').hidden = true; $('#ok').hidden = true;
+  e.preventDefault(); $('#err').hidden = true; $('#ok').hidden = true; $('#choose').hidden = true;
+  if (!staff) return forgot ? emailForgot() : emailLogin();
   const slug = $('#slug').value.trim().toLowerCase();
   if (!slug) { fail('Enter your business address.', 'slug'); return; }
   if (forgot) return requestReset(slug);

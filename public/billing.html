@@ -48,7 +48,7 @@ const naira = (n) => '₦' + Number(n).toLocaleString('en-NG');
 const day = (iso) => iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 const days = (n) => n === 1 ? '1 day' : n + ' days';
 $('#backLink').href = '/r/' + UI.rid + '/admin';
-UI.info.then(r => { $('#restName').textContent = r.name; });
+UI.info.then(r => { $('#restName').textContent = 'Plan and billing for ' + r.name; });
 let supportLine = '';
 UI.platform().then((p) => { supportLine = UI.supportHtml(p && p.support); });
 // "Please contact ChopCue" plus the real email or WhatsApp number when one is set (see site.js and /api/platform).
