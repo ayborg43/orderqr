@@ -171,7 +171,7 @@
 
   function pricing() {
     const el = document.getElementById('plans');
-    if (!el) return;
+    if (!el || !el.classList.contains('n-plans')) return; // landing pages use #plans for a whole section; landing.js fills those
     const hasYearly = SITE.plans.some((p) => p.yearly != null);
     const sw = document.getElementById('billingSwitch');
     if (sw) sw.hidden = !hasYearly;
