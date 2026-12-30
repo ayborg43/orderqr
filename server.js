@@ -693,11 +693,11 @@ const PCT_HINT = "Use a dot for decimals, for example 7.5 (not 7,5).";
 const idemKeyOf = (k) => { const t = String(k); return t.length <= 80 ? t : "h:" + crypto.createHash("sha256").update(t).digest("base64url"); };
 
 /* Manager sign-in by email, without the business address. The email is looked up across businesses; the password is checked
-   against each manager account with that email (at most EMAIL_LOGIN_MAX, so one attempt cannot make the server hash for
+   against each manager account with that email (at most EMAIL_LOGIN_MAX distinct passwords, so one attempt cannot make the server hash for
    everyone). Exactly one match signs in. If the password fits several businesses, nothing is signed in and the person
    chooses one (the same call again with "slug"), so no one lands in the wrong business. Unknown email, wrong password and
    locked look alike; the usual per-address and per-account limits apply, under the scope "@email". */
-const EMAIL_LOGIN_MAX = 5;
+const EMAIL_LOGIN_MAX = 5, MAX_LINKED_BUSINESSES = 10;
 async function emailLogin(req, res) {
   const ip = clientIp(req), b = await bodyJson(req), email = cleanEmail(b.email), SCOPE = "@email";
   const fail = () => { noteLoginFail(ip, SCOPE); noteAccountFail(SCOPE, email || "?"); return json(res, 401, { error: "Wrong email or password" }); };
@@ -708,14 +708,18 @@ async function emailLogin(req, res) {
   for (const rest of Object.values(store.restaurants)) {
     const acct = rest.staff.find((a) => a.role === "manager" && a.email === email);
     if (acct) matches.push({ rest, acct });
-    if (matches.length >= EMAIL_LOGIN_MAX) break;
   }
+  // Businesses added from inside share one password hash, so each distinct hash is checked once (at most EMAIL_LOGIN_MAX).
+  const verdict = new Map();
   let passed = [];
   if (!matches.length) await checkPassword(password, DUMMY_HASH);
-  for (const m of matches) if (await checkPassword(password, m.acct.hash)) passed.push(m);
+  for (const m of matches) {
+    if (!verdict.has(m.acct.hash)) { if (verdict.size >= EMAIL_LOGIN_MAX) continue; verdict.set(m.acct.hash, await checkPassword(password, m.acct.hash)); }
+    if (verdict.get(m.acct.hash)) passed.push(m);
+  }
   if (b.slug) passed = passed.filter((m) => m.rest.slug === String(b.slug).trim().toLowerCase());
   if (!passed.length) return fail();
-  if (passed.length > 1) return json(res, 200, { choose: passed.map((m) => ({ slug: m.rest.slug, name: m.rest.name })) });
+  if (passed.length > 1) return json(res, 200, { choose: passed.map((m) => ({ slug: m.rest.slug, name: m.rest.name, mode: MODE.modeOf(m.rest) })) });
   const { rest, acct } = passed[0];
   loginFails.delete(failKey(ip, SCOPE)); clearAccountFails(SCOPE, email);
   res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, rest.slug, makeSession(acct, rest), SESSION_MS / 1000), deviceCookie(req, SCOPE, email), deviceCookie(req, rest.slug, acct.username)] });
@@ -741,7 +745,23 @@ async function emailForgot(req, res) {
   return json(res, 200, { ok: true, enabled, support: SUPPORT });
 }
 
-async function createRestaurant(req, res) {
+/* `inherit` ({ username, hash, email }) is set when a signed-in manager adds another business: the new business reuses that
+   manager's login, so the same email and password open both, and nothing about the password is asked or checked again. */
+/* One login, one password: when a manager changes the password (or the email) in one business, every other business tied to
+   the same login (same email and same password hash, see "one login, several businesses") gets the same change. Removing the
+   email only unties this business. Sessions in the other businesses end with the old hash; "switch" issues a fresh one. */
+async function syncLinked(rest, oldEmail, oldHash, newHash, newEmail) {
+  if (!oldEmail) return;
+  for (const r of Object.values(store.restaurants)) {
+    if (r === rest) continue;
+    const a = r.staff.find((x) => x.role === "manager" && x.email === oldEmail && x.hash === oldHash);
+    if (!a) continue;
+    a.hash = newHash; if (newEmail) a.email = newEmail;
+    await persist(r); endAll(clients.get(r.slug));
+  }
+}
+
+async function createRestaurant(req, res, inherit = null) {
   const ip = clientIp(req);
   if (signupThrottled(ip)) { const w = signupWait(ip); return tooMany(res, `Too many restaurants created from this address. Try again in ${waitWords(w)}.`, w); }
   const b = await bodyJson(req);
@@ -751,20 +771,20 @@ async function createRestaurant(req, res) {
   const problem = slugProblem(slug);
   if (problem) return json(res, store.restaurants[slug] ? 409 : 400, { error: problem, field: "slug" });
   // Usernames are taken exactly as typed: no silent trimming, and no whitespace at all.
-  const username = String(b.username || "");
-  if (/\s/.test(username)) return json(res, 400, { error: "Username can’t contain spaces.", field: "username" });
-  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return json(res, 400, { error: "Use 3–32 letters, numbers, dots, dashes or underscores.", field: "username" });
-  if (/^kitchen(-screen)?$/i.test(username)) return json(res, 400, { error: "That username is kept for the kitchen screen.", field: "username" });
-  const password = String(b.password || "");
-  if (password.length < 8 || password.length > 200) return json(res, 400, { error: "Password must be at least 8 characters.", field: "password" });
+  const username = inherit ? inherit.username : String(b.username || "");
+  if (!inherit && /\s/.test(username)) return json(res, 400, { error: "Username can’t contain spaces.", field: "username" });
+  if (!inherit && !/^[A-Za-z0-9._-]{3,32}$/.test(username)) return json(res, 400, { error: "Use 3–32 letters, numbers, dots, dashes or underscores.", field: "username" });
+  if (!inherit && /^kitchen(-screen)?$/i.test(username)) return json(res, 400, { error: "That username is kept for the kitchen screen.", field: "username" });
+  const password = inherit ? "" : String(b.password || "");
+  if (!inherit && password.length < 8 || password.length > 200) return json(res, 400, { error: "Password must be at least 8 characters.", field: "password" });
   const kitchenPassword = String(b.kitchenPassword || "");
   if (kitchenPassword && (kitchenPassword.length < 8 || kitchenPassword.length > 200)) return json(res, 400, { error: "Kitchen password must be at least 8 characters.", field: "kitchenPassword" });
-  if (kitchenPassword && kitchenPassword === password) return json(res, 400, { error: "Use a different password from your own.", field: "kitchenPassword" });
+  if (kitchenPassword && !inherit && kitchenPassword === password) return json(res, 400, { error: "Use a different password from your own.", field: "kitchenPassword" });
   // Required: it is how the manager gets a link to reset a forgotten password.
-  if (String(b.email ?? "").trim() === "") return json(res, 400, { error: "Enter your email address.", field: "email" });
-  const email = cleanEmail(b.email);
+  if (!inherit && String(b.email ?? "").trim() === "") return json(res, 400, { error: "Enter your email address.", field: "email" });
+  const email = inherit ? inherit.email : cleanEmail(b.email);
   if (!email) return json(res, 400, { error: "Enter a valid email address.", field: "email" });
-  if (madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" });
+  if (!inherit && madeUpEmail(email)) return json(res, 400, { error: MADE_UP_MSG, field: "email" });
   const mode = b.mode === undefined || b.mode === "" ? "restaurant" : b.mode;
   if (!MODE.MODES.includes(mode)) return json(res, 400, { error: `Mode must be one of: ${MODE.MODES.join(", ")}.`, field: "mode" });
   let tables = 10; // default when left blank
@@ -776,7 +796,7 @@ async function createRestaurant(req, res) {
   const trialCap = BILL.planById(BCFG, BCFG.trialPlan).tables;
   if (BCFG.enforce && tables > trialCap) return json(res, 400, { error: `The free trial includes up to ${trialCap} tables. Start with ${trialCap} or fewer; you can add more on a bigger plan.`, field: "tables" });
   const rest = newRestaurant({ slug, name, tables, sampleMenu: b.sampleMenu === true, mode }); // new restaurants start with an empty menu; the sample menu is opt-in via the API only
-  rest.staff.push({ username, role: "manager", hash: await hashPassword(password), email });
+  rest.staff.push({ username, role: "manager", hash: inherit ? inherit.hash : await hashPassword(password), email });
   if (kitchenPassword && mode === "restaurant") rest.staff.push({ username: "kitchen", role: "kitchen", hash: await hashPassword(kitchenPassword) });
   if (store.restaurants[slug]) return json(res, 409, { error: "That address is already taken.", field: "slug" }); // lost a race while hashing
   store.restaurants[slug] = rest; noteSignup(ip);
@@ -1075,8 +1095,10 @@ async function handleSuperadmin(req, res, url) {
     const b = await bodyJson(req);
     if (String(b.password || "").length < 8 || String(b.password).length > 200) return json(res, 400, { error: "Password must be at least 8 characters." });
     for (const r of rest.recoveryRequests || []) if (String(r.who).toLowerCase() === acct.username.toLowerCase()) r.readAt ||= new Date().toISOString(); // handled
+    const was = { email: acct.email, hash: acct.hash };
     acct.hash = await hashPassword(b.password); // also ends that account's existing sessions
     await persist(rest);
+    if (acct.role === "manager") await syncLinked(rest, was.email, was.hash, acct.hash, acct.email);
     endAll(clients.get(rest.slug)); // ...and closes the staff screens' live feeds; they reconnect only if still signed in
     return json(res, 200, { ok: true, username: acct.username, role: acct.role });
   }
@@ -1345,6 +1367,30 @@ async function handleRestaurantApi(req, res, url, rest, p) {
   }
 
 
+  // --- one login, several businesses (separate trial, plan and billing each) ---
+  // Businesses count as the same person's when a manager account there has the same email AND the same password hash.
+  // Add-business copies both, so the same login opens each; changing the password in one business ends the link
+  // (the email login still finds it).
+  if (p === "/businesses" || p === "/switch") {
+    const me = staffOnly(["manager"]); if (!me) return;
+    const acct = rest.staff.find((a) => a.username === me.username && a.role === "manager");
+    if (!acct) return json(res, 403, { error: "Your staff role cannot do this", code: "FORBIDDEN" });
+    const linked = !acct.email ? [] : Object.values(store.restaurants).filter((r) => r.staff.some((a) => a.role === "manager" && a.email === acct.email && a.hash === acct.hash));
+    if (req.method === "GET" && p === "/businesses") return json(res, 200, { businesses: linked.map((r) => ({ slug: r.slug, name: r.name, mode: MODE.modeOf(r), current: r.slug === slug })) });
+    if (req.method === "POST" && p === "/businesses") {
+      if (!acct.email) return json(res, 400, { error: "Add your email in Account first; it links your businesses.", code: "EMAIL_NEEDED" });
+      if (linked.length >= MAX_LINKED_BUSINESSES) return json(res, 400, { error: `One login can run up to ${MAX_LINKED_BUSINESSES} businesses.`, code: "TOO_MANY" });
+      return createRestaurant(req, res, { username: acct.username, hash: acct.hash, email: acct.email });
+    }
+    if (req.method === "POST" && p === "/switch") {
+      const b = await bodyJson(req), target = linked.find((r) => r.slug === String(b.slug || "").trim().toLowerCase());
+      if (!target) return json(res, 403, { error: "That business is not linked to this login.", code: "NOT_LINKED" });
+      const ta = target.staff.find((a) => a.role === "manager" && a.email === acct.email && a.hash === acct.hash);
+      res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, target.slug, makeSession(ta, target), SESSION_MS / 1000), deviceCookie(req, target.slug, ta.username)] });
+      return res.end(JSON.stringify({ slug: target.slug, next: `/r/${target.slug}/admin` }));
+    }
+  }
+
   // --- account recovery and self-service (see "Account recovery" above) ---
   if (req.method === "POST" && p === "/auth/forgot") {
     const b = await bodyJson(req);
@@ -1377,8 +1423,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const problem = passwordProblem(b.password); if (problem) return json(res, 400, { error: problem, field: "password" });
     const hash = await hashPassword(b.password);
     acct = accountForReset(rest, b.token); if (!acct) return bad(); // the link was used while this one was hashing
+    const was = { email: acct.email, hash: acct.hash };
     acct.hash = hash; clearAccountFails(slug, acct.username);
     await persist(rest);
+    if (acct.role === "manager") await syncLinked(rest, was.email, was.hash, hash, acct.email);
     endAll(clients.get(slug)); // existing sessions end with the old hash; their live feeds close too
     mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
     return json(res, 200, { ok: true, username: acct.username });
@@ -1405,9 +1453,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
         if (b.newPassword === b.currentPassword) return json(res, 400, { error: "Choose a password different from the current one.", field: "newPassword" });
         hash = await hashPassword(b.newPassword);
       }
-      const oldEmail = acct.email;
+      const oldEmail = acct.email, oldHash = acct.hash;
       acct.hash = hash; if (email) acct.email = email; else delete acct.email;
       await persist(rest);
+      if (acct.role === "manager" && (wantsPw || (wantsEmail && email))) await syncLinked(rest, oldEmail, oldHash, hash, email);
       if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was changed. If that was not you, ask the platform operator for help straight away.\n`);
       if (wantsPw) {
         endAll(clients.get(slug));
