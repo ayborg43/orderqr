@@ -692,6 +692,55 @@ const PCT_HINT = "Use a dot for decimals, for example 7.5 (not 7,5).";
 /* A key up to 80 characters is kept as sent; a longer one is hashed to a fixed 46-character form, so it still de-duplicates. */
 const idemKeyOf = (k) => { const t = String(k); return t.length <= 80 ? t : "h:" + crypto.createHash("sha256").update(t).digest("base64url"); };
 
+/* Manager sign-in by email, without the business address. The email is looked up across businesses; the password is checked
+   against each manager account with that email (at most EMAIL_LOGIN_MAX, so one attempt cannot make the server hash for
+   everyone). Exactly one match signs in. If the password fits several businesses, nothing is signed in and the person
+   chooses one (the same call again with "slug"), so no one lands in the wrong business. Unknown email, wrong password and
+   locked look alike; the usual per-address and per-account limits apply, under the scope "@email". */
+const EMAIL_LOGIN_MAX = 5;
+async function emailLogin(req, res) {
+  const ip = clientIp(req), b = await bodyJson(req), email = cleanEmail(b.email), SCOPE = "@email";
+  const fail = () => { noteLoginFail(ip, SCOPE); noteAccountFail(SCOPE, email || "?"); return json(res, 401, { error: "Wrong email or password" }); };
+  if (loginThrottled(ip, SCOPE) || (email && accountLocked(SCOPE, email) && !knownDevice(req, SCOPE, email))) return tooMany(res, LOCKED_MSG, Math.ceil(LOGIN_LOCK_MS / 1000));
+  const password = String(b.password || "");
+  if (!email || !password || password.length > 200) return fail();
+  const matches = [];
+  for (const rest of Object.values(store.restaurants)) {
+    const acct = rest.staff.find((a) => a.role === "manager" && a.email === email);
+    if (acct) matches.push({ rest, acct });
+    if (matches.length >= EMAIL_LOGIN_MAX) break;
+  }
+  let passed = [];
+  if (!matches.length) await checkPassword(password, DUMMY_HASH);
+  for (const m of matches) if (await checkPassword(password, m.acct.hash)) passed.push(m);
+  if (b.slug) passed = passed.filter((m) => m.rest.slug === String(b.slug).trim().toLowerCase());
+  if (!passed.length) return fail();
+  if (passed.length > 1) return json(res, 200, { choose: passed.map((m) => ({ slug: m.rest.slug, name: m.rest.name })) });
+  const { rest, acct } = passed[0];
+  loginFails.delete(failKey(ip, SCOPE)); clearAccountFails(SCOPE, email);
+  res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": [sessionCookie(req, rest.slug, makeSession(acct, rest), SESSION_MS / 1000), deviceCookie(req, SCOPE, email), deviceCookie(req, rest.slug, acct.username)] });
+  return res.end(JSON.stringify({ slug: rest.slug, user: acct.username, role: acct.role, next: `/r/${rest.slug}/admin` }));
+}
+
+/* "Forgot password" from the email-only login page: one reset link per manager account with that email. The reply is the same
+   whether or not anything exists or was sent. Limits per address and per email, as on the per-business reset. */
+async function emailForgot(req, res) {
+  const ip = clientIp(req), b = await bodyJson(req), email = cleanEmail(b.email);
+  if (rateHit(`fgt:ip:${ip}`, 6, 3600e3)) return tooMany(res, `Too many reset requests from this address. Try again in ${waitWords(rateWait(`fgt:ip:${ip}`, 3600))}.`, rateWait(`fgt:ip:${ip}`, 3600));
+  const enabled = MAIL_ON && !!resetBase(req);
+  if (email && enabled && !rateHit(`fgt:@email:${email}`, 3, 3600e3)) {
+    let n = 0;
+    for (const rest of Object.values(store.restaurants)) {
+      const acct = rest.staff.find((a) => a.role === "manager" && a.email === email);
+      if (!acct) continue;
+      mailLater(acct.email, `Reset your ${oneLine(rest.name)} password`,
+        `Hello ${acct.username},\n\nSomeone asked to reset the password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue.\nTo choose a new password, open this link within 1 hour:\n\n${resetBase(req)}/r/${rest.slug}/reset#t=${makeResetToken(rest, acct)}\n\nIf you did not ask for this, ignore this email: your password has not changed.\n`);
+      if (++n >= EMAIL_LOGIN_MAX) break;
+    }
+  }
+  return json(res, 200, { ok: true, enabled, support: SUPPORT });
+}
+
 async function createRestaurant(req, res) {
   const ip = clientIp(req);
   if (signupThrottled(ip)) { const w = signupWait(ip); return tooMany(res, `Too many restaurants created from this address. Try again in ${waitWords(w)}.`, w); }
@@ -1051,6 +1100,8 @@ async function handleApi(req, res, url) {
   // Public platform facts the sign-up and login pages need (is email reset on, who to contact).
   if (req.method === "GET" && p === "/api/platform") return json(res, 200, { passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT });
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
+  if (req.method === "POST" && p === "/api/auth/email-login") return emailLogin(req, res);
+  if (req.method === "POST" && p === "/api/auth/email-forgot") return emailForgot(req, res);
   if (req.method === "GET" && p === "/api/billing/plans") return json(res, 200, { currency: BILL.CURRENCY, paymentsOpen: BCFG.paymentsOpen, trialDays: BCFG.trialDays, trialPlan: BCFG.trialPlan, graceDays: BCFG.graceDays, plans: BILL.publicPlans(BCFG, ["shop", "events"].includes(new URL(req.url, "http://x").searchParams.get("mode")) ? new URL(req.url, "http://x").searchParams.get("mode") : "restaurant") });
   if (req.method === "POST" && p === "/api/paystack/webhook") return paystackWebhook(req, res);
   if (req.method === "GET" && p === "/api/restaurants/check") {
