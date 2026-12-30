@@ -73,7 +73,7 @@ test('pricing: a tab per mode, restaurant prices exact, other modes have no plac
   const site = read('site.js');
   for (const [n, price] of [['Starter', 10000], ['Standard', 15000], ['Large', 30000]]) assert.match(site, new RegExp(price)); // restaurant prices untouched
   assert.match(p, /Which mode should I pick\?/);
-  assert.match(p, /href="\/#modes"/);
+  assert.match(p, /href="\/#options"/);
 });
 
 test('terms and privacy cover Share a menu and Events without any draft label', () => {
