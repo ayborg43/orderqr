@@ -27,83 +27,33 @@
   <link rel="canonical" href="https://chopcue.com.ng/share-a-menu.html">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/landing.css?v=1">
+  <link rel="preload" as="image" href="/landing/share.webp" media="(max-width:899px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing/share-wide.webp" media="(min-width:900px)" fetchpriority="high">
+  <link rel="stylesheet" href="/landing.css?v=2">
 </head>
-<body class="page page--share">
-  <a class="skip" href="#main">Skip to content</a>
-  <nav class="site-nav" aria-label="Main navigation">
-    <div class="container">
-      <a class="brand" href="/"><img src="/landing/logo-light.png" width="840" height="200" alt="ChopCue"></a>
-      <div class="nav-links">
-        <a class="nav-link nav-link--optional" href="/">All businesses</a>
-        <a class="nav-link nav-link--optional" href="#how">How it works</a>
-        <a class="nav-link nav-link--optional" href="#plans">Plans</a>
-        <a class="btn btn--quiet" href="/login">Log in</a>
-        <a class="btn" href="/signup?mode=shop">Start free</a>
-      </div>
-    </div>
-  </nav>
-  <main id="main">
-    <section class="lead" aria-labelledby="t">
-      <div class="container lead__grid">
-        <div class="lead__copy">
-          <p class="who">For home cooks, bakers and small food sellers</p>
-          <h1 id="t">One menu link. <br>Orders in WhatsApp.</h1>
-          <p class="lead__text">Add your food, share your link and collect payment your own way. No tables and no app for your customers.</p>
-          <div class="lead__actions"><a class="btn btn--big" href="/signup?mode=shop">Start free</a><a class="btn btn--big btn--line" href="#plans">See plans</a></div>
-          <p class="lead__note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>14-day free trial. No card needed. No commission.</p>
-        </div>
-        <div class="lead__visual">
-          <img src="/landing/share-a-menu.jpg" alt="Glazed chicken wings with pepper sauce on a dark slate" style="object-position:45% 60%">
-          <figure class="sample"><figcaption><strong>New WhatsApp order</strong><span>Sample message</span></figcaption><ul><li><strong>1 × Peppered chicken wings</strong><span>6 pieces</span></li><li><strong>2 × Jollof rice bowl</strong><span>With plantain</span></li></ul><div class="chips"><span class="chip chip--on">From your menu link</span></div><p>You confirm and agree delivery in the chat</p></figure>
-        </div>
-      </div>
-    </section>
-    <section class="band" id="how" aria-labelledby="h">
-      <div class="container">
-        <h2 id="h">Start selling from a link in three steps</h2>
-        <ol class="how"><li><span class="n">1</span><h3>Add your items</h3><p>Type each item and price. Add photos.</p></li><li><span class="n">2</span><h3>Share your link</h3><p>Send it on WhatsApp or Instagram, or print the QR code.</p></li><li><span class="n">3</span><h3>Get the order</h3><p>Your customer picks items and sends the order to your WhatsApp.</p></li></ol>
-      </div>
-    </section>
-    <section class="band band--dark" aria-labelledby="g">
-      <div class="container">
-        <h2 id="g">Your shop window, in one link</h2>
-        <ul class="get"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Your own link and QR code</h3><p>Print it on packs and flyers.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Photos and categories</h3><p>Change your menu at any time.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>A basket for customers</h3><p>The whole order arrives in one message.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Sold-out switch</h3><p>Hide an item when it runs out.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>No customer account</h3><p>Anyone can open your menu.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>You keep the money talk</h3><p>Customers pay you directly. No ChopCue commission.</p></div></li></ul>
-      </div>
-    </section>
-    <section class="band" id="plans" aria-labelledby="p">
-      <div class="container">
-        <div class="plans__head">
-          <div><h2 id="p">Choose by how many items you sell</h2><p>Start small and move up when your menu grows.</p></div>
-          <fieldset class="period"><legend class="visually-hidden">How you pay</legend>
-            <label><input type="radio" name="period" value="m" checked><span>Monthly</span></label>
-            <label><input type="radio" name="period" value="y"><span>Yearly · 2 months free</span></label>
-          </fieldset>
-        </div>
-        <div id="plans-box" data-mode="shop"><p class="plans__loading">Loading plans. <a href="/pricing">View pricing</a></p></div>
-        <p class="plans__note" id="plans-note">The Free plan does not expire.</p>
-      </div>
-    </section>
-    <section class="questions" aria-labelledby="q">
-      <div class="container questions__layout">
-        <div><h2 id="q">Questions</h2></div>
-        <div class="faq"><details open><summary>Does my customer need an account?</summary><p>No. They open your link, choose items and send the order in WhatsApp.</p></details><details><summary>How do I get paid?</summary><p>Your customer pays you directly. You agree the method with them. No money passes through ChopCue.</p></details><details><summary>Can I print a QR code?</summary><p>Yes. Use it on packs, flyers or anywhere customers can see it.</p></details></div>
-      </div>
-    </section>
-    <section class="end" aria-labelledby="e">
-      <div class="container end__inner"><h2 id="e">Ready to share your menu?</h2><a class="btn btn--big" href="/signup?mode=shop">Start free</a></div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer__mast"><a class="footer__brand" href="/"><img src="/landing/logo-dark.png" width="840" height="200" alt="ChopCue"></a></div>
-      <div class="footer__links"><a href="/">All businesses</a><a href="/restaurants.html">Restaurants</a><a href="/events.html">Events</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
-      <p class="footer__legal">© <span data-legal="operator">ABIC Consults (trading as ChopCue)</span>.</p>
-      <p class="footer__contact"><a href="#" data-wa="help">WhatsApp us</a> · <a href="#" data-email="link">Email us</a> · <span data-phones></span></p>
-      
-    </div>
-  </footer>
-  <script src="/landing.js?v=1"></script>
-  <script src="/site.js?v=7" defer></script>
+<body style="--wide:url(/landing/share-wide.webp);--tall:url(/landing/share.webp)">
+<a class="skip" href="#main">Skip to content</a>
+<nav class="nav" aria-label="Main"><div class="wrap"><a class="logo" href="/"><img src="/home/logo-white.png" alt="ChopCue, all businesses"></a>
+<a class="t wide" href="/">All businesses</a><a class="t wide" href="#how">How it works</a><a class="t wide" href="#plans">Plans</a><a class="t" href="/login">Log in</a><a class="btn hot" href="/signup?mode=shop">Start free</a></div></nav>
+<main id="main">
+<header class="hero"><picture><source media="(min-width:900px)" srcset="/landing/share-wide.webp"><img src="/landing/share.webp" alt="A food seller packing jollof rice into takeaway packs"></picture>
+<div class="wrap hero__text"><span class="pill">For home cooks, bakers and small food sellers</span><h1>One menu link.<span>Orders in WhatsApp.</span></h1><p class="lead">Add your food, share your link and collect payment your own way. No tables and no app for your customers.</p>
+<div class="cta"><a class="btn hot" href="/signup?mode=shop">Start free →</a><a class="btn glass" href="#plans">See plans</a></div>
+<ul class="trust"><li>14-day free trial</li><li>No card needed</li><li>No commission</li></ul></div></header>
+<section class="peek"><div class="wrap peek__grid"><div><p class="kicker">See it</p><h2>What arrives on your WhatsApp</h2><p class="sub">Your customer picks the items. You get one clear message, then you agree payment and delivery in the chat.</p></div><div class="card chat"><header>New WhatsApp order <small>Sample</small></header><div class="bubble"><div class="line"><b>1 × Peppered chicken wings</b><span>6 pieces</span></div><div class="line"><b>2 × Jollof rice bowl</b><span>With plantain</span></div></div><p class="foot">From your menu link</p></div></div></section>
+<section class="how" id="how"><div class="wrap"><p class="kicker">How it works</p><h2>Start selling from a link in three steps</h2><ol class="steps"><li><b>1</b><h3>Add your items</h3><p>Type each item and price. Add photos.</p></li><li><b>2</b><h3>Share your link</h3><p>Send it on WhatsApp or Instagram, or print the QR code.</p></li><li><b>3</b><h3>Get the order</h3><p>Your customer picks items and sends the order to your WhatsApp.</p></li></ol></div></section>
+<section class="band"><div class="wrap"><h2>Your shop window, in one link</h2><ul class="feat"><li><h3>Your own link and QR code</h3><p>Print it on packs and flyers.</p></li><li><h3>Photos and categories</h3><p>Change your menu at any time.</p></li><li><h3>A basket for customers</h3><p>The whole order arrives in one message.</p></li><li><h3>Sold-out switch</h3><p>Hide an item when it runs out.</p></li><li><h3>No customer account</h3><p>Anyone can open your menu.</p></li><li><h3>You keep the money talk</h3><p>Customers pay you directly. No ChopCue commission.</p></li></ul></div></section>
+<section id="plans"><div class="wrap"><p class="kicker">Plans</p><h2>Choose by how many items you sell</h2>
+<fieldset class="switch period"><legend class="visually-hidden">How you pay</legend><label><input type="radio" name="period" value="m" checked><span>Monthly</span></label><label><input type="radio" name="period" value="y"><span>Yearly · 2 months free</span></label></fieldset>
+<div id="plans-box" data-mode="shop"><p class="plans__loading">Loading plans. <a href="/pricing">View pricing</a></p></div><p class="note plans__note" id="plans-note">The Free plan does not expire.</p></div></section>
+<section><div class="wrap" style="max-width:820px"><h2>Questions</h2><div class="faq"><details open><summary>Does my customer need an account?</summary><p>No. They open your link, choose items and send the order in WhatsApp.</p></details><details><summary>How do I get paid?</summary><p>Your customer pays you directly. You agree the method with them. No money passes through ChopCue.</p></details><details><summary>Can I print a QR code?</summary><p>Yes. Use it on packs, flyers or anywhere customers can see it.</p></details></div></div></section>
+<section class="last"><div class="wrap"><h2>Ready to share your menu?</h2><p>Try ChopCue free for 14 days.</p><a class="btn hot" href="/signup?mode=shop">Start free →</a></div></section>
+</main>
+<footer><div class="wrap"><img src="/home/logo-white.png" alt="ChopCue"><nav aria-label="Footer"><a href="/">All businesses</a><a href="/restaurants">Restaurants</a><a href="/share-a-menu">Share a menu</a><a href="/events">Events</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+<p class="contact"><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a><span data-phones></span></p>
+<p class="fine">© <span data-legal="operator">ABIC Consults (trading as ChopCue)</span>. Food pictures are AI-made illustrations.</p></div></footer>
+
+<script src="/landing.js?v=1"></script>
+<script src="/site.js?v=7" defer></script>
 </body>
 </html>

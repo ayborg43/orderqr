@@ -35,6 +35,6 @@ test('mode pages are live (no Preview banner), still kept out of search while on
     assert.match(p, /<meta name="robots" content="noindex">/);
     assert.doesNotMatch(p, /n-prevbar|<b>Preview\.<\/b>/);
     assert.match(p, /href="\/signup\?mode=(shop|events)"/);
-    assert.match(p, /<h1 /);
+    assert.match(p, /<h1[ >]/);
   }
 });

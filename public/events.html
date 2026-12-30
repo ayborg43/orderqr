@@ -27,83 +27,33 @@
   <link rel="canonical" href="https://chopcue.com.ng/events.html">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.json">
-  <link rel="stylesheet" href="/landing.css?v=1">
+  <link rel="preload" as="image" href="/landing/events.webp" media="(max-width:899px)" fetchpriority="high">
+  <link rel="preload" as="image" href="/landing/events-wide.webp" media="(min-width:900px)" fetchpriority="high">
+  <link rel="stylesheet" href="/landing.css?v=2">
 </head>
-<body class="page page--events">
-  <a class="skip" href="#main">Skip to content</a>
-  <nav class="site-nav" aria-label="Main navigation">
-    <div class="container">
-      <a class="brand" href="/"><img src="/landing/logo-light.png" width="840" height="200" alt="ChopCue"></a>
-      <div class="nav-links">
-        <a class="nav-link nav-link--optional" href="/">All businesses</a>
-        <a class="nav-link nav-link--optional" href="#how">How it works</a>
-        <a class="nav-link nav-link--optional" href="#plans">Plans</a>
-        <a class="btn btn--quiet" href="/login">Log in</a>
-        <a class="btn" href="/signup?mode=events">Start free</a>
-      </div>
-    </div>
-  </nav>
-  <main id="main">
-    <section class="lead" aria-labelledby="t">
-      <div class="container lead__grid">
-        <div class="lead__copy">
-          <p class="who">For caterers, chefs and event planners</p>
-          <h1 id="t">Your event enquiries and quotes, organised.</h1>
-          <p class="lead__text">Show your packages, take booking requests and keep each event in one place.</p>
-          <div class="lead__actions"><a class="btn btn--big" href="/signup?mode=events">Start free</a><a class="btn btn--big btn--line" href="#plans">See plans</a></div>
-          <p class="lead__note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg>14-day free trial. No card needed. No commission.</p>
-        </div>
-        <div class="lead__visual">
-          <img src="/landing/events.jpg" alt="A tray of peppered chicken, meat pies and cake" style="object-position:50% 30%">
-          <figure class="sample"><figcaption><strong>New enquiry</strong><span>Sample enquiry</span></figcaption><ul><li><strong>Saturday, 13 February</strong><span>Ikeja · 150 guests</span></li><li><strong>Party jollof package</strong><span>Small chops added</span></li></ul><div class="chips"><span class="chip chip--on">New</span><span class="chip">Quote sent</span><span class="chip">Deposit recorded</span></div><p>You collect the deposit yourself</p></figure>
-        </div>
-      </div>
-    </section>
-    <section class="band" id="how" aria-labelledby="h">
-      <div class="container">
-        <h2 id="h">From first enquiry to event day</h2>
-        <ol class="how"><li><span class="n">1</span><h3>Show your packages</h3><p>List what you offer and share one page.</p></li><li><span class="n">2</span><h3>Receive the enquiry</h3><p>Get the date, place, guest number and budget.</p></li><li><span class="n">3</span><h3>Quote and organise</h3><p>Send a quote, then record the deposit and balance.</p></li></ol>
-      </div>
-    </section>
-    <section class="band band--dark" aria-labelledby="g">
-      <div class="container">
-        <h2 id="g">Every event, in one place</h2>
-        <ul class="get"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Enquiry form</h3><p>Clients pick a package and give the details.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Quotes and balances</h3><p>Keep a record of each deposit and balance.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Event calendar</h3><p>See your booked dates together.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Checklist per event</h3><p>Tick off each task.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Team and suppliers</h3><p>Note who does what and who to call.</p></div></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"></path></svg><div><h3>Shopping list</h3><p>Works with your stock counts.</p></div></li></ul>
-      </div>
-    </section>
-    <section class="band" id="plans" aria-labelledby="p">
-      <div class="container">
-        <div class="plans__head">
-          <div><h2 id="p">Choose by events you confirm each month</h2><p>Pick the plan that fits your calendar.</p></div>
-          <fieldset class="period"><legend class="visually-hidden">How you pay</legend>
-            <label><input type="radio" name="period" value="m" checked><span>Monthly</span></label>
-            <label><input type="radio" name="period" value="y"><span>Yearly · 2 months free</span></label>
-          </fieldset>
-        </div>
-        <div id="plans-box" data-mode="events"><p class="plans__loading">Loading plans. <a href="/pricing">View pricing</a></p></div>
-        <p class="plans__note" id="plans-note">The Free plan does not expire.</p>
-      </div>
-    </section>
-    <section class="questions" aria-labelledby="q">
-      <div class="container questions__layout">
-        <div><h2 id="q">Questions</h2></div>
-        <div class="faq"><details open><summary>Does ChopCue collect client payments?</summary><p>No. Your client pays you directly. ChopCue keeps the records you enter.</p></details><details><summary>Can clients ask for a date and package?</summary><p>Yes. The form collects the date, place, guests, budget and package.</p></details><details><summary>Can my team see what needs doing?</summary><p>Yes. Each event has a checklist, team, suppliers and shopping list.</p></details></div>
-      </div>
-    </section>
-    <section class="end" aria-labelledby="e">
-      <div class="container end__inner"><h2 id="e">Ready to organise your next event?</h2><a class="btn btn--big" href="/signup?mode=events">Start free</a></div>
-    </section>
-  </main>
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer__mast"><a class="footer__brand" href="/"><img src="/landing/logo-dark.png" width="840" height="200" alt="ChopCue"></a></div>
-      <div class="footer__links"><a href="/">All businesses</a><a href="/restaurants.html">Restaurants</a><a href="/share-a-menu.html">Share a menu</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
-      <p class="footer__legal">© <span data-legal="operator">ABIC Consults (trading as ChopCue)</span>.</p>
-      <p class="footer__contact"><a href="#" data-wa="help">WhatsApp us</a> · <a href="#" data-email="link">Email us</a> · <span data-phones></span></p>
-      <p class="footer__credits">Food photo, resized and cropped: <a href="https://commons.wikimedia.org/wiki/File:Cake_and_Chicken_Wings_(Abuja,_Nigeria)_01.jpg">Umasoyee</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
-    </div>
-  </footer>
-  <script src="/landing.js?v=1"></script>
-  <script src="/site.js?v=7" defer></script>
+<body style="--wide:url(/landing/events-wide.webp);--tall:url(/landing/events.webp)">
+<a class="skip" href="#main">Skip to content</a>
+<nav class="nav" aria-label="Main"><div class="wrap"><a class="logo" href="/"><img src="/home/logo-white.png" alt="ChopCue, all businesses"></a>
+<a class="t wide" href="/">All businesses</a><a class="t wide" href="#how">How it works</a><a class="t wide" href="#plans">Plans</a><a class="t" href="/login">Log in</a><a class="btn hot" href="/signup?mode=events">Start free</a></div></nav>
+<main id="main">
+<header class="hero"><picture><source media="(min-width:900px)" srcset="/landing/events-wide.webp"><img src="/landing/events.webp" alt="A party buffet with jollof rice and small chops"></picture>
+<div class="wrap hero__text"><span class="pill">For caterers, chefs and event planners</span><h1>Event enquiries,<span>all organised.</span></h1><p class="lead">Show your packages, take booking requests and keep each event in one place.</p>
+<div class="cta"><a class="btn hot" href="/signup?mode=events">Start free →</a><a class="btn glass" href="#plans">See plans</a></div>
+<ul class="trust"><li>14-day free trial</li><li>No card needed</li><li>No commission</li></ul></div></header>
+<section class="peek"><div class="wrap peek__grid"><div><p class="kicker">See it</p><h2>What you see for each enquiry</h2><p class="sub">The date, place, number of guests and package stay in one record. Mark it as you go.</p></div><div class="card"><header>New enquiry <small>Sample</small></header><div class="line"><b>Saturday, 13 February</b><span>Ikeja · 150 guests</span></div><div class="line"><b>Party jollof package</b><span>Small chops added</span></div><div class="chips"><i class="on">New</i><i>Quote sent</i><i>Deposit recorded</i></div><p class="foot">You collect the deposit yourself</p></div></div></section>
+<section class="how" id="how"><div class="wrap"><p class="kicker">How it works</p><h2>From first enquiry to event day</h2><ol class="steps"><li><b>1</b><h3>Show your packages</h3><p>List what you offer and share one page.</p></li><li><b>2</b><h3>Receive the enquiry</h3><p>Get the date, place, guest number and budget.</p></li><li><b>3</b><h3>Quote and organise</h3><p>Send a quote, then record the deposit and balance.</p></li></ol></div></section>
+<section class="band"><div class="wrap"><h2>Every event, in one place</h2><ul class="feat"><li><h3>Enquiry form</h3><p>Clients pick a package and give the details.</p></li><li><h3>Quotes and balances</h3><p>Keep a record of each deposit and balance.</p></li><li><h3>Event calendar</h3><p>See your booked dates together.</p></li><li><h3>Checklist per event</h3><p>Tick off each task.</p></li><li><h3>Team and suppliers</h3><p>Note who does what and who to call.</p></li><li><h3>Shopping list</h3><p>Works with your stock counts.</p></li></ul></div></section>
+<section id="plans"><div class="wrap"><p class="kicker">Plans</p><h2>Choose by events you confirm each month</h2>
+<fieldset class="switch period"><legend class="visually-hidden">How you pay</legend><label><input type="radio" name="period" value="m" checked><span>Monthly</span></label><label><input type="radio" name="period" value="y"><span>Yearly · 2 months free</span></label></fieldset>
+<div id="plans-box" data-mode="events"><p class="plans__loading">Loading plans. <a href="/pricing">View pricing</a></p></div><p class="note plans__note" id="plans-note">The Free plan does not expire.</p></div></section>
+<section><div class="wrap" style="max-width:820px"><h2>Questions</h2><div class="faq"><details open><summary>Does ChopCue collect client payments?</summary><p>No. Your client pays you directly. ChopCue keeps the records you enter.</p></details><details><summary>Can clients ask for a date and package?</summary><p>Yes. The form collects the date, place, guests, budget and package.</p></details><details><summary>Can my team see what needs doing?</summary><p>Yes. Each event has a checklist, team, suppliers and shopping list.</p></details></div></div></section>
+<section class="last"><div class="wrap"><h2>Ready to organise your next event?</h2><p>Try ChopCue free for 14 days.</p><a class="btn hot" href="/signup?mode=events">Start free →</a></div></section>
+</main>
+<footer><div class="wrap"><img src="/home/logo-white.png" alt="ChopCue"><nav aria-label="Footer"><a href="/">All businesses</a><a href="/restaurants">Restaurants</a><a href="/share-a-menu">Share a menu</a><a href="/events">Events</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+<p class="contact"><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a><span data-phones></span></p>
+<p class="fine">© <span data-legal="operator">ABIC Consults (trading as ChopCue)</span>. Food pictures are AI-made illustrations.</p></div></footer>
+
+<script src="/landing.js?v=1"></script>
+<script src="/site.js?v=7" defer></script>
 </body>
 </html>
