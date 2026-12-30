@@ -1,372 +1,184 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0e3727">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="ChopCue">
-<meta property="og:title" content="ChopCue: QR table ordering for Nigerian restaurants">
-<meta property="og:description" content="Put a QR code on every table. Guests scan, order from their phone and pay at the counter. No app to download. Orders show up on your kitchen screen.">
-<meta name="twitter:card" content="summary_large_image">
-<meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
-<meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
-<meta name="twitter:image:alt" content="ChopCue — QR table ordering for Nigerian restaurants">
-<meta property="og:url" content="https://chopcue.com.ng/">
-<meta name="description" content="ChopCue: QR table ordering for Nigerian restaurants. A QR code on every table, guests order from their phone, pay at the counter. No app download. Orders go straight to your kitchen screen.">
-<title>ChopCue — QR Table Ordering for Nigerian Restaurants</title>
-<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
-<link rel="icon" href="/brand/favicon-16.png" sizes="16x16" type="image/png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="manifest" href="/manifest.json">
-<link rel="canonical" href="https://chopcue.com.ng/">
-<link rel="stylesheet" href="/app.css?v=18">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChopCue | What do you run?</title>
+  <meta name="description" content="Choose ChopCue for your restaurant, food selling business or events and catering work.">
+  <meta name="theme-color" content="#0e3727">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="/brand/favicon-16.png" sizes="16x16" type="image/png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ChopCue">
+  <meta property="og:title" content="ChopCue | What do you run?">
+  <meta property="og:description" content="Choose ChopCue for your restaurant, food selling business or events and catering work.">
+  <meta property="og:url" content="https://chopcue.com.ng/">
+  <meta property="og:image" content="https://chopcue.com.ng/og/chopcue-default.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ChopCue">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://chopcue.com.ng/og/chopcue-default.png">
+  <meta name="twitter:image:alt" content="ChopCue">
+  <link rel="canonical" href="https://chopcue.com.ng/">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/landing.css?v=1">
 </head>
-<body class="home">
-<a class="skip" href="#main">Skip to content</a>
-<div id="alert"></div>
-
-<!-- ===================== NAV ===================== -->
-<header class="n-nav">
-  <div class="n-nav__in">
-    <a class="n-logo" href="/"><img class="n-logo__img" src="/brand/logo-horizontal-light.svg" alt="ChopCue" width="151" height="36"></a>
-    <nav class="n-links" aria-label="Sections">
-      <a href="#modes">Who it’s for</a>
-      <a href="#how">How it works</a>
-      <a href="#features">Features</a>
-      <a href="/pricing">Pricing</a>
-      <a href="#sync">Screens</a>
-      <a href="#faq">FAQ</a>
-    </nav>
-    <div class="n-nav__cta">
-      <a class="n-btn n-btn--outline" href="/login">Log in</a>
-      <a class="n-btn n-btn--dark" href="/signup">Get started</a>
-      <details class="n-menu" id="navMenu">
-        <summary aria-label="Menu"><span class="n-menu__bars" aria-hidden="true"></span></summary>
-        <nav class="n-menu__panel" aria-label="Site menu"><a class="n-menu__only" href="/login">Log in</a>
-          <a href="#modes">Who it’s for</a><a href="#how">How it works</a><a href="#features">Features</a><a href="/pricing">Pricing</a><a href="#sync">Screens</a><a href="#faq">FAQ</a>
-        </nav>
-      </details>
-    </div>
-  </div>
-</header>
-<main id="main">
-
-<!-- ===================== HERO ===================== -->
-<section class="n-hero">
-  <div class="n-hero__in">
-    <div class="n-hero__copy">
-      <span class="n-pill"><i></i> For restaurants, food sellers and event caterers in Nigeria</span>
-      <h1>Orders from every table, straight to your <mark>kitchen</mark>.</h1>
-      <p class="n-lead">Put a QR code on each table. Guests scan, choose their food and send the order from their own phone. Your kitchen sees it at once. Guests still pay at the counter, and nobody downloads an app. Try it free for 14 days, with prices in Naira.</p>
-      <div class="n-cta">
-        <a class="n-btn n-btn--green lg" href="/demo.html" data-demo>Book a demo <span data-ic="arrow"></span></a>
-        <a class="n-btn n-btn--outline lg" href="#" data-wa="help">Chat on WhatsApp</a>
-        <a class="n-btn n-btn--link lg" href="/signup">Start free trial</a>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <nav class="site-nav" aria-label="Main navigation">
+    <div class="container">
+      <a class="brand" href="/">
+        <img src="/landing/logo-light.png" width="840" height="200" alt="ChopCue">
+      </a>
+      <div class="nav-links">
+        <a class="nav-link nav-link--optional" href="#how-it-works">How to start</a>
+        <a class="nav-link nav-link--optional" href="/pricing">Pricing</a>
+        <a class="nav-link nav-link--optional" href="#questions">Questions</a>
+        <a class="btn btn--quiet" href="/login">Log in</a>
+        <a class="btn" href="#options">Start free</a>
       </div>
-      <ul class="n-checks">
-        <li><span data-ic="checkCircle"></span> Pay at the counter, no online payment</li>
-        <li><span data-ic="checkCircle"></span> No app download for your guests</li>
-        <li><span data-ic="checkCircle"></span> One QR code per table</li>
-        <li><span data-ic="checkCircle"></span> Kitchen screen included</li>
-        <li><span data-ic="checkCircle"></span> 14-day free trial, prices in Naira (₦)</li>
-      </ul>
     </div>
+  </nav>
 
-    <div class="n-hero__visual" aria-label="Preview: a guest scans the table QR code and orders from their phone">
-      <div class="n-phone">
-        <div class="n-phone__bar"><span>9:41</span><span class="n-phone__notch"></span><span>5G</span></div>
-        <div class="n-phone__head">
-          <b>Your restaurant</b><span class="n-phone__table">Table 5</span>
+  <main id="main">
+    <section class="hero" id="options" aria-labelledby="hero-title">
+      <div class="container">
+        <div class="hero__header">
+          <h1 id="hero-title">What do you run?</h1>
+          <p class="hero__intro">Choose your business to see your tools, plans and next step.</p>
         </div>
-        <p class="n-phone__hi">Scan, pick your food and send the order.</p>
-        <div class="n-phone__dish"><span class="n-dot d-grill"></span><span><b>Jollof Rice &amp; Chicken</b><small>Extra plantain</small></span><b>₦6,500</b></div>
-        <div class="n-phone__dish"><span class="n-dot d-drinks"></span><span><b>Chapman</b><small>Large</small></span><b>₦3,000</b></div>
-        <div class="n-phone__dish"><span class="n-dot d-dessert"></span><span><b>Suya</b><small>Extra pepper</small></span><b>₦4,500</b></div>
-        <div class="n-phone__track" id="phoneTrack">
-          <span class="on">Scan</span><span>Placed</span><span>Preparing</span><span>Ready</span>
+
+        <div class="mode-grid" aria-label="Choose your ChopCue business type">
+          <a class="mode-card mode-card--restaurant" href="/restaurants.html">
+            <img class="mode-card__photo mode-card__photo--restaurant" src="/landing/restaurants.jpg" alt="">
+            <div class="mode-card__body">
+            <div class="mode-card__title">
+            <svg class="mode-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"></path><path d="M7 2v20"></path><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"></path>
+            </svg>
+            <h2>Restaurants</h2>
+            </div>
+            <p class="mode-card__audience">For restaurants, cafés and bars</p>
+            <p class="mode-card__description">Guests scan a table QR code. Your kitchen gets the order.</p>
+            <span class="mode-card__link"><span>Explore restaurants</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span>
+            </div>
+          </a>
+
+          <a class="mode-card mode-card--share" href="/share-a-menu.html">
+            <img class="mode-card__photo mode-card__photo--share" src="/landing/share-a-menu.jpg" alt="">
+            <div class="mode-card__body">
+            <div class="mode-card__title">
+            <svg class="mode-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </svg>
+            <h2>Share a menu</h2>
+            </div>
+            <p class="mode-card__audience">For home cooks and food sellers</p>
+            <p class="mode-card__description">Customers choose from your link and order in WhatsApp.</p>
+            <span class="mode-card__link"><span>Explore menus</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span>
+            </div>
+          </a>
+
+          <a class="mode-card mode-card--events" href="/events.html">
+            <img class="mode-card__photo mode-card__photo--events" src="/landing/events.jpg" alt="">
+            <div class="mode-card__body">
+            <div class="mode-card__title">
+            <svg class="mode-card__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 2v4"></path><path d="M16 2v4"></path><rect width="18" height="18" x="3" y="4" rx="2"></rect><path d="M3 10h18"></path><path d="M8 14h.01"></path><path d="M12 14h.01"></path><path d="M16 14h.01"></path><path d="M8 18h.01"></path><path d="M12 18h.01"></path>
+            </svg>
+            <h2>Events</h2>
+            </div>
+            <p class="mode-card__audience">For caterers and event planners</p>
+            <p class="mode-card__description">Show packages, take enquiries and track quotes and deposits.</p>
+            <span class="mode-card__link"><span>Explore events</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span>
+            </div>
+          </a>
         </div>
-        <a class="n-phone__pay" href="/demo.html#guest">Place order · ₦14,000</a>
       </div>
-      <div class="n-qr-card">
-        <div class="plaque sm"><span class="plaque__label">Table</span><span class="plaque__num" id="scanNum">5</span></div>
-        <p>Every table gets its own printable QR card. It opens that table’s menu.</p>
+    </section>
+
+    <section class="promises" aria-label="Shared ChopCue promises">
+      <div class="container promises__grid">
+        <div class="promise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><path d="m9 11 3 3L22 4"></path></svg><span>14-day free trial</span></div>
+        <div class="promise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"></rect><path d="M2 10h20"></path><path d="m16 15 4 4"></path><path d="m20 15-4 4"></path></svg><span>No card needed</span></div>
+        <div class="promise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5 5 19"></path><circle cx="6.5" cy="6.5" r="2.5"></circle><circle cx="17.5" cy="17.5" r="2.5"></circle></svg><span>No commission</span></div>
       </div>
-      <div class="n-float-card"><span data-ic="checkCircle"></span><span><b>Order #1042 — Ready</b><small>Table 5 · Kitchen + Drinks · just now</small></span></div>
-    </div>
-  </div>
-</section>
+    </section>
 
-<!-- ===================== WHAT DO YOU RUN? ===================== -->
-<section class="n-sec n-sec--tight" id="modes" aria-labelledby="modesH">
-  <div class="n-in">
-    <p class="n-kicker">Who it’s for</p>
-    <h2 id="modesH">What do you run?</h2>
-    <div class="n-modes">
-      <a class="n-mode n-mode--live" href="/signup">
-        <span class="n-mode__ic c-green" data-ic="qr"></span>
-        <h3>Restaurant</h3>
-        <p class="n-mode__who">Restaurant, cafe, lounge, bar</p>
-        <p>One QR code per table. Guests order from their phone and your kitchen screen shows it at once.</p>
-        <span class="n-mode__go">Start free trial <span data-ic="arrow"></span></span>
-      </a>
-      <a class="n-mode" href="/share-a-menu.html">
-        <span class="n-mode__ic c-yellow" data-ic="menu"></span>
-        <h3>Share a menu</h3>
-        <p class="n-mode__who">Home cook, baker, small food seller</p>
-        <p>Share one link. People see your items and prices, pick what they want, and the order opens in your WhatsApp.</p>
-        <span class="n-mode__go">See how it works <span data-ic="arrow"></span></span>
-      </a>
-      <a class="n-mode" href="/events.html">
-        <span class="n-mode__ic c-pink" data-ic="calendar"></span>
-        <h3>Events</h3>
-        <p class="n-mode__who">Event planner, chef, caterer</p>
-        <p>Show your packages, take booking enquiries, send quotes and keep track of deposits and dates.</p>
-        <span class="n-mode__go">See how it works <span data-ic="arrow"></span></span>
-      </a>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== HOW IT WORKS ===================== -->
-<section class="n-sec" id="how">
-  <div class="n-in">
-    <p class="n-kicker">How it works</p>
-    <h2>How ChopCue works at your restaurant</h2>
-    <div class="n-steps">
-      <article class="n-step">
-        <span class="n-step__num">1</span><span class="n-step__ic c-green" data-ic="qr"></span>
-        <h3>Guest scans</h3>
-        <p>Your guest scans the QR code on the table with their phone camera. Your menu opens in the browser. They choose their food and drinks, add notes like “no pepper”, and send the order.</p>
-        <a href="/demo.html#guest">Try the guest menu <span data-ic="arrow"></span></a>
-      </article>
-      <article class="n-step">
-        <span class="n-step__num">2</span><span class="n-step__ic c-pink" data-ic="card"></span>
-        <h3>Kitchen sees it, guest pays at the counter</h3>
-        <p>The order lands on your kitchen screen the moment it is sent, split by station. Nothing is paid in the app. Your waiter or cashier collects payment in person, as usual.</p>
-        <a href="/demo.html#kitchen">See the kitchen display <span data-ic="arrow"></span></a>
-      </article>
-      <article class="n-step">
-        <span class="n-step__num">3</span><span class="n-step__ic c-yellow" data-ic="receipt"></span>
-        <h3>Order more, then settle up</h3>
-        <p>Want another round? Scan again and add to the same table. When they are done, guests open the bill from the same QR code and settle at the counter.</p>
-        <a href="/demo.html#admin">See the admin <span data-ic="arrow"></span></a>
-      </article>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== FEATURES ===================== -->
-<section class="n-sec n-sec--white" id="features">
-  <div class="n-in">
-    <p class="n-kicker">The kitchen screen</p>
-    <h2>Tickets your cooks can read from the grill</h2>
-    <p class="n-sub">Every order lands as a ticket with the table number big and the guest’s notes easy to see. Orders are split by station, so the grill, the kitchen and the bar each see their own dishes. The tickets below use sample orders.</p>
-    <div class="n-kds">
-      <div class="n-kds__board" role="img" aria-label="Example kitchen display: a new ticket for table 4 and a late ticket for table 9">
-        <article class="ticket Received">
-          <div class="ticket__head"><span class="ticket__table">Table 4</span><span class="ticket__id">#1043</span><span class="ticket__age"><span data-ic="clock"></span>2 min</span></div>
-          <div class="ticket__status"><span class="badge Received">Received</span><span>19:42 · ₦22,000</span></div>
-          <div class="ticket__items">
-            <div class="t-item"><span class="t-item__qty">2×</span><span class="t-item__name">Jollof Rice &amp; Chicken<span class="tag">Kitchen</span></span><span class="t-item__mods">Extras: Plantain</span><span class="t-item__note"><span data-ic="note"></span><span>No pepper on one, please</span></span></div>
-            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Moi Moi<span class="tag">Kitchen</span></span></div>
-          </div>
-          <div class="ticket__foot"><span class="btn lg yolk"><span data-ic="check"></span>Start preparing</span></div>
-        </article>
-        <article class="ticket Preparing">
-          <div class="ticket__head"><span class="ticket__table">Table 9</span><span class="ticket__id">#1039</span><span class="ticket__age late"><span data-ic="clock"></span>14 min</span></div>
-          <div class="ticket__status"><span class="badge Preparing">Preparing</span><span>19:30 · ₦17,500</span></div>
-          <div class="ticket__items">
-            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Suya<span class="tag">Grill</span></span></div>
-            <div class="t-item"><span class="t-item__qty">1×</span><span class="t-item__name">Chapman<span class="tag">Drinks</span></span><span class="t-item__mods">Size: Large</span></div>
-          </div>
-          <div class="ticket__foot"><span class="btn lg"><span data-ic="check"></span>Mark ready</span></div>
-        </article>
+    <section class="steps" id="how-it-works" aria-labelledby="steps-title">
+      <div class="container">
+        <div class="steps__layout">
+        <div class="section-heading">
+          <h2 id="steps-title">Your business, ready in three steps</h2>
+        </div>
+        <img class="steps__photo" src="/landing/jollof-bowl.jpg" alt="A bowl of jollof rice with chicken, spaghetti and coleslaw">
+        <ol class="steps-list">
+          <li class="step">
+            <h3>Choose your business</h3>
+            <svg class="step__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"></path><path d="M5 21V7l7-4 7 4v14"></path><path d="M9 9h.01"></path><path d="M15 9h.01"></path><path d="M9 13h.01"></path><path d="M15 13h.01"></path><path d="M9 17h6"></path></svg>
+          </li>
+          <li class="step">
+            <h3>Add what you sell</h3>
+            <svg class="step__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path><path d="m15 5 3 3"></path></svg>
+          </li>
+          <li class="step">
+            <h3>Share your page</h3>
+            <svg class="step__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg>
+          </li>
+        </ol>
+        </div>
       </div>
-      <ul class="n-kds__list">
-        <li><span data-ic="clock"></span><div><h3>Late tickets stand out</h3><p>Each ticket counts the minutes since the guest ordered and turns red after 12, so no order is forgotten.</p></div></li>
-        <li><span data-ic="note"></span><div><h3>Notes you can’t miss</h3><p>Requests such as “no pepper” sit right under the dish, in yellow.</p></div></li>
-        <li><span data-ic="menu"></span><div><h3>One screen per station</h3><p>Grill, Kitchen, Drinks and Dessert each show only their own dishes, so one order can go to all four.</p></div></li>
-        <li><span data-ic="text"></span><div><h3>Large text for a wall screen</h3><p>One tap makes table numbers and dish names bigger, so you can read the screen from across the kitchen.</p></div></li>
-        <li><span data-ic="image"></span><div><h3>Photos on the menu</h3><p>Add a photo to any dish from the admin page. Guests see it as they browse.</p></div></li>
-        <li><span data-ic="receipt"></span><div><h3>Clear bills in Naira</h3><p>A service charge or other surcharge is listed on every bill. Guests get a receipt once your staff confirm they have been paid.</p></div></li>
-      </ul>
-    </div>
-  </div>
-</section>
+    </section>
 
-<!-- ===================== SYNC / THREE SCREENS ===================== -->
-<section class="n-sec" id="sync">
-  <div class="n-in">
-    <p class="n-kicker">Seamless sync</p>
-    <h2>Guest phone, kitchen and manager, all in step</h2>
-    <p class="n-sub">Three screens show the same live order. When the kitchen updates an order, the guest sees it on their phone.</p>
-    <div class="n-sync">
-      <a class="n-sync-card dark" href="/demo.html#guest">
-        <span class="n-sync-card__tag">For diners · phone</span>
-        <h3>Guest ordering</h3>
-        <p>Browse by category, add a note for the kitchen, send the order and follow it from received to served. Order again any time, and check the table bill when done.</p>
-        <span class="n-sync-card__go">Open guest menu <span data-ic="arrow"></span></span>
-      </a>
-      <a class="n-sync-card green" href="/demo.html#kitchen">
-        <span class="n-sync-card__tag">For the kitchen · tablet or monitor</span>
-        <h3>Kitchen display</h3>
-        <p>Live tickets split by station, with how long each order has been waiting. Change the status and the guest sees it straight away.</p>
-        <span class="n-sync-card__go">Open kitchen display <span data-ic="arrow"></span></span>
-      </a>
-      <a class="n-sync-card yellow" href="/demo.html#admin">
-        <span class="n-sync-card__tag">For managers · front of house</span>
-        <h3>Admin dashboard</h3>
-        <p>Every order, sold-out switches, printable table cards with QR codes, help requests and surcharge settings, all in one simple screen.</p>
-        <span class="n-sync-card__go">Open admin <span data-ic="arrow"></span></span>
-      </a>
-    </div>
-
-    <div class="n-together">
-      <div class="n-together__head"><h3>One order, three screens</h3><p>Guest ordering, the kitchen screen and admin all show the same live order.</p></div>
-      <a class="n-together__row" href="/demo.html#guest"><span><b>Guest ordering</b><small>Table ordering &amp; reordering</small></span><span>Add a new table in seconds and print its QR card.</span><span data-ic="arrow"></span></a>
-      <a class="n-together__row" href="/demo.html#kitchen"><span><b>Kitchen display</b><small>Station-routed tickets</small></span><span>Every order lands on the right station as soon as it is sent.</span><span data-ic="arrow"></span></a>
-      <a class="n-together__row" href="/demo.html#admin"><span><b>Back office</b><small>Menu, tables &amp; surcharges</small></span><span>Mark a dish sold out, print table cards and set surcharges. Guests see changes straight away.</span><span data-ic="arrow"></span></a>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== TESTIMONIALS + STATS ===================== -->
-<section class="n-sec n-sec--white">
-  <div class="n-in">
-    <p class="n-kicker">On a busy shift</p>
-    <h2>What changes for each person on your team</h2>
-    <div class="n-quotes" tabindex="0" role="region" aria-label="What changes for each team">
-      <figure class="n-quote"><blockquote>Orders reach the kitchen the moment a guest sends them, split by station, so no paper slip gets lost and nobody shouts across the kitchen.</blockquote><figcaption><b>For the kitchen</b><span>Live orders by station</span></figcaption></figure>
-      <figure class="n-quote"><blockquote>Guests order another round or dessert from the same QR code, without waving anyone down.</blockquote><figcaption><b>For waiters</b><span>Reorders from the table</span></figcaption></figure>
-      <figure class="n-quote"><blockquote>Marking a dish sold out takes one tap. It is blocked on every phone at every table straight away.</blockquote><figcaption><b>For the owner or manager</b><span>One-tap availability</span></figcaption></figure>
-    </div>
-    <div class="n-stats">
-      <div class="n-stat"><b>Your own</b><span>menu, tables, staff logins and QR codes</span></div>
-      <div class="n-stat"><b>3</b><span>Screens, one order: guest, kitchen and admin</span></div>
-      <div class="n-stat"><b>0</b><span>Apps to download. Guests use the phone browser they already have</span></div>
-      <div class="n-stat"><b>Live</b><span>Orders show on the kitchen screen as they are sent</span></div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== GET STARTED ===================== -->
-<section class="n-sec n-demo" id="demo">
-  <div class="n-in">
-    <p class="n-kicker light">Get started</p>
-    <h2>Live in three steps</h2>
-    <p class="n-sub light">Your restaurant, your menu, your tables.</p>
-    <h3 class="n-demo__h">1 · Create your restaurant</h3>
-    <p class="n-demo__p">Sign up with your restaurant name, address and staff logins. Add your dishes and their prices in Naira, with a photo for each dish if you like.</p>
-    <h3 class="n-demo__h">2 · Print your table cards</h3>
-    <p class="n-demo__p">The admin page makes a printable QR card for every table. Each card opens that table’s own menu and bill.</p>
-    <h3 class="n-demo__h">3 · Take orders</h3>
-    <p class="n-demo__p">Guests scan, order and follow their order live. Orders land on the kitchen screen by station, and your staff collect payment at the counter.</p>
-    <div class="n-cta"><a class="n-btn n-btn--green lg" href="/signup">Create your restaurant</a></div>
-  </div>
-</section>
-
-<!-- ===================== PRICING TEASER ===================== -->
-<section class="n-sec" id="pricing">
-  <div class="n-in">
-    <p class="n-kicker">Pricing</p>
-    <h2>Try it free for 14 days.</h2>
-    <p class="n-sub">Pick what you run, then pick a plan. Every plan in a mode has the same features. All prices in Naira.</p>
-    <div class="n-tabs" role="tablist" aria-label="What do you run?">
-      <button type="button" role="tab" id="t-restaurant" aria-controls="p-restaurant" aria-selected="true">Restaurant</button>
-      <button type="button" role="tab" id="t-shop" aria-controls="p-shop" aria-selected="false" tabindex="-1">Share a menu</button>
-      <button type="button" role="tab" id="t-events" aria-controls="p-events" aria-selected="false" tabindex="-1">Events</button>
-    </div>
-    <div role="tabpanel" id="p-restaurant" aria-labelledby="t-restaurant">
-      <div class="n-plans" id="plans" aria-live="polite"><noscript><p><a href="/pricing">See pricing</a></p></noscript></div>
-    </div>
-    <div role="tabpanel" id="p-shop" aria-labelledby="t-shop" hidden>
-      <div class="n-plans" id="plans-shop" aria-live="polite"><p>Loading plans…</p></div>
-    </div>
-    <div role="tabpanel" id="p-events" aria-labelledby="t-events" hidden>
-      <div class="n-plans" id="plans-events" aria-live="polite"><p>Loading plans…</p></div>
-    </div>
-    <p class="n-note">ChopCue takes no commission on your orders. The 14-day free trial needs no card.</p>
-    <div class="n-cta"><a class="n-btn n-btn--outline lg" href="/pricing">Compare plans</a></div>
-  </div>
-</section>
-
-<!-- ===================== FAQ ===================== -->
-<section class="n-sec n-sec--white" id="faq">
-  <div class="n-in n-in--narrow">
-    <p class="n-kicker">Got a question?</p>
-    <h2>Frequently asked questions</h2>
-    <div class="n-faq">
-      <details><summary>Can several restaurants use it?<span data-ic="plus"></span></summary><p>Yes. Each restaurant signs up once and gets its own web address, menu, tables, QR codes and staff logins. Menus, orders and logins are kept separate between restaurants.</p></details>
-      <details><summary>How does QR ordering help my restaurant?<span data-ic="plus"></span></summary><p>Guests order at their own pace, and your waiters spend less time walking orders to the kitchen. Every order reaches the kitchen straight away, with the guest’s choices and notes attached.</p></details>
-      <details><summary>Do my guests need to download an app?<span data-ic="plus"></span></summary><p>No. Guests scan the table’s QR code and order in their phone browser. No download, no account, no login. A group at one table can each order for themselves.</p></details>
-      <details><summary>Will I need fewer staff?<span data-ic="plus"></span></summary><p>ChopCue saves trips, not people. Your waiters still serve and collect payment, but spend less time taking orders and carrying them to the kitchen.</p></details>
-      <details><summary>How do I get the QR codes?<span data-ic="plus"></span></summary><p>The admin page makes a printable card with a QR code for every table. Print them, put them on the tables and you are ready.</p></details>
-      <details><summary>Will orders come out wrong?<span data-ic="plus"></span></summary><p>Guests write their own notes, so nothing is lost in a verbal order. A dish that is sold out is checked again when the guest sends the order, and tapping twice will not create a double order.</p></details>
-      <details><summary>How do bills and payment work?<span data-ic="plus"></span></summary><p>Guests pay at the counter, in cash or however you normally take payment, because there is no online payment in ChopCue. Staff mark the order as paid, and the guest then gets a receipt. If you add a service charge or other surcharge, it is listed on the bill in Naira.</p></details>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== CTA ===================== -->
-<section class="n-cta-band">
-  <div class="n-in">
-    <h2>Ready to get orders flowing to your kitchen?</h2>
-    <p>See ChopCue on your own menu in a short demo, or start your free trial today.</p>
-    <ul class="n-cta-points"><li><span data-ic="checkCircle"></span> Free trial, no card</li><li><span data-ic="checkCircle"></span> Prices in Naira</li><li><span data-ic="checkCircle"></span> Set up in minutes</li></ul>
-    <div class="n-cta">
-      <a class="n-btn n-btn--green lg" href="/demo.html" data-demo>Book a demo <span data-ic="arrow"></span></a>
-      <a class="n-btn n-btn--ghostlight lg" href="/signup">Start free trial</a>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== FOOTER ===================== -->
-</main>
-
-<footer class="n-foot">
-  <div class="n-in">
-    <div class="n-foot__top">
-      <div class="n-foot__brand">
-        <a class="n-logo light" href="/"><img class="n-logo__icon" src="/favicon.svg" alt="" width="40" height="40"><span>ChopCue<small>QR ordering for restaurants</small></span></a>
-        <p>QR table ordering for restaurants in Nigeria. Guest ordering, kitchen screen and admin for every restaurant, each with its own menu, tables and staff logins.</p>
-        <span class="badge plain">Free trial · pay at the counter</span>
+    <section class="questions" id="questions" aria-labelledby="questions-title">
+      <div class="container questions__layout">
+        <div>
+          <h2 id="questions-title">Questions</h2>
+        </div>
+        <div class="faq">
+          <details open>
+            <summary>Do customers need an app?</summary>
+            <p>No. Use your web browser.</p>
+          </details>
+          <details>
+            <summary>Payment</summary>
+            <p>Your customers pay you directly. Restaurant guests pay at the counter. Share a menu orders arrive in WhatsApp. Events helps you record deposits you receive. ChopCue takes no commission.</p>
+          </details>
+          <details>
+            <summary>What does it cost?</summary>
+            <p>Each business type has its own plans. Start with a 14-day free trial, with no card needed. <a href="/pricing">See plans and prices</a>.</p>
+          </details>
+        </div>
       </div>
-      <nav class="n-foot__col" aria-label="Order"><h3>Order</h3><a href="/signup">Create your restaurant</a><a href="/share-a-menu.html">Share a menu</a><a href="/events.html">Events</a><a href="#how">How it works</a></nav>
-      <nav class="n-foot__col" aria-label="Operate"><h3>Operate</h3><a href="/demo.html#kitchen">Kitchen screen</a><a href="/demo.html#admin">Admin dashboard</a><a href="/demo.html#admin">Table cards</a><a href="/demo.html#admin">Surcharges</a></nav>
-      <nav class="n-foot__col" aria-label="Explore"><h3>Explore</h3><a href="/signup">Create your restaurant</a><a href="/login">Staff log in</a><a href="/pricing">Pricing</a><a href="#how">How it works</a><a href="#features">Features</a><a href="#faq">FAQ</a></nav>
-    </div>
-    <div class="n-foot__base"><span>© <span data-legal="operator">ChopCue</span>. QR ordering for restaurants.</span><span class="n-foot__legal"><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a> <span class="n-foot__phones">Call <span data-phones></span></span></span><span>Guests pay at the counter.</span></div>
-  </div>
-<a class="wa-fab" href="#" data-wa="help" aria-label="Chat with ChopCue on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg><span>WhatsApp</span></a>
-</footer>
+    </section>
+  </main>
 
-<script src="/ui.js?v=12"></script>
-<script src="/site.js?v=6" defer></script>
-<script>
-const { $, $$, icon, esc } = UI;
-// Fill icon placeholders with the shared icon set.
-$$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
-// Plan tabs: Restaurant, Share a menu, Events.
-(() => {
-  const T = ['restaurant', 'shop', 'events'];
-  const pick = (t, focus) => { T.forEach((k) => { const on = k === t; $('#t-' + k).setAttribute('aria-selected', on); $('#t-' + k).tabIndex = on ? 0 : -1; $('#p-' + k).hidden = !on; }); if (focus) $('#t-' + t).focus(); };
-  $$('#pricing [role=tab]').forEach((b) => { b.onclick = () => pick(b.id.slice(2)); b.onkeydown = (e) => { const i = T.indexOf(b.id.slice(2)); if (e.key === 'ArrowRight') { e.preventDefault(); pick(T[(i + 1) % 3], true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); pick(T[(i + 2) % 3], true); } }; });
-})();
-// Rotating phone tracker: Scan -> Placed -> Preparing -> Ready.
-(() => {
-  const steps = $$('#phoneTrack span'); let i = 0;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { steps.forEach(s => s.classList.add('on')); return; }
-  setInterval(() => { i = (i + 1) % steps.length; steps.forEach((s, j) => s.classList.toggle('on', j <= i)); }, 2200);
-})();
-// Mobile menu: close after choosing a link.
-$('#navMenu')?.addEventListener('click', e => { if (e.target.closest('a')) e.currentTarget.open = false; });
-</script>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__mast">
+        <a class="footer__brand" href="/">
+          <img src="/landing/logo-dark.png" width="840" height="200" alt="ChopCue">
+        </a>
+        <a class="btn" href="#options">Start free</a>
+      </div>
+      <div class="footer__links" aria-label="Footer links">
+        <a href="/restaurants.html">Restaurants</a>
+        <a href="/share-a-menu.html">Share a menu</a>
+        <a href="/events.html">Events</a>
+        <a href="/pricing">Pricing</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
+      <p class="footer__legal">© <span data-legal="operator">ABIC Consults (trading as ChopCue)</span>.</p>
+      <p class="footer__contact"><a href="#" data-wa="help">WhatsApp us</a> · <a href="#" data-email="link">Email us</a> · <span data-phones></span></p>
+      <p class="footer__credits">Food photos, resized and cropped: <a href="https://commons.wikimedia.org/wiki/File:WLA2025-Osun012.jpg">Teame01</a>, <a href="https://commons.wikimedia.org/wiki/File:JOLLOF_RICE_WITH_CHICKEN.jpg">DromoTetteh</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>); <a href="https://commons.wikimedia.org/wiki/File:Cake_and_Chicken_Wings_(Abuja,_Nigeria)_01.jpg">Umasoyee</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>
+    </div>
+  </footer>
+  <script src="/site.js?v=6" defer></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const pub = (f) => readFileSync(path.join(path.dirname(fileURLToPath(import.meta
 
 test("phone header: Log in moves into the menu on small screens", () => {
   assert.match(pub("app.css"), /max-width:480px\)\{\s*\.n-nav__cta \.n-btn--outline\{display:none\}/);
-  for (const f of ["index.html", "pricing.html"]) assert.match(pub(f), /n-menu__only" href="\/login"/);
+  for (const f of ["pricing.html"]) assert.match(pub(f), /n-menu__only" href="\/login"/);
 });
 
 test("table cards print with the restaurant name and 'Scan to order', without the sales tiles", () => {
