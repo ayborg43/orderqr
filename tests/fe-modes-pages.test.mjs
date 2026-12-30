@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
 
-test('home page asks "What do you run?" with three equal mode cards that lead to the business pages', () => {
+test('home page has a food hero, "What do you run?" and three tiles that lead to the business pages', () => {
   const h = read('index.html');
-  assert.match(h, /<h1[^>]*>What do you run\?<\/h1>/);
-  for (const t of ['Restaurants', 'Share a menu', 'Events']) assert.match(h, new RegExp('<h2>' + t + '</h2>'));
-  assert.equal((h.match(/class="mode-card /g) || []).length, 3);
-  for (const href of ['/restaurants.html', '/share-a-menu.html', '/events.html']) assert.ok(h.includes('href="' + href + '"'), href);
+  assert.match(h, /<h1>Good food\.<span>Easy orders\.<\/span><\/h1>/);
+  assert.match(h, /<h2>What do you run\?<\/h2>/);
+  assert.equal((h.match(/class="tile"/g) || []).length, 3);
+  for (const t of ['Restaurant', 'Share a menu', 'Events']) assert.match(h, new RegExp('<h3>' + t + '</h3>'));
+  for (const href of ['/restaurants', '/share-a-menu', '/events']) assert.ok(h.includes('href="' + href + '"'), href);
+  assert.match(h, /\/home\/hero-wide\.webp/); assert.match(h, /\/home\/hero-tall\.webp/);
+  assert.match(h, /data-wa="help"/); assert.match(h, /data-email="link"/);
   assert.doesNotMatch(h, /fonts\.googleapis|fonts\.gstatic/, 'the page CSP allows no external fonts');
 });
 
