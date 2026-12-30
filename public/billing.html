@@ -64,7 +64,7 @@ const MODEW = {
 };
 const mw = (b) => MODEW[b.mode] || MODEW.restaurant;
 const planCap = (p, b) => b.mode === 'shop' || b.mode === 'events' ? (p.limit && p.limit.amount) : p.tables;
-const planLabel = (p, b) => b.mode === 'shop' || b.mode === 'events' ? 'Up to ' + (p.limit && p.limit.label ? p.limit.label : planCap(p, b) + ' ' + mw(b).noun) : 'Up to ' + p.tables + ' tables';
+const planLabel = (p, b) => b.mode === 'shop' || b.mode === 'events' ? (p.limit && /^unlimited/i.test(p.limit.label || '') ? p.limit.label : 'Up to ' + (p.limit && p.limit.label ? p.limit.label : planCap(p, b) + ' ' + mw(b).noun)) : 'Up to ' + p.tables + ' tables';
 let freeText = 'up to 5 tables';
 function view(b) {
   // render() fills limText and moreText per mode; the defaults are the restaurant wording.
@@ -85,7 +85,7 @@ function render(b) {
   const w = mw(b), cap = w.cap(b), used = w.has(b) || 0;
   $('#plansNote').textContent = 'Every plan has the same features. The only difference is ' + w.diff + '. Pay for a whole year and get 2 months free.';
   const fp = b.plans.find((p) => p.monthly === 0); if (fp) freeText = planLabel(fp, b).toLowerCase();
-  const limText = 'You can have up to ' + (b.mode === 'restaurant' || !b.mode ? cap + ' tables' : (b.limit && b.limit.label ? b.limit.label : cap + ' ' + w.noun)) + '.';
+  const limText = 'You can have ' + (b.limit && /^unlimited/i.test(b.limit.label || '') ? '' : 'up to ') + (b.mode === 'restaurant' || !b.mode ? cap + ' tables' : (b.limit && b.limit.label ? b.limit.label : cap + ' ' + w.noun)) + '.';
   const v = view(Object.assign({}, b, { limText, moreText: w.more })), bd = BADGE[b.status] || [b.status, ''];
   const pct = cap ? Math.min(100, Math.round(used / cap * 100)) : 0;
   $('#status').innerHTML = `<span class="badge ${bd[1]}" style="justify-self:start">${esc(bd[0])}</span><h2>${esc(v.h)}</h2><p>${esc(v.p)}</p>` + (v.contact ? `<p>${(supportLine || UI.supportHtml()) ? 'Questions? Contact ChopCue: ' + (supportLine || UI.supportHtml()) : 'We will tell you here when you can pay.'}</p>` : '') +

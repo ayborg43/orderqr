@@ -157,7 +157,7 @@ $$('input[name=mode]').forEach((r) => r.addEventListener('change', applyMode));
 // Free-plan wording comes from the plans the server really offers, so it never goes stale.
 ['shop', 'events'].forEach((m) => api('/api/billing/plans?mode=' + m).then((r) => {
   const list = r.ok && (Array.isArray(r.data) ? r.data : r.data.plans); const f = list && list.find((p) => p.monthly === 0);
-  if (f && f.limit && f.limit.label) { freeSay[m] = 'up to ' + f.limit.label; if (modeNow() === m) applyMode(); }
+  if (f && f.limit && f.limit.label) { freeSay[m] = (/^unlimited/i.test(f.limit.label) ? '' : 'up to ') + f.limit.label; if (modeNow() === m) applyMode(); }
 }).catch(() => {}));
 
 /* ---------- Rules (the server enforces the same ones) ---------- */
