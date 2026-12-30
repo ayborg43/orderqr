@@ -8,6 +8,7 @@ import zlib from "node:zlib";
 import { promisify } from "node:util";
 import * as BILL from "./billing.js";
 import * as MODE from "./modes.js";
+import * as ANA from "./analytics.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -361,6 +362,7 @@ async function loadStore() {
   if (!store) store = { restaurants: {} };
   superOverride = await loadSuperOverride();
   await loadPlatformSettings();
+  await ANALYTICS.init();
   if (importedFromFile) markAllDirty();
   // Production cleanup: the pre-launch demo tenant is deleted, never recreated.
   if (store.restaurants[LEGACY_DEMO_SLUG]) {
@@ -925,6 +927,45 @@ async function savePlatformSettings(patch) {
   PSET = o;
 }
 const platformSettings = () => ({ trialDays: BCFG.trialDays, envTrialDays: ENV_TRIAL_DAYS, customTrialDays: BCFG.trialDays !== ENV_TRIAL_DAYS, modePlans: BCFG.modeSettings, defaultModePlans: BILL.DEFAULT_MODE_SETTINGS });
+/* Visit analytics (see analytics.js): counters saved as one document, in the platform table or DATA_DIR/analytics.json. */
+const ANALYTICS_FILE = path.join(DATA_DIR, "analytics.json");
+const ANALYTICS = ANA.createAnalytics({
+  secret: SESSION_SECRET,
+  load: async () => {
+    try {
+      if (pool) return (await pool.query("SELECT data FROM platform WHERE key = 'analytics'")).rows[0]?.data || null;
+      return existsSync(ANALYTICS_FILE) ? JSON.parse(await readFile(ANALYTICS_FILE, "utf8")) : null;
+    } catch (e) { console.error(`analytics unreadable (${e.message}); starting with no history`); return null; }
+  },
+  save: async (text) => {
+    if (pool) await pool.query("INSERT INTO platform (key, data, updated_at) VALUES ('analytics', $1, now()) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [text]);
+    else { await mkdir(DATA_DIR, { recursive: true }); await writeFile(`${ANALYTICS_FILE}.tmp`, text, { mode: 0o600 }); await rename(`${ANALYTICS_FILE}.tmp`, ANALYTICS_FILE); }
+  },
+});
+if (!process.env.VERCEL) setInterval(() => { ANALYTICS.flush(); }, parseInt(process.env.ANALYTICS_FLUSH_MS, 10) || 20e3).unref();
+// The pages that may be counted: the public site, and a restaurant's own screens. Anything else is ignored, so junk cannot grow the tables.
+const TOP_PAGES = new Set(["/signup", "/login", "/pricing", "/privacy", "/terms", "/restaurants", "/share-a-menu", "/events"]);
+function analyticsPath(raw) {
+  let p = String(raw || "");
+  if (p.length > 120 || !p.startsWith("/") || /[?#\\\s]/.test(p)) return null;
+  p = p.toLowerCase().replace(/\/index\.html$/, "/").replace(/(.)\/+$/, "$1");
+  if (p === "/" || TOP_PAGES.has(p)) return p;
+  if (/^\/[a-z0-9-]+\.html$/.test(p) && existsSync(path.join(PUBLIC_DIR, p.slice(1))) && !p.startsWith("/superadmin")) return p;
+  const m = p.match(/^\/r\/([a-z0-9-]+)(\/(?:guest|kitchen|admin|reset|billing))?$/);
+  if (m && Object.prototype.hasOwnProperty.call(store.restaurants, m[1])) return p;
+  return null;
+}
+async function collectAnalytics(req, res) {
+  if (!fromOwnPage(req)) return json(res, 403, { error: "Not allowed" });
+  if (rateHit(`ana:${clientIp(req)}`, 240, 60e3)) return tooMany(res, "Slow down.");
+  const b = await bodyJson(req), ua = req.headers["user-agent"], p = analyticsPath(b.p), vid = String(b.vid || "");
+  if (p && /^[a-f0-9]{16,64}$/.test(vid)) {
+    if (b.e === "v") ANALYTICS.view({ path: p, vid, ua, device: ANA.deviceOf(ua), source: ANA.sourceOf(b.utm, b.ref, [String(req.headers.host || "").split(":")[0]]) });
+    else if (b.e === "t") ANALYTICS.time({ path: p, vid, ua, secs: b.d });
+  }
+  res.writeHead(204, { "Cache-Control": "no-store" });
+  res.end();
+}
 const SA_COOKIE = "qr_superadmin";
 // Bound to the current super admin password: rotating it in the environment, or resetting it by email, ends every session.
 const superFingerprint = () => { const c = superCred(); return crypto.createHmac("sha256", SESSION_SECRET).update(`superadmin|${c.hash || c.password}|${process.env.SUPERADMIN_TOTP_SECRET || ""}`).digest("base64url").slice(0, 22); };
@@ -1038,6 +1079,10 @@ async function handleSuperadmin(req, res, url) {
       return json(res, 200, platformSettings());
     }
   }
+  if (req.method === "GET" && p === "/api/superadmin/analytics") {
+    const days = url.searchParams.get("days"), only = url.searchParams.get("path") || "";
+    return json(res, 200, ANALYTICS.report(days, only.length <= 120 ? only : ""));
+  }
   if (req.method === "GET" && p === "/api/superadmin/overview") {
     const restaurants = Object.values(store.restaurants).map(restSummary).sort((a, b) => a.name.localeCompare(b.name));
     return json(res, 200, {
@@ -1120,6 +1165,7 @@ async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p.startsWith("/api/superadmin/")) return handleSuperadmin(req, res, url);
   // Public platform facts the sign-up and login pages need (is email reset on, who to contact).
+  if (req.method === "POST" && p === "/api/t") return collectAnalytics(req, res);
   if (req.method === "GET" && p === "/api/platform") return json(res, 200, { passwordReset: MAIL_ON && !!resetBase(req), support: SUPPORT });
   if (req.method === "POST" && p === "/api/restaurants") return createRestaurant(req, res);
   if (req.method === "POST" && p === "/api/auth/email-login") return emailLogin(req, res);
@@ -2217,6 +2263,7 @@ async function loadStatic(full) {
   if (!e || e.mtimeMs !== st.mtimeMs) {
     let buf = await readFile(full);
     if (/[\\/](terms|privacy)\.html$/.test(full)) buf = Buffer.from(fillLegalContact(buf.toString("utf8")));
+    if (full.endsWith(".html") && !/[\\/]superadmin[^\\/]*\.html$/.test(full)) buf = Buffer.from(buf.toString("utf8").replace(/<\/body>/i, '<script src="/analytics.js?v=1" defer></script></body>'));
     e = { mtimeMs: st.mtimeMs, buf, etag: `"${crypto.createHash("sha1").update(buf).digest("base64url").slice(0, 20)}"` };
     staticCache.set(full, e);
   }
@@ -2442,6 +2489,7 @@ if (!process.env.VERCEL) {
     for (const set of [...clients.values(), ...tableClients.values()]) for (const res of set) { try { res.end(); } catch {} }
     try {
       await saveChain; if (hasDirty()) await saveStore();
+      await ANALYTICS.flush();
       // Hand the single-writer lock back before closing the pool, or pool.end() waits on it forever.
       if (lockClient) { await lockClient.query("SELECT pg_advisory_unlock($1)", [DB_LOCK_KEY]).catch(() => {}); lockClient.release(); }
       await pool?.end();

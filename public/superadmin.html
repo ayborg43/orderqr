@@ -50,6 +50,17 @@
     <div class="panel pad" id="resetReqs" hidden></div>
     <div class="panel" id="rests"></div>
   </section>
+  <section class="a-sec" id="anaSec"><div class="a-sec__head"><div><h2>Visits and time spent</h2><p class="muted" id="anaNote">Every page of the site, counted without cookies or IP addresses.</p></div>
+    <div class="row" style="gap:8px"><label class="field" style="margin:0"><select id="anaDays" aria-label="Period"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select></label>
+    <button class="btn secondary" type="button" id="anaRefresh">Refresh</button></div></div>
+    <div id="anaStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px"></div>
+    <div class="panel pad" style="margin-bottom:14px"><h3 style="margin-top:0" id="anaChartTitle">Views per day</h3><div id="anaChart"></div></div>
+    <div class="panel" style="margin-bottom:14px"><div class="pad" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Pages</h3>
+      <input type="search" id="anaFilter" placeholder="Filter pages" aria-label="Filter pages" style="max-width:220px">
+      <span class="muted" id="anaPick"></span></div><div id="anaPages"></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px"><div class="panel pad"><h3 style="margin-top:0">Where visitors come from</h3><div id="anaSrc"></div></div>
+      <div class="panel pad"><h3 style="margin-top:0">Devices</h3><div id="anaDev"></div></div></div>
+  </section>
   <section class="a-sec" id="detailSec" hidden>
     <div class="a-sec__head"><div><h2 id="dName"></h2><p class="muted" id="dMeta"></p></div>
       <div class="row" style="gap:8px"><a class="btn secondary" id="dVisit" target="_blank" rel="noopener">Open restaurant</a>
@@ -70,7 +81,7 @@ async function boot() {
   const { ok, data } = await api(SA('/auth/me'));
   $('#loginWrap').hidden = ok; $('#dash').hidden = !ok;
   $('#signOut').hidden = !ok;
-  if (ok) { $('#who').textContent = data.user + ' · superadmin'; loadOverview(); }
+  if (ok) { $('#who').textContent = data.user + ' · superadmin'; loadOverview(); loadAnalytics(); }
 }
 $('#loginForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -156,6 +167,43 @@ $('#dDelete').onclick = async () => {
   const { ok, data } = await api(SA('/restaurants/' + encodeURIComponent(current)), { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: typed }) });
   if (ok) { current = null; $('#detailSec').hidden = true; loadOverview(); } else alert(data.error || 'Delete failed.');
 };
+
+/* --- Visits and time spent --- */
+let anaPath = '';
+const dur = (s) => { s = Math.round(s || 0); if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; return Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm'; };
+const num = (n) => Number(n || 0).toLocaleString();
+const bar = (label, n, max, right) => `<div style="margin:6px 0"><div class="row" style="justify-content:space-between;gap:8px"><span>${esc(label)}</span><span class="muted">${right}</span></div><div style="background:rgba(14,55,39,.1);border-radius:6px;height:8px"><div style="background:#0e3727;border-radius:6px;height:8px;width:${max ? Math.max(2, Math.round(n / max * 100)) : 0}%"></div></div></div>`;
+let anaData = null;
+async function loadAnalytics() {
+  const { ok, data } = await api(SA('/analytics?days=' + $('#anaDays').value + (anaPath ? '&path=' + encodeURIComponent(anaPath) : '')));
+  if (!ok) return;
+  anaData = data; drawAnalytics();
+}
+function drawAnalytics() {
+  const d = anaData, t = d.totals;
+  const card = (label, value, sub) => `<div class="panel pad" style="margin:0"><div class="muted">${label}</div><div style="font-size:1.7rem;font-weight:700;line-height:1.2">${value}</div>${sub ? `<div class="muted">${sub}</div>` : ''}</div>`;
+  $('#anaStats').innerHTML = card('Page views', num(t.views)) + card('Visitors', num(t.visitors), t.visitorsExact ? 'distinct browsers' : 'older days counted per day') + card('Average time on page', dur(t.avgSecs)) + card('Total time spent', dur(t.secs)) + card('Views per visitor', t.viewsPerVisitor) + card('On the site now', num(t.activeNow), 'in the last 90 seconds');
+  $('#anaChartTitle').textContent = anaPath ? 'Views per day: ' + anaPath : 'Views per day';
+  $('#anaPick').innerHTML = anaPath ? `Showing <b>${esc(anaPath)}</b> <button class="btn small ghost" type="button" id="anaAll">Show all pages</button>` : '';
+  const s = d.series, max = Math.max(1, ...s.map(x => x.views)), W = 720, H = 140, bw = W / s.length;
+  $('#anaChart').innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}" role="img" aria-label="Views per day" style="width:100%;height:auto;display:block">${s.map((x, i) => { const h = Math.round(x.views / max * H); return `<rect x="${(i * bw + bw * .12).toFixed(1)}" y="${H - h}" width="${(bw * .76).toFixed(1)}" height="${h || 1}" rx="2" fill="#0e3727" opacity="${x.views ? 1 : .2}"><title>${esc(x.day)}: ${x.views} views, ${x.visitors} visitors, average ${dur(x.avgSecs)}</title></rect>`; }).join('')}<text x="0" y="${H + 14}" font-size="11" fill="#5b665f">${esc(s[0].day)}</text><text x="${W}" y="${H + 14}" font-size="11" fill="#5b665f" text-anchor="end">${esc(s[s.length - 1].day)}</text></svg>`;
+  drawPages();
+  const sm = Math.max(1, ...d.sources.map(x => x.views));
+  $('#anaSrc').innerHTML = anaPath ? '<p class="muted">Sources are shown for all pages together.</p>' : d.sources.length ? d.sources.map(x => bar(x.source === 'direct' ? 'Direct or unknown' : x.source, x.views, sm, num(x.views))).join('') : '<p class="muted">No visits yet.</p>';
+  const dv = d.devices, dt = (dv.mobile + dv.desktop + dv.tablet) || 1;
+  $('#anaDev').innerHTML = anaPath ? '<p class="muted">Devices are shown for all pages together.</p>' : ['mobile', 'desktop', 'tablet'].map(k => bar(k[0].toUpperCase() + k.slice(1), dv[k], dt, Math.round(dv[k] / dt * 100) + '%')).join('');
+}
+function drawPages() {
+  const f = $('#anaFilter').value.trim().toLowerCase(), rows = anaData.pages.filter(p => !f || p.path.toLowerCase().includes(f));
+  $('#anaPages').innerHTML = rows.length ? `<table class="dt"><thead><tr><th>Page</th><th class="num">Views</th><th class="num">Visitors</th><th class="num">Avg time</th><th class="num">Total time</th></tr></thead><tbody>${rows.map(p => `<tr><td data-label="Page"><button class="btn small ghost" type="button" data-apath="${esc(p.path)}">${esc(p.path)}</button></td><td class="num" data-label="Views">${num(p.views)}</td><td class="num" data-label="Visitors">${num(p.visitors)}</td><td class="num" data-label="Avg time">${dur(p.avgSecs)}</td><td class="num" data-label="Total time">${dur(p.secs)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-row">No visits recorded for this period yet.</div>';
+}
+$('#anaDays').onchange = loadAnalytics;
+$('#anaRefresh').onclick = loadAnalytics;
+$('#anaFilter').oninput = () => anaData && drawPages();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-apath]'); if (b) { anaPath = b.dataset.apath; loadAnalytics(); $('#anaSec').scrollIntoView({ behavior: 'smooth' }); }
+  if (e.target.closest('#anaAll')) { anaPath = ''; loadAnalytics(); }
+});
 boot();
 </script>
 </body>

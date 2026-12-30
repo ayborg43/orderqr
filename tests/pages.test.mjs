@@ -21,9 +21,9 @@ test("/pricing is served, and it is public/pricing.html itself", async () => {
   const r = await fetch(`${srv.base}/pricing`, { redirect: "manual" });
   assert.equal(r.status, 200, "/pricing must not 404 (server.js allow-list arm missing?)");
   assert.match(r.headers.get("content-type") || "", /text\/html/);
-  const served = await r.text();
+  const served = (await r.text()).replace('<script src="/analytics.js?v=1" defer></script></body>', "</body>"); // the server adds the visit counter
   const onDisk = readFileSync(pub("pricing.html"), "utf8");
-  assert.equal(served, onDisk, "/pricing must serve public/pricing.html byte for byte");
+  assert.equal(served, onDisk, "/pricing must serve public/pricing.html (plus only the analytics script)");
 });
 
 test("the homepage links to /pricing in the desktop nav, the mobile menu and the footer", async () => {
