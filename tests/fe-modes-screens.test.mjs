@@ -169,3 +169,7 @@ test('app.css braces are balanced, so no rule is swallowed by an unclosed @media
   const c = read('app.css');
   assert.equal(c.split('{').length, c.split('}').length);
 });
+
+test('pages can show an unlimited plan without "up to" in front', () => {
+  assert.match(read('site.js'), /\^unlimited\/i/); assert.match(read('billing.html'), /\^unlimited\/i/); assert.match(read('signup.html'), /\^unlimited\/i/);
+});
