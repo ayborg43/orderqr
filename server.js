@@ -8,6 +8,7 @@ import zlib from "node:zlib";
 import { promisify } from "node:util";
 import * as BILL from "./billing.js";
 import * as MODE from "./modes.js";
+import { createAnalytics } from "./analytics.js";
 const gzipAsync = promisify(zlib.gzip), brotliAsync = promisify(zlib.brotliCompress);
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -341,7 +342,16 @@ async function flushFile() {
   } catch (e) { fileDirty = true; throw e; }
 }
 
-let store;
+let store, analytics = null;
+// Which addresses count as a real page: a restaurant's own pages, a top-level page that exists, or the home page.
+const BARE_PAGES = new Set(["/signup", "/login", "/pricing", "/privacy", "/terms", "/restaurants", "/share-a-menu", "/events"]);
+function knownPage(p) {
+  if (p === "/") return true;
+  const m = p.match(/^\/r\/([a-z0-9-]+)(?:\/(guest|kitchen|admin|reset|billing))?$/);
+  if (m) return Object.prototype.hasOwnProperty.call(store.restaurants, m[1]);
+  return BARE_PAGES.has(p) || (/^\/[a-z0-9-]+$/.test(p) && existsSync(path.join(PUBLIC_DIR, `${p.slice(1)}.html`)));
+}
+const OWN_HOSTS_BARE = () => new Set([...OWN_HOSTS].map((h) => h.replace(/:\d+$/, "").replace(/^www\./, "")).concat(["localhost", "chopcue.com.ng"]));
 async function loadStore() {
   if (DATABASE_URL) {
     await initDb();
@@ -360,6 +370,9 @@ async function loadStore() {
   }
   if (!store) store = { restaurants: {} };
   superOverride = await loadSuperOverride();
+  // Page statistics for the super admin. A failure here must never stop the app: the pages simply go uncounted.
+  try { analytics = createAnalytics({ pool, dataDir: DATA_DIR, known: knownPage, ownHosts: OWN_HOSTS_BARE() }); await analytics.init(); }
+  catch (e) { console.error("analytics unavailable:", e.message); analytics = null; }
   await loadPlatformSettings();
   if (importedFromFile) markAllDirty();
   // Production cleanup: the pre-launch demo tenant is deleted, never recreated.
@@ -1038,6 +1051,18 @@ async function handleSuperadmin(req, res, url) {
       return json(res, 200, platformSettings());
     }
   }
+  if (req.method === "GET" && p === "/api/superadmin/analytics") {
+    if (!analytics) return json(res, 503, { error: "Page statistics are not available right now." });
+    const days = url.searchParams.get("days"), page = url.searchParams.get("page") || "";
+    const rep = await analytics.report({ days, page });
+    if (url.searchParams.get("format") === "csv") {
+      const cell = (v) => `"${String(v).replace(/"/g, '""')}"`, sec = (ms) => Math.round(ms / 1000);
+      const lines = ["page,views,unique visitors,total time (seconds),average time per view (seconds)", ...rep.pages.map((r) => [cell(r.path), r.views, r.visitors, sec(r.timeMs), sec(r.avgMs)].join(","))];
+      res.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="chopcue-page-stats-${rep.days}d.csv"`, "Cache-Control": "no-store" });
+      return res.end(lines.join("\n") + "\n");
+    }
+    return json(res, 200, rep, { "Cache-Control": "no-store" });
+  }
   if (req.method === "GET" && p === "/api/superadmin/overview") {
     const restaurants = Object.values(store.restaurants).map(restSummary).sort((a, b) => a.name.localeCompare(b.name));
     return json(res, 200, {
@@ -1116,6 +1141,8 @@ async function handleSuperadmin(req, res, url) {
   return json(res, 404, { error: "Not found" });
 }
 
+const beaconRate = new Map(); // ip -> { n, until }
+setInterval(() => { const t = Date.now(); for (const [k, v] of beaconRate) if (v.until < t) beaconRate.delete(k); }, 60e3).unref();
 async function handleApi(req, res, url) {
   const p = url.pathname;
   if (p.startsWith("/api/superadmin/")) return handleSuperadmin(req, res, url);
@@ -2217,6 +2244,8 @@ async function loadStatic(full) {
   if (!e || e.mtimeMs !== st.mtimeMs) {
     let buf = await readFile(full);
     if (/[\\/](terms|privacy)\.html$/.test(full)) buf = Buffer.from(fillLegalContact(buf.toString("utf8")));
+    // Every public and staff page counts itself with the first-party page-stats script (the super admin pages are left out).
+    if (/\.html$/.test(full) && !/[\\/]superadmin[^\\/]*\.html$/.test(full)) buf = Buffer.from(buf.toString("utf8").replace(/<\/body>/i, '<script src="/t.js?v=1" defer></script></body>'));
     e = { mtimeMs: st.mtimeMs, buf, etag: `"${crypto.createHash("sha1").update(buf).digest("base64url").slice(0, 20)}"` };
     staticCache.set(full, e);
   }
@@ -2250,6 +2279,8 @@ async function serveStatic(req, res, url) {
     file = "superadmin-reset.html";
   } else if (p === "/superadmin/billing") {
     file = "superadmin-billing.html";
+  } else if (p === "/superadmin/analytics") {
+    file = "superadmin-analytics.html";
   } else {
     file = p === "/" ? "index.html" : p.slice(1);
     // Only these are bare top-level pages (no .html); /guest etc. are gone.
@@ -2370,6 +2401,13 @@ export async function appHandler(req, res) {
   try {
     if (url.pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(req.method) && !fromOwnPage(req))
       return json(res, 403, { error: "Cross-site request blocked", code: "CROSS_SITE" });
+    if (req.method === "POST" && url.pathname === "/api/t") {
+      // Page-view beacon from /t.js. Always answers 204 and never reveals whether a view was kept.
+      const ip = clientIp(req), nowMs = Date.now(); let rl = beaconRate.get(ip);
+      if (!rl || rl.until < nowMs) beaconRate.set(ip, rl = { n: 0, until: nowMs + 60e3 });
+      if (analytics && ++rl.n <= 240) { try { await analytics.record(await bodyJson(req), req.headers["user-agent"]); } catch (e) { if (e?.status) throw e; } }
+      res.writeHead(204, { "Cache-Control": "no-store" }); return res.end();
+    }
     if (url.pathname === "/health" || url.pathname === "/api/health") {
       if (shuttingDown) return json(res, 503, { status: "shutting-down" });
       if (pool) {
@@ -2442,6 +2480,7 @@ if (!process.env.VERCEL) {
     for (const set of [...clients.values(), ...tableClients.values()]) for (const res of set) { try { res.end(); } catch {} }
     try {
       await saveChain; if (hasDirty()) await saveStore();
+      await analytics?.stop().catch(() => {});
       // Hand the single-writer lock back before closing the pool, or pool.end() waits on it forever.
       if (lockClient) { await lockClient.query("SELECT pg_advisory_unlock($1)", [DB_LOCK_KEY]).catch(() => {}); lockClient.release(); }
       await pool?.end();

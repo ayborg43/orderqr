@@ -21,7 +21,8 @@ test("/pricing is served, and it is public/pricing.html itself", async () => {
   const r = await fetch(`${srv.base}/pricing`, { redirect: "manual" });
   assert.equal(r.status, 200, "/pricing must not 404 (server.js allow-list arm missing?)");
   assert.match(r.headers.get("content-type") || "", /text\/html/);
-  const served = await r.text();
+  // The server adds one line, the page-stats script, before </body>; everything else must be the file itself.
+  const served = (await r.text()).replace('<script src="/t.js?v=1" defer></script></body>', "</body>");
   const onDisk = readFileSync(pub("pricing.html"), "utf8");
   assert.equal(served, onDisk, "/pricing must serve public/pricing.html byte for byte");
 });

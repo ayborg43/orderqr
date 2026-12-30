@@ -99,7 +99,8 @@
       <li><b>IP address.</b> Used while you are connected to enforce limits that stop abuse (for example, too many orders, sign-ups or wrong passwords in a short time). These counters are held in the server's memory and are cleared when the app restarts. We do not write IP addresses into the order or restaurant records.</li>
       <li>The server's ordinary operating logs, kept by our hosting provider, the reverse proxy and the app itself. They can include IP address, time, the page requested (without anything after a <code>?</code> in the address), the result and how long it took, and browser type, and are used to keep the service running and investigate faults or attacks.</li>
     </ul>
-    <p>We do <b>not</b> use advertising trackers, analytics or social-media pixels, and we load no third-party scripts or fonts. Fonts are served from ChopCue itself.</p>
+    <p>We do <b>not</b> use advertising trackers or social-media pixels, and we load no third-party scripts or fonts. Fonts are served from ChopCue itself.</p>
+    <p>We count visits to our own pages with a small script served from ChopCue, so we can see which pages are used and for how long. It records the page address (without anything after a <code>?</code>), the site you came from, the type of device (phone, tablet or computer) and how long the page was open and in use. It stores no name, IP address or cookie, and it is not shared with anyone. It is skipped if your browser sends Do Not Track.</p>
   </section>
 
   <section id="use">
@@ -138,6 +139,7 @@
         <tr><td data-label="Name"><code>qr_dev_&lt;restaurant&gt;</code> cookie</td><td data-label="Used for">Marks a browser you have signed in from before, so that someone guessing your username cannot lock you out of your own device. Signed so it cannot be forged.</td><td data-label="Lasts">90 days</td></tr>
         <tr><td data-label="Name">Platform sign-in cookie</td><td data-label="Used for">Keeps a ChopCue administrator signed in.</td><td data-label="Lasts">Until it expires or sign-out</td></tr>
         <tr><td data-label="Name"><code>localStorage</code>: basket</td><td data-label="Used for">Remembers a guest's basket on their own phone.</td><td data-label="Lasts">Until the order is placed or you clear site data</td></tr>
+        <tr><td data-label="Name"><code>localStorage</code>: <code>cc_vid</code>, and <code>sessionStorage</code>: <code>cc_sid</code></td><td data-label="Used for">A random code (not linked to you) that lets our page statistics tell one browser from another, and one visit from the next.</td><td data-label="Lasts">Until you clear site data</td></tr>
         <tr><td data-label="Name"><code>localStorage</code>: <code>staff-restaurant</code></td><td data-label="Used for">Pre-fills the restaurant address on the staff log-in page.</td><td data-label="Lasts">Until you clear site data</td></tr>
       </tbody>
     </table>

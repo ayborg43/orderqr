@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e3727">
+<title>Page statistics · ChopCue</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/brand/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css?v=18">
+<style>
+.an-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
+.an-bar .grow{flex:1}
+.an-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px}
+@media(max-width:760px){.an-cols{grid-template-columns:1fr}}
+.an-card{padding:18px}
+.an-card h2{margin:0 0 10px;font-size:1.05rem}
+.an-chart{width:100%;height:150px;display:block}
+.an-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.an-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;font-size:15px}
+.an-list .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-list .bar{grid-column:1/-1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.an-list .bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.dt .num,.dt th.num{text-align:right;font-variant-numeric:tabular-nums}
+.dt th button{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.dt th button:focus-visible{outline:3px solid var(--brand);outline-offset:3px;border-radius:4px}
+.dt tr.pick{cursor:pointer}.dt tr.pick:hover td{background:#f6f4e8}
+.an-note{font-size:14px;margin-top:14px}
+</style>
+</head>
+<body>
+<header class="a-head"><div class="a-head__in">
+  <div class="a-brand"><span>ChopCue</span><small>Super admin</small></div>
+  <span class="spacer"></span>
+  <a class="btn small ghost a-home" href="/superadmin">Back to super admin</a>
+</div></header>
+
+<main class="wrap">
+  <h1>Page statistics</h1>
+  <p class="muted" style="margin-top:6px">Visits and time spent on every page of ChopCue, including each restaurant's own pages.</p>
+  <div class="inline-err" id="err" role="alert" hidden></div>
+
+  <div class="an-bar">
+    <div class="chips" id="range" role="group" aria-label="Time range">
+      <button class="chip" type="button" data-d="1" aria-pressed="false">24 hours</button>
+      <button class="chip" type="button" data-d="7" aria-pressed="false">7 days</button>
+      <button class="chip" type="button" data-d="30" aria-pressed="true">30 days</button>
+      <button class="chip" type="button" data-d="90" aria-pressed="false">90 days</button>
+      <button class="chip" type="button" data-d="365" aria-pressed="false">1 year</button>
+    </div>
+    <span class="grow"></span>
+    <a class="btn small secondary" id="csv" href="#">Download CSV</a>
+  </div>
+  <p class="an-note" id="scope" hidden><b id="scopeName"></b> <button class="btn small ghost" type="button" id="scopeClear">Show all pages</button></p>
+
+  <div class="a-summary" id="tiles" aria-label="Totals"></div>
+
+  <div class="an-cols">
+    <section class="panel an-card" aria-labelledby="hDaily"><h2 id="hDaily">Visits per day</h2><div id="daily"></div></section>
+    <section class="panel an-card" aria-labelledby="hHours"><h2 id="hHours">Busiest hours (Lagos time)</h2><div id="hours"></div></section>
+  </div>
+
+  <section class="panel" style="margin-top:20px" aria-labelledby="hPages">
+    <div style="padding:18px 18px 8px"><h2 id="hPages" style="margin:0;font-size:1.05rem">Every page</h2>
+      <p class="muted" style="margin:4px 0 12px">Select a page to see only its numbers. Sort by choosing a column heading.</p>
+      <label class="field" style="max-width:360px"><span>Find a page</span><input type="search" id="find" placeholder="/pricing or a restaurant address" autocomplete="off"></label></div>
+    <div id="pages"><p class="muted" style="padding:18px">Loading…</p></div>
+  </section>
+
+  <div class="an-cols">
+    <section class="panel an-card" aria-labelledby="hRest"><h2 id="hRest">Restaurants</h2><div id="rests"></div></section>
+    <section class="panel an-card" aria-labelledby="hRef"><h2 id="hRef">Where visitors came from</h2><div id="refs"></div></section>
+    <section class="panel an-card" aria-labelledby="hDev"><h2 id="hDev">Devices</h2><div id="devs"></div></section>
+    <section class="panel an-card" aria-labelledby="hAbout"><h2 id="hAbout">How to read this</h2>
+      <p class="muted" style="margin:0 0 8px"><b>Visit</b>: one page opened. <b>Unique visitors</b>: different browsers (a person on two phones counts twice). <b>Time spent</b>: only while the page is open on screen and the person is active (tap, scroll, key or mouse in the last 2 minutes), up to 30 minutes per visit. Screens left on all day, like the kitchen display, do not inflate it.</p>
+      <p class="muted" style="margin:0">No cookies, IP addresses or query strings are stored. Search engines, link previews, monitors and browsers with Do Not Track are not counted. Figures are kept for 400 days.</p></section>
+  </div>
+</main>
+<script src="/ui.js"></script>
+<script>
+const { $, esc, api, icon } = UI;
+const nf = new Intl.NumberFormat('en-NG');
+const dur = (ms) => { const s = Math.round(ms / 1000); if (s < 60) return s + 's'; const m = Math.floor(s / 60); if (m < 60) return m + 'm ' + String(s % 60).padStart(2, '0') + 's'; const h = Math.floor(m / 60); return h + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
+let days = 30, page = '', data = null, sort = { k: 'views', dir: -1 };
+const fail = (m) => { $('#err').innerHTML = m ? icon('alert') + '<span>' + esc(m) + '</span>' : ''; $('#err').hidden = !m; };
+
+function tiles(t, live) {
+  const T = (v, l, sub) => `<div class="a-tile"><span class="a-tile__value">${esc(v)}</span><span class="a-tile__label">${esc(l)}</span>${sub ? `<span class="a-tile__sub">${esc(sub)}</span>` : ''}</div>`;
+  $('#tiles').innerHTML = T(nf.format(t.views), 'Total visits') + T(nf.format(t.visitors), 'Unique visitors', nf.format(t.sessions) + ' sessions') + T(dur(t.timeMs), 'Total time spent') + T(dur(t.avgMs), 'Average per visit', live ? nf.format(live) + ' on the site now' : 'Nobody on the site now');
+}
+function bars(rows, key, label) {
+  if (!rows.length) return '<p class="muted">No visits in this period yet.</p>';
+  const max = Math.max(1, ...rows.map((r) => r[key])), W = 600, H = 130, gap = rows.length > 90 ? 0 : 2, bw = Math.max(1, W / rows.length - gap);
+  return `<svg class="an-chart" viewBox="0 0 ${W} ${H + 20}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">` +
+    rows.map((r, i) => { const h = Math.max(2, (r[key] / max) * H); return `<rect x="${(i * (W / rows.length)).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="#0e3727"><title>${esc(r._l)}: ${nf.format(r[key])}</title></rect>`; }).join('') + '</svg>' +
+    `<p class="muted" style="display:flex;justify-content:space-between;margin:2px 0 0;font-size:13px"><span>${esc(rows[0]._l)}</span><span>Most in one bar: ${nf.format(max)}</span><span>${esc(rows[rows.length - 1]._l)}</span></p>`;
+}
+function list(rows, nameKey, fmt) {
+  if (!rows.length) return '<p class="muted">Nothing yet.</p>';
+  const max = Math.max(1, ...rows.map((r) => r.views));
+  return '<ul class="an-list">' + rows.map((r) => `<li><span class="nm">${fmt(r[nameKey])}</span><b>${nf.format(r.views)}</b><span class="bar"><i style="width:${Math.round(r.views / max * 100)}%"></i></span></li>`).join('') + '</ul>';
+}
+function pagesTable() {
+  const q = $('#find').value.trim().toLowerCase();
+  let rows = data.pages.filter((r) => !q || r.path.includes(q));
+  rows.sort((a, b) => (typeof a[sort.k] === 'string' ? a[sort.k].localeCompare(b[sort.k]) : a[sort.k] - b[sort.k]) * sort.dir);
+  const th = (k, l, num) => `<th scope="col" class="${num ? 'num' : ''}" aria-sort="${sort.k === k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-k="${k}">${l}${sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
+  $('#pages').innerHTML = rows.length ? `<table class="dt"><thead><tr>${th('path', 'Page')}${th('views', 'Visits', 1)}${th('visitors', 'Unique visitors', 1)}${th('timeMs', 'Total time', 1)}${th('avgMs', 'Average time', 1)}</tr></thead><tbody>` +
+    rows.map((r) => `<tr class="pick" data-p="${esc(r.path)}" tabindex="0" aria-label="Show only ${esc(r.path)}"><td data-label="Page"><b>${esc(r.path)}</b></td><td data-label="Visits" class="num">${nf.format(r.views)}</td><td data-label="Unique visitors" class="num">${nf.format(r.visitors)}</td><td data-label="Total time" class="num">${dur(r.timeMs)}</td><td data-label="Average time" class="num">${dur(r.avgMs)}</td></tr>`).join('') + '</tbody></table>'
+    : `<p class="empty-row">${data.pages.length ? 'No page matches that.' : 'No visits recorded yet. Counting started when this was switched on; open any page and refresh this one.'}</p>`;
+}
+async function load() {
+  fail('');
+  const { ok, data: d, status } = await api('/api/superadmin/analytics?days=' + days + (page ? '&page=' + encodeURIComponent(page) : ''));
+  if (!ok) { if (status === 401) { location.href = '/superadmin'; return; } fail(d.error || 'Could not load the statistics. Try again.'); return; }
+  data = d;
+  $('#csv').href = '/api/superadmin/analytics?format=csv&days=' + days;
+  $('#scope').hidden = !page; $('#scopeName').textContent = page ? 'Showing only ' + page : '';
+  tiles(d.totals, d.liveVisitors);
+  $('#daily').innerHTML = bars(d.daily.map((r) => ({ ...r, _l: r.day })), 'views', 'Visits per day');
+  const hrs = Array.from({ length: 24 }, (_, h) => ({ views: (d.hours.find((x) => x.hour === h) || {}).views || 0, _l: String(h).padStart(2, '0') + ':00' }));
+  $('#hours').innerHTML = d.totals.views ? bars(hrs, 'views', 'Visits by hour') : '<p class="muted">No visits in this period yet.</p>';
+  $('#rests').innerHTML = list(d.restaurants.slice(0, 10), 'slug', (s) => esc(s));
+  $('#refs').innerHTML = list(d.referrers.slice(0, 10), 'ref', (s) => esc(String(s).replace(/^utm:/, 'Campaign: ')));
+  $('#devs').innerHTML = list(d.devices, 'device', (s) => esc(s[0].toUpperCase() + s.slice(1)));
+  pagesTable();
+}
+$('#range').onclick = (e) => { const b = e.target.closest('button[data-d]'); if (!b) return; days = Number(b.dataset.d); for (const x of $('#range').children) x.setAttribute('aria-pressed', String(x === b)); load(); };
+$('#pages').onclick = (e) => {
+  const h = e.target.closest('th button'); if (h) { const k = h.dataset.k; sort = { k, dir: sort.k === k ? -sort.dir : (k === 'path' ? 1 : -1) }; return pagesTable(); }
+  const tr = e.target.closest('tr[data-p]'); if (tr) { page = tr.dataset.p; scrollTo({ top: 0 }); load(); }
+};
+$('#pages').onkeydown = (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-p]')) { e.preventDefault(); e.target.click(); } };
+$('#scopeClear').onclick = () => { page = ''; load(); };
+$('#find').oninput = () => data && pagesTable();
+load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+</script>
+</body>
+</html>
