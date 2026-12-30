@@ -139,15 +139,17 @@
     },
   };
   const limLabel = (p) => (p.limit && p.limit.label) || '';
+  // "unlimited items" reads on its own; a number needs "up to" in front
+  const upTo = (p, cap) => { const l = limLabel(p); return /^unlimited/i.test(l) ? (cap ? l.charAt(0).toUpperCase() + l.slice(1) : l) : (cap ? 'Up to ' : 'up to ') + l; };
   function modeCards(mode, plans) {
     const c = MODE_COPY[mode], free = plans.find((p) => p.monthly === 0), paid = plans.filter((p) => p.monthly > 0);
     const many = paid.length > 1;
     const blurbOf = (p, k) => (k === 'paid' && many && c.paid.tiers[paid.indexOf(p)]) || c[k].blurb;
     const card = (p, k, featured) => '<article class="n-plan' + (featured ? ' n-plan--featured' : '') + '" data-plan="' + esc(p.id) + '">' +
       (featured ? '<span class="n-plan__tag">' + esc(c.paid.tag) + '</span>' : '') + '<h3>' + esc(p.name) + '</h3><p class="n-plan__blurb">' + esc(blurbOf(p, k)) + '</p>' +
-      (k === 'free' ? '<p class="n-plan__price">' + money(0) + '<small>free forever \u00b7 up to ' + esc(limLabel(p)) + '</small></p>'
+      (k === 'free' ? '<p class="n-plan__price">' + money(0) + '<small>free forever \u00b7 ' + esc(upTo(p)) + '</small></p>'
         : '<p class="n-plan__price">' + money(p.monthly) + '<small>per month</small></p><p class="n-plan__yearly">or ' + money(p.annual) + ' a year (2 months free)</p>') +
-      '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>Up to ' + esc(limLabel(p)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
+      '<ul>' + (k === 'paid' ? '<li>' + esc(c.paid.feats[0]) + '</li><li>' + esc(upTo(p, 1)) + '</li>' + c.paid.feats.slice(1).map((f) => '<li>' + esc(f) + '</li>').join('')
         : c.free.feats.map((f) => '<li>' + esc(f) + '</li>').join('')) + '</ul>' +
       '<a class="n-btn ' + (featured ? 'n-btn--green' : 'n-btn--dark') + '" href="' + c.href + '">' + esc(c.cta) + '</a></article>';
     return (free ? card(free, 'free', false) : '') + paid.map((p, i) => card(p, 'paid', i === paid.length - 1)).join('');
@@ -160,9 +162,9 @@
         const plans = (d && d.plans) || []; if (!plans.length) throw 0;
         box.innerHTML = modeCards(mode, plans);
         const free = plans.find((p) => p.monthly === 0), paidList = plans.filter((p) => p.monthly > 0), paid = paidList[paidList.length - 1];
-        document.querySelectorAll('[data-paid-all="' + mode + '"]').forEach((e) => { if (paidList.length) e.textContent = paidList.map((p) => p.name + ' allows up to ' + limLabel(p)).join(', ') + '.'; });
-        document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = 'up to ' + limLabel(free); });
-        document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = 'up to ' + limLabel(paid); });
+        document.querySelectorAll('[data-paid-all="' + mode + '"]').forEach((e) => { if (paidList.length) e.textContent = paidList.map((p) => p.name + (/^unlimited/i.test(limLabel(p)) ? ' allows ' + limLabel(p) : ' allows up to ' + limLabel(p))).join(', ') + '.'; });
+        document.querySelectorAll('[data-free-lim="' + mode + '"]').forEach((e) => { if (free) e.textContent = upTo(free); });
+        document.querySelectorAll('[data-paid-lim="' + mode + '"]').forEach((e) => { if (paid) e.textContent = upTo(paid); });
       }).catch(() => { box.innerHTML = '<p>We could not load these plans just now. Use the WhatsApp button to ask for the current prices.</p>'; });
     });
   }
