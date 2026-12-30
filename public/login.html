@@ -20,54 +20,42 @@
 <meta name="description" content="Log in to your ChopCue account: managers land on the admin dashboard, kitchen staff on the kitchen display.">
 <title>Staff log in · ChopCue</title>
 <link rel="canonical" href="https://chopcue.com.ng/login">
+<link rel="preload" as="image" href="/home/hero-tall.webp" media="(max-width:899px)">
 <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/brand/favicon-16.png" sizes="16x16" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/app.css?v=18">
+<link rel="stylesheet" href="/login.css?v=1">
 </head>
-<body class="home">
-<header class="n-nav">
-  <div class="n-nav__in">
-    <a class="n-logo" href="/"><img class="n-logo__img" src="/brand/logo-horizontal-light.svg" alt="ChopCue" width="151" height="36"></a>
-    <div class="n-nav__cta"><a class="n-btn n-btn--dark" href="/signup">Get started</a></div>
-  </div>
-</header>
-<main class="n-in signup">
-  <div class="signup__intro">
-    <p class="n-kicker">Staff log in</p>
-    <h1>Welcome back</h1>
-    <p class="n-sub" id="sub">Log in with the email you signed up with.</p>
-    <ul class="n-checks signup__points">
-      <li><span data-ic="checkCircle"></span> Managers land on the admin dashboard</li>
-      <li><span data-ic="checkCircle"></span> Kitchen staff land on the kitchen display</li>
-    </ul>
-    <p class="muted signup__note">New here? <a href="/signup">Create your account</a> instead.</p>
-  </div>
-
-  <form class="hub__card signup__form" id="form" novalidate>
-    <label class="field" id="slugRow" hidden><span>Business address</span>
-      <span class="slugrow"><span class="slugrow__pre" id="origin">chopcue.com.ng/r/</span><input type="text" id="slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="lagos-grill-house"></span>
-    </label>
-    <label class="field"><span id="userLabel">Email</span><input type="email" id="username" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
-    <label class="field" id="pwRow"><span>Password</span><input type="password" id="password" autocomplete="current-password" required></label>
-    <p class="muted" style="margin:0"><a href="#forgot" id="modeLink">Forgot your password?</a></p>
-    <div id="choose" hidden><p><b>This email has more than one business. Which one?</b></p><div id="chooseList" style="display:grid;gap:8px;margin-top:8px"></div></div>
-    <p class="inline-err" id="err" role="alert" hidden></p>
-    <p class="saved" id="ok" role="status" hidden></p>
-    <button class="btn lg block" type="submit" id="go">Log in</button>
-    <p class="muted signup__note"><a href="#staff" id="staffLink">Kitchen or waiter log in</a></p>
-    <p class="muted signup__note" id="support" hidden></p>
-    <p class="legal__agree"><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
-  </form>
-</main>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+<header class="art"><img src="/home/hero-tall.webp" alt=""><a class="logo" href="/"><img src="/home/logo-white.png" alt="ChopCue home"></a>
+<div class="say"><b>Good food.<span>Easy orders.</span></b><p>Your orders, menu and event enquiries are waiting.</p></div></header>
+<main id="main"><form class="card" id="form" novalidate>
+<h1 id="title">Welcome back</h1><p class="sub" id="sub">Log in with the email you signed up with.</p>
+<div id="formbits">
+<div class="tabs" id="tabs" role="group" aria-label="Who is logging in?"><button type="button" id="tabOwner" aria-pressed="true">Owner or manager</button><button type="button" id="staffLink" aria-pressed="false">Kitchen or waiter</button></div>
+<label class="field" id="slugRow" hidden><span>Business address</span><span class="box"><span class="pre" id="origin">chopcue.com.ng/r/</span><input type="text" id="slug" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="lagos-grill-house"></span><small class="help">The last part of your business link. Ask your manager.</small></label>
+<label class="field"><span id="userLabel">Email</span><span class="box"><input type="email" id="username" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" required></span></label>
+<div id="pwRow"><label class="field" for="password"><span>Password</span></label><span class="box" id="pwBox"><input type="password" id="password" autocomplete="current-password" required><button type="button" class="show" id="eye" aria-pressed="false" aria-label="Show password">Show</button></span></div>
+<div class="linkrow"><a href="#forgot" id="modeLink">Forgot your password?</a></div>
+<p class="err" id="err" role="alert" hidden></p>
+<p class="okay" id="ok" role="status" hidden></p>
+<button class="go" id="go" type="submit">Log in</button>
+<p class="new">New here? <a href="/signup">Create your account</a></p>
+</div>
+<div id="choose" hidden><div class="choose" id="chooseList"></div><div class="back"><a href="#" id="backLink">Use a different email</a></div></div>
+</form>
+<div class="locked" id="support"><p>Can’t get in? We can help.</p><div><a href="#" data-wa="help">WhatsApp us</a><a href="#" data-email="link">Email us</a><span data-phones></span></div></div>
+<p class="legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+</main></div>
 <script src="/site.js"></script>
 <script src="/ui.js?v=12"></script>
 <script>
 const { $, $$, icon, send } = UI;
-$$('[data-ic]').forEach(el => { el.innerHTML = icon(el.dataset.ic); });
 $('#origin').textContent = location.host + '/r/';
 // Managers log in with email. Kitchen and waiter accounts have no email, so they use the business address
 // (a restaurant page links here with ?r=<address>, which opens that form straight away).
@@ -78,19 +66,26 @@ function setKind(on) {
   staff = on;
   $('#slugRow').hidden = !on; $('#slug').required = on;
   $('#userLabel').textContent = on ? (forgot ? 'Username or email' : 'Username') : 'Email';
+  $('#tabOwner').setAttribute('aria-pressed', String(!on)); $('#staffLink').setAttribute('aria-pressed', String(on));
+  $('#title').textContent = forgot ? 'Forgot your password?' : 'Welcome back';
   const u = $('#username'); u.type = on ? 'text' : 'email'; u.autocomplete = on ? 'username' : 'email';
-  $('#sub').textContent = on ? 'Kitchen and waiter accounts belong to one business, so start with your address: the part after /r/ in your link.' : 'Log in with the email you signed up with.';
-  $('#staffLink').textContent = on ? 'Manager? Log in with your email' : 'Kitchen or waiter log in';
+  $('#sub').textContent = forgot ? (on ? 'Enter your business address and username or email. We will send a reset link if the account has an email.' : 'Enter your email and we will send you a link to set a new one.') : on ? 'Kitchen and waiter accounts belong to one business, so start with your address: the part after /r/ in your link.' : 'Log in with the email you signed up with.';
   $('#choose').hidden = true; $('#err').hidden = true;
 }
-$('#staffLink').onclick = (e) => { e.preventDefault(); setKind(!staff); (staff ? $('#slug') : $('#username')).focus(); };
+$('#staffLink').onclick = (e) => { e.preventDefault(); if (!staff) setKind(true); $('#slug').focus(); };
+$('#tabOwner').onclick = (e) => { e.preventDefault(); if (staff) setKind(false); $('#username').focus(); };
+$('#eye').onclick = () => { const p = $('#password'), on = p.type === 'password'; p.type = on ? 'text' : 'password'; $('#eye').textContent = on ? 'Hide' : 'Show'; $('#eye').setAttribute('aria-pressed', String(on)); $('#eye').setAttribute('aria-label', on ? 'Hide password' : 'Show password'); };
+$('#backLink').onclick = (e) => { e.preventDefault(); $('#choose').hidden = true; $('#formbits').hidden = false; $('#title').textContent = 'Welcome back'; setKind(staff); $('#username').focus(); };
 
 // Who to contact when email reset is off (the platform operator sets SUPPORT_EMAIL / SUPPORT_WHATSAPP).
 let platformInfo = {};
 UI.platform().then((p) => {
   platformInfo = p || {};
-  const c = UI.supportHtml(platformInfo.support);
-  if (c) { $('#support').innerHTML = 'Locked out? Contact ChopCue: ' + c + '.'; $('#support').hidden = false; }
+  const s = platformInfo.support || {};
+  const wa = String(s.whatsapp || '').replace(/\D/g, '');
+  if (wa) { const a = $('[data-wa]'); a.href = 'https://wa.me/' + wa; a.target = '_blank'; a.rel = 'noopener'; a.hidden = false; }
+  if (s.email) { const a = $('[data-email]'); a.href = 'mailto:' + s.email; a.hidden = false; }
+  if (!$$('#support a').some((a) => !a.hidden && a.getAttribute('href') && a.getAttribute('href') !== '#')) $('#support').hidden = true;
 });
 // "Forgot your password?" swaps the password field for a request to email a reset link.
 let forgot = false;
@@ -102,6 +97,7 @@ function setMode(on) {
   $('#modeLink').textContent = on ? 'Back to log in' : 'Forgot your password?';
   $('#modeLink').setAttribute('href', on ? '#' : '#forgot');
   $('#err').hidden = true; $('#ok').hidden = true;
+  setKind(staff);
 }
 $('#modeLink').onclick = (e) => { e.preventDefault(); setMode(!forgot); };
 if (location.hash === '#forgot') setMode(true);
@@ -147,7 +143,16 @@ async function emailLogin(slug) {
   if (ok && data.choose) {
     btn.disabled = false; btn.textContent = 'Log in';
     const list = $('#chooseList'); list.innerHTML = '';
-    data.choose.forEach((c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn block'; b.style.cssText = 'display:grid;gap:2px;justify-items:center;height:auto;padding-block:10px'; const T = { restaurant: 'Restaurant', shop: 'Share a menu', events: 'Events' }; b.innerHTML = '<span></span><small style="opacity:.8;font-weight:600"></small>'; b.firstChild.textContent = c.name; b.lastChild.textContent = T[c.mode] || 'Restaurant'; b.onclick = () => emailLogin(c.slug); list.appendChild(b); });
+    const T = { restaurant: 'Restaurant', shop: 'Share a menu', events: 'Events' };
+    const IMG = { restaurant: '/home/restaurant.webp', shop: '/home/share.webp', events: '/home/events.webp' };
+    data.choose.forEach((c) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+      const img = document.createElement('img'); img.src = IMG[c.mode] || IMG.restaurant; img.alt = ''; img.width = 72; img.height = 72;
+      const t = document.createElement('span'); const n = document.createElement('b'); n.textContent = c.name; t.append(n, T[c.mode] || 'Restaurant');
+      const ar = document.createElement('i'); ar.setAttribute('aria-hidden', 'true'); ar.textContent = '\u2192';
+      b.append(img, t, ar); b.onclick = () => emailLogin(c.slug); list.appendChild(b);
+    });
+    $('#formbits').hidden = true; $('#title').textContent = 'Which business?'; $('#sub').textContent = 'This email has more than one. Tap the one you want.';
     $('#choose').hidden = false; list.firstChild.focus();
     return;
   }
@@ -179,7 +184,7 @@ $('#form').onsubmit = async (e) => {
 };
 function fail(msg, field) {
   $('#err').innerHTML = icon('alert') + '<span>' + UI.esc(msg) + '</span>'; $('#err').hidden = false;
-  const el = field && $('#' + field); if (el) el.focus();
+  const el = field && $('#' + field); if (el) { el.focus(); const bx = el.closest('.box'); if (bx) { bx.classList.add('bad'); el.addEventListener('input', () => bx.classList.remove('bad'), { once: true }); } }
 }
 </script>
 </body>

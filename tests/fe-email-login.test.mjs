@@ -12,7 +12,7 @@ test("login page asks managers for email, not the business address", () => {
 });
 
 test("kitchen and waiter log in keeps the business address", () => {
-  assert.match(h, /id="staffLink"[^>]*>Kitchen or waiter log in/);
+  assert.match(h, /id="staffLink"[^>]*>Kitchen or waiter/);
   assert.match(h, /\/auth\/login/);
   assert.match(h, /get\('r'\)/, "a ?r=<address> link opens the staff form");
 });
