@@ -9,7 +9,7 @@ import { startServer, freePort, client, cookieOf, DEMO } from "./helpers.mjs";
 
 const SECRET = "recovery-test-secret-recovery-test";
 const outboxOf = () => mkdtempSync(path.join(tmpdir(), "chopcue-outbox-"));
-const mails = (dir) => readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => { try { return [JSON.parse(readFileSync(path.join(dir, f), "utf8"))]; } catch { return []; } }); // the file exists before its bytes do: skip a partial read and let the caller's poll retry
+const mails = (dir) => readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => { try { return [JSON.parse(readFileSync(path.join(dir, f), "utf8"))]; } catch { return []; } }).filter((m) => !/^Welcome to ChopCue/.test(m.subject)); // sign-up welcome mails are tested in welcome.test.mjs; // the file exists before its bytes do: skip a partial read and let the caller's poll retry
 const waitFor = async (fn, ms = 3000) => { const end = Date.now() + ms; for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) return v; await new Promise((r) => setTimeout(r, 50)); } };
 // Changing the email mails a notice to the old address (the demo manager signs up with one); drop it so a test sees only its own mail.
 const settle = async (dir) => { await new Promise((r) => setTimeout(r, 300)); for (const f of readdirSync(dir)) rmSync(path.join(dir, f)); };
@@ -38,7 +38,7 @@ test("email reset: request, single-use link, old sessions end, notices are sent"
     const same = await Promise.all(["ghost", "kitchen", ""].map((id) => api("POST", `${base}/auth/forgot`, { body: { identifier: id } })));
     for (const r of same) { assert.equal(r.status, 200); assert.equal(r.body.ok, true); }
     await new Promise((r) => setTimeout(r, 300));
-    assert.equal(readdirSync(outbox).length, 0);
+    assert.equal(mails(outbox).length, 0);
 
     // By username or by email.
     assert.equal((await api("POST", `${base}/auth/forgot`, { body: { identifier: "ADMIN" } })).status, 200);
@@ -256,9 +256,9 @@ test("super admin reset: off without SUPERADMIN_EMAIL, silent for a wrong userna
     assert.equal((await api("GET", "/api/superadmin/auth/info")).body.passwordReset, true);
     assert.equal((await forgot("someone-else")).status, 200);
     await new Promise((r) => setTimeout(r, 300));
-    assert.equal(readdirSync(outbox).length, 0, "a wrong username sends nothing");
+    assert.equal(mails(outbox).length, 0, "a wrong username sends nothing");
     for (let i = 0; i < 3; i++) assert.equal((await forgot("owner")).status, 200);
-    await waitFor(() => readdirSync(outbox).length >= 3);
+    await waitFor(() => mails(outbox).length >= 3);
     assert.equal((await forgot("owner")).status, 200); // still the same reply
     await new Promise((r) => setTimeout(r, 300));
     const sent = mails(outbox);
