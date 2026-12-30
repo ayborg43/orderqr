@@ -53,3 +53,23 @@ test("adding a business needs a manager session; switching only reaches linked b
     assert.equal((await call(s.port, `/api/r/${REST}/businesses`, { name: "Dup Name", slug: REST, mode: "shop" }, mine)).status, 409);
   } finally { s.stop(); }
 });
+
+test("changing the password or email in one business updates the linked ones, not unrelated ones", async () => {
+  const s = await startServer(0, { env: { SIGNUP_PER_HOUR: "50" } });
+  try {
+    const c1 = cookieOf(await call(s.port, `/api/r/${REST}/auth/login`, { username: "admin", password: "admin123" }), REST);
+    assert.equal((await call(s.port, `/api/r/${REST}/businesses`, { name: "Linked Two", slug: "linked-two", mode: "events" }, c1)).status, 201);
+    assert.equal((await call(s.port, "/api/restaurants", { name: "Loner", slug: "loner", username: "loner1", password: "admin123", email: "admin@test.example", tables: 2 })).status, 201);
+    const put = (body) => fetch(`http://localhost:${s.port}/api/r/${REST}/account`, { method: "PATCH", headers: { "Content-Type": "application/json", cookie: c1 }, body: JSON.stringify(body) });
+    const r = await put({ currentPassword: "admin123", newPassword: "brand-new-pass" });
+    assert.equal(r.status, 200);
+    // linked business accepts the new password and refuses the old one
+    assert.equal((await call(s.port, `/api/r/linked-two/auth/login`, { username: "admin", password: "brand-new-pass" })).status, 200);
+    assert.equal((await call(s.port, `/api/r/linked-two/auth/login`, { username: "admin", password: "admin123" })).status, 401);
+    // the unrelated business that merely shares the email and the old password keeps its own
+    assert.equal((await call(s.port, `/api/r/loner/auth/login`, { username: "loner1", password: "admin123" })).status, 200);
+    // email login now: new password picks the two linked businesses; old password only the loner
+    const el = await (await call(s.port, "/api/auth/email-login", { email: "admin@test.example", password: "brand-new-pass" })).json();
+    assert.deepEqual(el.choose.map((x) => x.slug).sort(), ["linked-two", REST]);
+  } finally { s.stop(); }
+});

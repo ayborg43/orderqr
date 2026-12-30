@@ -747,6 +747,20 @@ async function emailForgot(req, res) {
 
 /* `inherit` ({ username, hash, email }) is set when a signed-in manager adds another business: the new business reuses that
    manager's login, so the same email and password open both, and nothing about the password is asked or checked again. */
+/* One login, one password: when a manager changes the password (or the email) in one business, every other business tied to
+   the same login (same email and same password hash, see "one login, several businesses") gets the same change. Removing the
+   email only unties this business. Sessions in the other businesses end with the old hash; "switch" issues a fresh one. */
+async function syncLinked(rest, oldEmail, oldHash, newHash, newEmail) {
+  if (!oldEmail) return;
+  for (const r of Object.values(store.restaurants)) {
+    if (r === rest) continue;
+    const a = r.staff.find((x) => x.role === "manager" && x.email === oldEmail && x.hash === oldHash);
+    if (!a) continue;
+    a.hash = newHash; if (newEmail) a.email = newEmail;
+    await persist(r); endAll(clients.get(r.slug));
+  }
+}
+
 async function createRestaurant(req, res, inherit = null) {
   const ip = clientIp(req);
   if (signupThrottled(ip)) { const w = signupWait(ip); return tooMany(res, `Too many restaurants created from this address. Try again in ${waitWords(w)}.`, w); }
@@ -1081,8 +1095,10 @@ async function handleSuperadmin(req, res, url) {
     const b = await bodyJson(req);
     if (String(b.password || "").length < 8 || String(b.password).length > 200) return json(res, 400, { error: "Password must be at least 8 characters." });
     for (const r of rest.recoveryRequests || []) if (String(r.who).toLowerCase() === acct.username.toLowerCase()) r.readAt ||= new Date().toISOString(); // handled
+    const was = { email: acct.email, hash: acct.hash };
     acct.hash = await hashPassword(b.password); // also ends that account's existing sessions
     await persist(rest);
+    if (acct.role === "manager") await syncLinked(rest, was.email, was.hash, acct.hash, acct.email);
     endAll(clients.get(rest.slug)); // ...and closes the staff screens' live feeds; they reconnect only if still signed in
     return json(res, 200, { ok: true, username: acct.username, role: acct.role });
   }
@@ -1407,8 +1423,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
     const problem = passwordProblem(b.password); if (problem) return json(res, 400, { error: problem, field: "password" });
     const hash = await hashPassword(b.password);
     acct = accountForReset(rest, b.token); if (!acct) return bad(); // the link was used while this one was hashing
+    const was = { email: acct.email, hash: acct.hash };
     acct.hash = hash; clearAccountFails(slug, acct.username);
     await persist(rest);
+    if (acct.role === "manager") await syncLinked(rest, was.email, was.hash, hash, acct.email);
     endAll(clients.get(slug)); // existing sessions end with the old hash; their live feeds close too
     mailLater(acct.email, `Your ${oneLine(rest.name)} password was changed`, `Hello ${acct.username},\n\nThe password for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was just changed using a reset link.\nIf that was not you, ask the platform operator for help straight away.\n`);
     return json(res, 200, { ok: true, username: acct.username });
@@ -1435,9 +1453,10 @@ async function handleRestaurantApi(req, res, url, rest, p) {
         if (b.newPassword === b.currentPassword) return json(res, 400, { error: "Choose a password different from the current one.", field: "newPassword" });
         hash = await hashPassword(b.newPassword);
       }
-      const oldEmail = acct.email;
+      const oldEmail = acct.email, oldHash = acct.hash;
       acct.hash = hash; if (email) acct.email = email; else delete acct.email;
       await persist(rest);
+      if (acct.role === "manager" && (wantsPw || (wantsEmail && email))) await syncLinked(rest, oldEmail, oldHash, hash, email);
       if (wantsEmail && oldEmail && oldEmail !== email) mailLater(oldEmail, `The email on your ${oneLine(rest.name)} account was changed`, `The email address for "${acct.username}" at ${oneLine(rest.name)} on ChopCue was changed. If that was not you, ask the platform operator for help straight away.\n`);
       if (wantsPw) {
         endAll(clients.get(slug));
