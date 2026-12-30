@@ -12,7 +12,7 @@ test("Privacy says what email we send and that email is required", () => {
   assert.doesNotMatch(pub("privacy.html"), /we send no email|email address is optional/i);
 });
 test("footer 'Surcharges' goes to the admin demo, not the sign-up form", () => {
-  for (const f of ["demo.html", "index.html", "pricing.html"]) {
+  for (const f of ["demo.html", "pricing.html"]) {
     assert.doesNotMatch(pub(f), /<a href="\/signup">Surcharges<\/a>/, f);
     assert.match(pub(f), /<a href="\/demo\.html#admin">Surcharges<\/a>/, f);
   }

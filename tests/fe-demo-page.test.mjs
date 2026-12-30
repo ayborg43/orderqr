@@ -13,7 +13,7 @@ test("the demo page is a read-only walk-through with three screens and no sign-u
 });
 
 test("landing 'try it' links and demo buttons go to the demo, not to sign-up", () => {
-  const h = pub("index.html");
+  const h = pub("restaurants.html");
   assert.match(h, /href="\/demo\.html#guest">Try the guest menu/);
   assert.match(h, /href="\/demo\.html#kitchen">See the kitchen display/);
   assert.match(h, /href="\/demo\.html" data-demo/);

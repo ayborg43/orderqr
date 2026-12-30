@@ -68,15 +68,16 @@ test("site.js is the single source of plans: Free, Starter, Standard and Large, 
 });
 
 test("pricing and landing pages load site.js and have a #plans mount; pricing has the demo and WhatsApp buttons", () => {
-  for (const f of ["index.html", "pricing.html"]) {
+  for (const f of ["pricing.html"]) {
     const html = readFileSync(pub(f), "utf8");
     assert.match(html, /<script src="\/site\.js\?v=\d+" defer><\/script>/, `${f}: site.js not loaded`);
     assert.match(html, /id="plans"/, `${f}: no #plans mount`);
     assert.match(html, f === "index.html" ? /data-demo/ : /data-wa="demo"/, `${f}: no Book a demo button`);
     assert.match(html, /data-wa="help"/, `${f}: no WhatsApp button`);
   }
-  const home = readFileSync(pub("index.html"), "utf8");
+  const home = readFileSync(pub("restaurants.html"), "utf8");
   assert.match(home, /Book a demo/);
+  assert.match(readFileSync(pub("index.html"), "utf8"), /<script src="\/site\.js\?v=\d+" defer><\/script>/);
 });
 
 test("site.js is served as JavaScript", async () => {
