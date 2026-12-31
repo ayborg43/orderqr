@@ -11,6 +11,7 @@
 <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/app.css?v=18">
+<link rel="stylesheet" href="/dash.css?v=1">
 </head>
 <body>
 <main class="wrap">
@@ -225,5 +226,6 @@ async function poll() {
 boot().then(() => { poll(); setInterval(poll, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); });
 </script>
 <script src="/biz.js?v=2"></script>
+<script src="/dash-shell.js?v=1" data-mode="shop"></script>
 </body>
 </html>

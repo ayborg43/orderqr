@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="admin/manifest.webmanifest">
 <link rel="stylesheet" href="/app.css?v=18">
+<link rel="stylesheet" href="/dash.css?v=1">
 <script>
 (function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
 fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
@@ -647,5 +648,6 @@ ensureStaff({ roles: ['manager'] }).then((me) => {
 });
 </script>
 <script src="/biz.js?v=2"></script>
+<script src="/dash-shell.js?v=1" data-mode="restaurant"></script>
 </body>
 </html>
