@@ -11,7 +11,7 @@
 <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/app.css?v=18">
-<link rel="stylesheet" href="/dash.css?v=1">
+<link rel="stylesheet" href="/dash.css?v=2">
 </head>
 <body>
 <main class="wrap">
@@ -86,6 +86,7 @@ async function uploadPhoto(id, photo) {
   return null;
 }
 
+function dashEmit() { window.__dashLast = { mode: 'shop', items, orders: shopOrders, stock: stockById, wa: ($('#wa') || {}).value || '', url: location.origin + '/r/' + UI.rid }; window.dispatchEvent(new CustomEvent('dash:data', { detail: window.__dashLast })); }
 function renderItems() {
   const cats = [...new Set(items.map((i) => i.category))];
   const lim = bill.itemLimit;
@@ -106,6 +107,7 @@ function renderItems() {
     if (r.ok) i.available = !i.available; renderItems();
   });
   $$('[data-edit]').forEach((b) => b.onclick = () => itemSheet(items.find((x) => x.id === b.dataset.edit)));
+  dashEmit();
 }
 function itemSheet(it) {
   const isNew = !it; let photo = { blob: null, thumb: null, remove: false };
@@ -181,7 +183,7 @@ function renderOrders() {
     await loadOrders(); load();
   });
 }
-async function loadOrders() { const r = await api(UI.R('/shop-orders')); if (r.ok) shopOrders = r.data.orders || []; renderOrders(); }
+async function loadOrders() { const r = await api(UI.R('/shop-orders')); if (r.ok) shopOrders = r.data.orders || []; renderOrders(); dashEmit(); }
 
 async function load() {
   const [m, b] = await Promise.all([api(UI.R('/menu')), api(UI.R('/billing'))]);
@@ -212,7 +214,7 @@ $('#waForm').onsubmit = async (e) => {
   const r = await send(UI.R('/settings'), 'PATCH', { whatsapp: v });
   b.disabled = false;
   if (!r.ok) return M.err(er, r.data.error || 'Could not save. Try again.');
-  $('#wa').value = v; ok.innerHTML = icon('check') + 'Saved'; ok.hidden = false; $('#notice').innerHTML = $('#notice').innerHTML.replace(/<p class="panel pad shop-note">(?:(?!<\/p>).)*Add your WhatsApp number(?:(?!<\/p>).)*<\/p>/, '');
+  $('#wa').value = v; dashEmit(); ok.innerHTML = icon('check') + 'Saved'; ok.hidden = false; $('#notice').innerHTML = $('#notice').innerHTML.replace(/<p class="panel pad shop-note">(?:(?!<\/p>).)*Add your WhatsApp number(?:(?!<\/p>).)*<\/p>/, '');
 };
 let pollSig = '';
 async function poll() {
@@ -226,6 +228,6 @@ async function poll() {
 boot().then(() => { poll(); setInterval(poll, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); }); });
 </script>
 <script src="/biz.js?v=2"></script>
-<script src="/dash-shell.js?v=1" data-mode="shop"></script>
+<script src="/dash-shell.js?v=2" data-mode="shop"></script>
 </body>
 </html>
