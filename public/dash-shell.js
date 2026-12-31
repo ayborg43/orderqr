@@ -64,7 +64,7 @@
   UI.$$('[data-proxy]', more).forEach(function (b) { b.onclick = function () { var t = $(b.dataset.proxy); if (t) t.click(); }; });
   function syncAcct() {
     var sw = $('#bizSwitch'); $('#dshSwitch').hidden = !sw || sw.hidden;
-    var out = $('#signOut'); $('#dshOut').hidden = !out || out.hidden;
+    var out = $('#signOut'); $('#dshOut').hidden = !out || out.hidden; $('#dshSideOut').hidden = !out || out.hidden; $('#dshSideSwitch').hidden = !sw || sw.hidden;
     var who = $('#staffUser'); $('#dshWho').textContent = who ? who.textContent : '';
   }
 
@@ -97,7 +97,12 @@
   if (secs.account) sideItems.push(['account', 'Your account', 'user']);
   var html = '<p class="dsh-side__name" id="dshName"></p>' + sideItems.map(function (it) { return '<a href="#' + it[0] + '" data-tab="' + it[0] + '">' + icon(it[2]) + '<span>' + esc(it[1]) + '</span></a>'; }).join('');
   html += '<a href="/r/' + esc(UI.rid) + '/billing">' + icon('card') + '<span>Plan and billing</span></a>';
+  html += '<div class="dsh-side__acct"><button type="button" data-proxy="#bizLink">' + icon('qr') + '<span>Share my link</span></button>'
+    + '<button type="button" data-proxy="#bizSwitch" id="dshSideSwitch" hidden>' + icon('arrow') + '<span>Switch business</span></button>'
+    + '<button type="button" data-proxy="#bizAdd">' + icon('plus') + '<span>Add another business</span></button>'
+    + '<button type="button" data-proxy="#signOut" id="dshSideOut" hidden>' + icon('x') + '<span>Sign out</span></button></div>';
   side.innerHTML = html; document.body.appendChild(side);
+  UI.$$('[data-proxy]', side).forEach(function (b) { b.onclick = function () { var t = $(b.dataset.proxy); if (t) t.click(); }; });
   UI.info.then(function (r) { var n = $('#dshName'); if (n) n.textContent = r.name; });
 
   /* Routing: the hash picks what is on screen */
@@ -114,6 +119,7 @@
       if (cur) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
     });
     document.body.dataset.screen = tab;
+    document.body.classList.toggle('dsh-bill', tab === 'today' || tab === 'more');
   }
   function go(route) { if (location.hash === '#' + route) show(route); else location.hash = '#' + route; }
   function route() { var h = decodeURIComponent((location.hash || '').slice(1)); show(h); window.scrollTo(0, 0); }

@@ -22,3 +22,8 @@ test('restaurant tabs', () => {
   const j = read('dash-shell.js');
   for (const id of ["'orders'", "'menu'", "'tables'", "'report'", "'staff'", "'settings'"]) assert.ok(j.includes(id), id);
 });
+test('computer sidebar has the account actions (Sign out, Switch, Add, Share)', () => {
+  const j = read('dash-shell.js');
+  for (const id of ['#signOut', '#bizSwitch', '#bizAdd', '#bizLink']) assert.match(j, new RegExp('dsh-side__acct[\\s\\S]*data-proxy="' + id));
+  assert.match(read('dash.css'), /\.dsh-side__acct/);
+});

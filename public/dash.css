@@ -53,3 +53,8 @@ body.dash.has-tabs .wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom)
 }
 @media print{.dsh-side,.dsh-tabs,.dsh-share{display:none!important}body.dash .wrap{margin:0}body.dash #tables.a-sec{display:block}}
 body.dash #billBanner:not(:empty),body.dash #notice:not(:empty){margin-bottom:16px}
+body.dash:not(.dsh-bill) #billBanner,body.dash:not(.dsh-bill) #notice{display:none}
+body.dash .a-tile__sub{white-space:normal;overflow:visible}
+.dsh-side__acct{margin-top:auto;padding-top:12px;border-top:1px solid #e6dfd0;display:grid;gap:2px}
+.dsh-side__acct button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px;border:0;border-radius:12px;background:none;color:#1a1410;font:650 16px/1.2 inherit;text-align:left;cursor:pointer}
+.dsh-side__acct button:hover{background:#faf6ec}
