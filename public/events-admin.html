@@ -209,7 +209,7 @@ function loadChecklist() {
   $$('[data-ck]').forEach((c) => c.onchange = async () => { await send(url(c.dataset.ck), 'PATCH', { done: c.checked }); after(); });
   $$('[data-ckdel]').forEach((b) => b.onclick = async () => { await send(url(b.dataset.ckdel), 'DELETE'); after(); });
 }
-async function refreshEnq() { const e = await api(UI.R('/enquiries')); if (e.ok) enqs = e.data.enquiries || []; }
+async function refreshEnq() { const e = await api(UI.R('/enquiries')); if (e.ok) { enqs = e.data.enquiries || []; if (window.__dashLast && window.__dashLast.mode === 'events') { window.__dashLast.enqs = enqs; window.dispatchEvent(new CustomEvent('dash:data', { detail: window.__dashLast })); } } }
 
 /* ---------- dishes ---------- */
 function renderDishes() {

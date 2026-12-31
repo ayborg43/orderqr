@@ -76,7 +76,7 @@
     var link = (dt.url || '').replace(/^https?:\/\//, '');
     put('dshSide', '<div class="dsh-linkcard"><h3 class="dsh-h3">Your menu link</h3><p class="dsh-url">' + esc(link) + '</p><a class="btn dsh-main dsh-wide" id="dshWa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(dt.url || '') + '">' + icon('phone') + '<span>Share on WhatsApp</span></a><div class="dsh-two"><button type="button" class="btn dsh-line" data-act="copy" data-url="' + esc(dt.url || '') + '">' + icon('copy') + '<span>Copy link</span></button><button type="button" class="btn dsh-line" data-act="go" data-to="share">' + icon('qr') + '<span>Show QR</span></button></div></div>');
     var items = [], last = orders[0];
-    (dt.low || []).slice(0, 4).forEach(function (i) { items.push(todo('is-warn', 'alert', esc(i.name) + (i.stock <= 0 ? ': sold out' : ': ' + i.stock + ' left'), 'Running low', '<button type="button" class="btn dsh-line" data-act="go" data-to="stock">Update</button>')); });
+    (lowList || []).slice(0, 4).forEach(function (i) { items.push(todo('is-warn', 'alert', esc(i.name) + (i.stock <= 0 ? ': sold out' : ': ' + i.stock + ' left'), 'Running low', '<button type="button" class="btn dsh-line" data-act="go" data-to="stock">Update</button>')); });
     if (last) items.push(todo('', 'receipt', 'Latest order' + (last.name ? ': ' + esc(last.name) : ''), fmt(last.total) + ' · ' + esc(ago(last.at)), '<button type="button" class="btn dsh-main" data-act="go" data-to="orders">View</button>'));
     put('dshTodo', items.length ? items.join('') : CLEAR);
   }
@@ -115,10 +115,15 @@
     if (!dt) return; window.__dashLast = dt;
     try { if (mode === 'restaurant') { todayRestaurant(dt); tiles(dt); searchApply(); } else if (mode === 'shop') { todayShop(dt); searchApply(); lowStock(dt); } else todayEvents(dt); } catch (err) { if (window.console) console.error(err); }
   }
-  var lowSig = '';
+  var lowSig = '', lowList = [];
+  /* The low-stock list lives in the shell, and Today is redrawn from the newest page data when the answer arrives. */
   function lowStock(dt) {
     var sig = JSON.stringify((dt.items || []).map(function (i) { return [i.id, i.available]; })) + JSON.stringify(dt.stock || {}); if (sig === lowSig) return; lowSig = sig;
-    UI.api(UI.R('/inventory')).then(function (r) { if (!r.ok) return; dt.low = (r.data.items || []).filter(function (i) { return i.stock !== null && i.stock !== undefined && (i.out || i.low); }); todayShop(dt); }).catch(function () {});
+    UI.api(UI.R('/inventory')).then(function (r) {
+      if (!r.ok) return;
+      lowList = (r.data.items || []).filter(function (i) { return i.stock !== null && i.stock !== undefined && (i.out || i.low); });
+      if (window.__dashLast && window.__dashLast.mode === 'shop') todayShop(window.__dashLast);
+    }).catch(function () {});
   }
 
   /* Find a dish or item: filters what is already on the page. */
@@ -157,9 +162,9 @@
     var html = (dt.tables || []).map(function (t, i) {
       var m = String(t.label).match(/^(.*\S)\s+(\S+)$/), calling = reqs.some(function (r) { return r.tableLabel === t.label; });
       var mine = orders.filter(function (o) { return o.tableLabel === t.label; });
-      var ready = mine.some(function (o) { return o.status === 'Ready'; }), open = mine.filter(function (o) { return o.status === 'Received' || o.status === 'Preparing'; }).length;
-      var cls = calling ? 'is-call' : ready ? 'is-ready' : open ? 'is-busy' : '', txt = calling ? 'Calling' : ready ? 'Food ready' : open ? open + (open === 1 ? ' open order' : ' open orders') : 'Free';
-      return '<button type="button" class="dsh-tile ' + cls + '" data-i="' + i + '" aria-pressed="false" aria-label="' + esc(t.label) + ': ' + txt + '"><small>' + esc(m ? m[1] : 'Table') + '</small><b>' + esc(m ? m[2] : t.label) + '</b><span>' + txt + '</span></button>';
+      var ready = mine.some(function (o) { return o.status === 'Ready'; }), unpaid = mine.some(function (o) { return o.status === 'Served' && !(o.payment && (o.payment.state === 'paid' || o.payment.state === 'void')); }), open = mine.filter(function (o) { return o.status === 'Received' || o.status === 'Preparing'; }).length;
+      var cls = calling ? 'is-call' : ready ? 'is-ready' : open || unpaid ? 'is-busy' : '', txt = calling ? 'Calling' : ready ? 'Food ready' : open ? open + (open === 1 ? ' open order' : ' open orders') : unpaid ? 'Bill not paid' : 'Free';
+      return '<button type="button" class="dsh-tile ' + cls + '" data-i="' + i + '" aria-pressed="false" aria-label="' + esc((m ? m[1] : 'Table') + ' ' + (m ? m[2] : t.label) + ' ' + txt) + '"><small>' + esc(m ? m[1] : 'Table') + '</small><b>' + esc(m ? m[2] : t.label) + '</b><span>' + txt + '</span></button>';
     }).join('');
     if (sigs.tiles !== html) { sigs.tiles = html; tileBox.innerHTML = html; }
     tileSel();
