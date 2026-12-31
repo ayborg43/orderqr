@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="admin/manifest.webmanifest">
 <link rel="stylesheet" href="/app.css?v=18">
-<link rel="stylesheet" href="/dash.css?v=1">
+<link rel="stylesheet" href="/dash.css?v=2">
 <script>
 (function(){var m=location.pathname.match(/^\/r\/([a-z0-9-]+)(?:\/(admin|guest|kitchen))?\/?$/);if(!m)return;
 fetch('/api/r/'+m[1]+'/').then(function(r){return r.json()}).then(function(d){var s=m[2]==='admin'||m[2]==='kitchen'?'-admin':'';
@@ -149,8 +149,8 @@ if(to)location.replace(to+'?r='+m[1]);}).catch(function(){});})();
 <script src="/modes-ui.js?v=1"></script>
 <script>
 const { $, $$, esc, fmt, icon, glaze, send, api, ensureStaff, wireSignOut } = UI;
-const FILTERS = [['', 'All'], ['Received', 'Received'], ['Preparing', 'Preparing'], ['Ready', 'Ready'], ['Served', 'Served'], ['Cancelled', 'Cancelled'], ['PaymentFailed', 'Payment failed']];
-let status = '', allOrders = [], settingsDirty = false, tablesKey = '', recentOrders = [], olderOrders = [], serverHasMore = false, serverTotal = 0, loadingOlder = false;
+const FILTERS = [['todo', 'To do'], ['Ready', 'Ready'], ['Served', 'Served'], ['', 'All']]; // Cancelled and payment-failed orders stay under All
+let status = 'todo', allOrders = [], settingsDirty = false, tablesKey = '', recentOrders = [], olderOrders = [], serverHasMore = false, serverTotal = 0, loadingOlder = false;
 const LIMIT = 25, LABEL = { PaymentFailed: 'Payment failed' };
 let menuItems = [];
 const STATIONS = ['Grill', 'Kitchen', 'Drinks', 'Dessert'], DIET = [['vegan', 'Vegan'], ['vegetarian', 'Vegetarian'], ['gluten-free', 'Gluten-free'], ['spicy', 'Spicy']];
@@ -209,25 +209,45 @@ async function loadOlder() {
   if (ok) { olderOrders = olderOrders.concat(data.orders || []); serverHasMore = !!data.hasMore; mergeOrders(); }
   renderOrders();
 }
+const PILL = { Received: ['new', 'New'], Preparing: ['cooking', 'Cooking'], Ready: ['ready', 'Ready'], Served: ['served', 'Served'], Cancelled: ['off', 'Cancelled'], PaymentFailed: ['off', 'Payment failed'] };
+const openMore = new Set();
+const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+// One order = one card with ONE main button. Every other action sits under the "..." menu. The buttons keep the same
+// data-status / data-confirm / data-undo attributes, so the same confirms and requests run as before.
+function orderCard(o) {
+  const paid = o.payment?.state === 'paid', voided = o.payment?.state === 'void', cancelled = o.status === 'Cancelled';
+  const next = !voided && STATUS_FLOW.includes(o.status) ? NEXT[o.status] : null;
+  const m = String(o.tableLabel || '').match(/^(.*\S)\s+(\S+)$/), pill = PILL[o.status] || ['off', o.status];
+  let main = '', pay = '';
+  if (next) main = `<button class="btn dsh-main" type="button" data-status="${esc(o.id)}" data-to="${next[0]}">${next[1]}</button>`;
+  else if (!paid && !cancelled && !voided && o.status !== 'PaymentFailed') main = `<button class="btn dsh-main" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`;
+  if (voided) pay = '<strong>VOID</strong> · paid, then cancelled. Refund the guest.';
+  else if (cancelled) pay = 'Cancelled, nothing to collect';
+  else if (paid) pay = `Money collected${o.payment.confirmedAt ? ' · ' + new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`;
+  else pay = 'Not paid yet';
+  const menu = [];
+  if (next && !paid && !cancelled && !voided) menu.push(`<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`);
+  if (paid && !voided) menu.push(`<button class="btn small ghost" type="button" data-undo="${esc(o.id)}">Undo collected payment</button>`);
+  if (!voided && STATUS_FLOW.includes(o.status)) menu.push(`<label class="dsh-setst"><span>Set status</span><select class="status-sel" data-order="${esc(o.id)}" aria-label="Set status for ${esc(o.id)}">${STATUS_FLOW.map(x => `<option value="${x}" ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`);
+  return `<article class="card dsh-order is-${pill[0]}"><div class="dsh-order__top"><span class="dsh-tbl"><small>${m ? esc(m[1]) : ''}</small>${esc(m ? m[2] : o.tableLabel)}</span><span class="dsh-order__who"><b>${esc(o.id)}</b><small>${esc(ago(o.createdAt))}</small></span><span class="dsh-pill dsh-pill--${pill[0]}">${esc(LABEL[o.status] || pill[1])}</span></div>
+    <ul class="dsh-lines">${(o.items || []).map(i => `<li><b>${esc(i.qty)}×</b> ${esc(i.name)}${i.note ? `<br><span class="muted o-note">Note: ${esc(i.note)}</span>` : ''}</li>`).join('')}</ul>
+    <div class="dsh-total"><span>Total</span><b>${fmt(o.total)}</b></div><p class="dsh-pay muted">${pay}</p>
+    <div class="dsh-acts">${main}${menu.length ? `<details class="dsh-more" data-oid="${esc(o.id)}" ${openMore.has(o.id) ? 'open' : ''}><summary aria-label="More for ${esc(o.id)}">${icon('sliders')}<span>More</span></summary><div class="dsh-more__body">${menu.join('')}</div></details>` : ''}</div></article>`;
+}
 function renderOrders() {
   // Don't rebuild the table while someone has a status menu open: it would snap shut mid-choice.
   if (document.activeElement?.matches?.('.status-sel')) { ordersStale = true; return; }
   ordersStale = false;
-  const count = (s) => allOrders.filter(o => !s || o.status === s).length;
-  $('#statusFilter').innerHTML = FILTERS.filter(([s]) => !s || count(s) || s === status).map(([s, l]) => `<button class="chip" type="button" data-s="${s}" aria-pressed="${s === status}">${l}<span class="count">${count(s)}</span></button>`).join('');
-  const full = allOrders.filter(o => !status || o.status === status);
+  const count = (s) => allOrders.filter(o => !s || (s === 'todo' ? (o.status === 'Received' || o.status === 'Preparing') : o.status === s)).length;
+  $('#statusFilter').innerHTML = FILTERS.filter(([s]) => !s || s === 'todo' || count(s) || s === status).map(([s, l]) => `<button class="chip" type="button" data-s="${s}" aria-pressed="${s === status}">${l}<span class="count">${count(s)}</span></button>`).join('');
+  const full = allOrders.filter(o => !status || (status === 'todo' ? (o.status === 'Received' || o.status === 'Preparing') : o.status === status));
   const list = full;
   const open = count('Received') + count('Preparing'); $('#tabOrders').hidden = !open; $('#tabOrders').textContent = open > 99 ? '99+' : open;
   $('#ordersNote').textContent = allOrders.length ? `${count('Received') + count('Preparing')} in progress · ${count('Ready')} ready to serve · ${serverTotal || allOrders.length} in total · showing open orders and the last 24 hours` : 'Orders appear here as guests order.';
-  $('#ordersBox').innerHTML = list.length ? `<table class="dt"><thead><tr><th>Order</th><th>Table</th><th>Items</th><th class="num">Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>
-    ${list.map(o => `<tr><td data-label="Order"><span class="id">${esc(o.id)}</span><br><span class="muted">${new Date(o.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
-      <td data-label="Table"><strong>${esc(o.tableLabel)}</strong></td>
-      <td data-label="Items" class="items">${(o.items || []).map(i => `${i.qty} × ${esc(i.name)}${i.note ? `<br><span class="muted o-note">Note: ${esc(i.note)}</span>` : ''}`).join('<br>')}</td>
-      <td data-label="Total" class="num">${fmt(o.total)}</td>
-      <td data-label="Payment">${o.payment?.state === 'void' ? `<strong>VOID</strong><br><span class="muted">Paid, then cancelled. Refund the guest.</span>` : o.status === 'Cancelled' ? '<span class="muted">Cancelled, nothing to collect</span>' : o.payment?.state === 'paid' ? `Collected<br><span class="muted">${o.payment.confirmedAt ? new Date(o.payment.confirmedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span><br><button class="btn small ghost" type="button" data-undo="${esc(o.id)}">Undo</button>` : `<button class="btn small secondary" type="button" data-confirm="${esc(o.id)}">Confirm collected</button>`}</td>
-      <td data-label="Status">${statusCell(o)}</td></tr>`).join('')}</tbody></table>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
-    : `<div class="empty-row">${allOrders.length ? 'No orders with this status.' : 'No orders yet. Place one as a guest and it will show up here.'}</div>`;
+  $('#ordersBox').innerHTML = list.length ? `<div class="dsh-orders">${list.map(orderCard).join('')}</div>${serverHasMore ? `<div class="more-orders"><button class="btn secondary" type="button" id="moreOrders" ${loadingOlder ? 'disabled' : ''}>${loadingOlder ? 'Loading…' : 'Load older orders'}</button></div>` : ''}`
+    : `<div class="empty-row">${!allOrders.length ? 'No orders yet. Place one as a guest and it will show up here.' : status === 'todo' ? 'All done. New orders show here.' : 'No orders with this status.'}</div>`;
 }
+$('#ordersBox').addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-oid]')) { d.open ? openMore.add(d.dataset.oid) : openMore.delete(d.dataset.oid); } }, true);
 $('#statusFilter').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; status = b.dataset.s; renderOrders(); });
 $('#ordersBox').addEventListener('change', e => {
   const sel = e.target.closest('.status-sel'); if (!sel) return;
@@ -339,6 +359,8 @@ async function load() {
   const reqs = a.requests || [];
   renderSummary(reqs);
   $('#assist').innerHTML = reqs.length ? `<div class="a-assist" role="alert">${icon('bell')}<strong>Guests need staff:</strong>${reqs.map(r => `<span class="row" style="gap:8px"><b>${esc(r.tableLabel)}</b><button class="btn small danger" type="button" onclick="doneAssist('${esc(r.id)}')">Done</button></span>`).join('')}</div>` : '';
+  // The dashboard shell (dash-shell.js) builds Today and the table tiles from the data this page just loaded.
+  window.__dashLast = { mode: 'restaurant', orders: recentOrders, reqs, tables: t.tables || [], items: m.items || [] }; window.dispatchEvent(new CustomEvent('dash:data', { detail: window.__dashLast }));
 }
 /* --- Today at a glance: built from the orders already loaded (open orders and the last 24 hours) --- */
 function renderSummary(reqs) {
@@ -590,8 +612,8 @@ async function loadReport() {
   const maxH = Math.max(1, ...(data.busiestHours || []).map(h => h.orders));
   $('#repOut').innerHTML =
     `<div class="a-summary" aria-label="Totals">${tile('Collected', fmt(t.collectedTotal), t.collectedCount + ' payment' + (t.collectedCount === 1 ? '' : 's'))}${tile('Orders placed', t.placed, '')}${tile('Cancelled', t.cancelled, '')}</div>` +
-    `<h3 style="margin:22px 0 8px">Day by day</h3><div class="panel">${data.daily.some(d => d.placed || d.collectedCount) ? `<table class="dt"><thead><tr><th scope="col">Date</th><th scope="col">Orders</th><th scope="col">Cancelled</th><th scope="col">Payments</th><th scope="col">Collected</th></tr></thead><tbody>` +
-      data.daily.map(d => `<tr><td data-label="Date">${esc(d.date)}</td><td data-label="Orders" class="num">${d.placed}</td><td data-label="Cancelled" class="num">${d.cancelled}</td><td data-label="Payments" class="num">${d.collectedCount}</td><td data-label="Collected" class="num">${fmt(d.collectedTotal)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No orders in these dates.</div>'}</div>` +
+    `<h3 style="margin:22px 0 8px">Days with sales</h3><div class="panel">${data.daily.some(d => d.placed || d.collectedCount) ? `<table class="dt"><thead><tr><th scope="col">Date</th><th scope="col">Orders</th><th scope="col">Cancelled</th><th scope="col">Payments</th><th scope="col">Collected</th></tr></thead><tbody>` +
+      data.daily.filter(d => d.placed || d.collectedCount).map(d => `<tr><td data-label="Date">${esc(d.date)}</td><td data-label="Orders" class="num">${d.placed}</td><td data-label="Cancelled" class="num">${d.cancelled}</td><td data-label="Payments" class="num">${d.collectedCount}</td><td data-label="Collected" class="num">${fmt(d.collectedTotal)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No orders in these dates.</div>'}</div>` +
     `<h3 style="margin:22px 0 8px">Best dishes</h3><div class="panel">${data.topItems.length ? `<table class="dt"><thead><tr><th scope="col">Dish</th><th scope="col">Sold</th><th scope="col">Sales</th></tr></thead><tbody>` + data.topItems.map(i => `<tr><td data-label="Dish"><b>${esc(i.name)}</b></td><td data-label="Sold" class="num">${i.qty}</td><td data-label="Sales" class="num">${fmt(i.revenue)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No dishes sold in these dates.</div>'}</div>` +
     `<h3 style="margin:22px 0 8px">Busiest hours</h3><div class="panel pad">${data.busiestHours.length ? `<ul class="rep-hours">` + data.busiestHours.map(h => `<li><span>${hourWord(h.hour)}</span><i style="width:${Math.max(4, Math.round(h.orders / maxH * 100))}%" aria-hidden="true"></i><b>${h.orders} order${h.orders === 1 ? '' : 's'}</b></li>`).join('') + '</ul>' : '<p class="muted" style="margin:0">No orders in these dates.</p>'}</div>` +
     `<h3 style="margin:22px 0 8px">Who collected payments</h3><div class="panel">${data.byStaff.length ? `<table class="dt"><thead><tr><th scope="col">Login</th><th scope="col">Payments</th><th scope="col">Collected</th></tr></thead><tbody>` + data.byStaff.map(x => `<tr><td data-label="Login"><b>${esc(x.by)}</b></td><td data-label="Payments" class="num">${x.count}</td><td data-label="Collected" class="num">${fmt(x.total)}</td></tr>`).join('') + '</tbody></table>' : '<div class="empty-row">No payments collected in these dates.</div>'}</div>`;
@@ -648,6 +670,6 @@ ensureStaff({ roles: ['manager'] }).then((me) => {
 });
 </script>
 <script src="/biz.js?v=2"></script>
-<script src="/dash-shell.js?v=1" data-mode="restaurant"></script>
+<script src="/dash-shell.js?v=2" data-mode="restaurant"></script>
 </body>
 </html>

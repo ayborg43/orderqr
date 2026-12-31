@@ -22,5 +22,5 @@ test('admin has a sales report with dates, tables and CSV', () => {
   assert.match(admin, /id="repFrom"[\s\S]*id="repTo"/);
   assert.match(admin, /\/report\/range/);
   assert.match(admin, /format=csv/);
-  for (const h of ['Day by day', 'Best dishes', 'Busiest hours', 'Who collected payments']) assert.match(admin, new RegExp(h));
+  for (const h of ['Days with sales', 'Best dishes', 'Busiest hours', 'Who collected payments']) assert.match(admin, new RegExp(h));
 });
