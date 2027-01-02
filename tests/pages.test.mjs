@@ -26,10 +26,14 @@ test("/pricing is served, and it is public/pricing.html itself", async () => {
   assert.equal(served, onDisk, "/pricing must serve public/pricing.html (plus only the analytics script)");
 });
 
-test("the homepage links to /pricing in the desktop nav, the mobile menu and the footer", async () => {
+// Owner decision: each business shows its own plans, so the homepage has no link to /pricing.
+test("the homepage has no /pricing link and points to each business's own plans", () => {
   const html = readFileSync(pub("index.html"), "utf8");
-  const hits = html.match(/href="\/pricing"/g) || [];
-  assert.ok(hits.length >= 3, `expected at least 3 href="/pricing" in index.html, found ${hits.length}`);
+  assert.doesNotMatch(html, /href="\/pricing/);
+  for (const page of ["restaurants", "share-a-menu", "events"]) {
+    assert.ok(html.includes(`href="/${page}#plans"`), `homepage must link to /${page}#plans`);
+    assert.match(readFileSync(pub(`${page}.html`), "utf8"), /<section id="plans"/);
+  }
 });
 
 test("every internal page link on the homepage resolves", async () => {
