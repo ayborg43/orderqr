@@ -202,3 +202,12 @@ test("billing wording with payments open: ordering is only 'paused' when the acc
   assert.match(locked.h, /Guest ordering is paused/); assert.match(locked.p, /Pick a plan/);
   assert.match(banner({ ...base, status: "locked", ordering: false }), /Guest ordering is paused[\s\S]*Pick a plan/);
 });
+
+// The restaurant (#tables) and Share a menu / Events (#share) print rules live in the same stylesheet. When each one
+// hid every section but its own, together they hid all of them, and every print came out blank.
+test("print rules never cancel each other: each keeps both the #tables and #share sections", () => {
+  const css = readFileSync(pub("app.css"), "utf8");
+  const hiding = css.match(/\.a-sec(?::not\(#[a-z]+\))+/g) || [];
+  assert.equal(hiding.length, 2, "expected the two print rules");
+  for (const rule of hiding) assert.ok(rule.includes(":not(#tables)") && rule.includes(":not(#share)"), rule);
+});
