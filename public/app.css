@@ -439,7 +439,7 @@ body.kds .chip.on .count{background:rgba(14,35,25,.18)}
 /* ---------- Print: table cards ---------- */
 @media print{
   body{background:#fff}
-  .a-head,.a-summary,.a-bill,#billBanner,.a-sec:not(#tables),.a-assist,#tables .a-sec__head .btn,.a-sec__head p,.tcard__acts,.tcard a{display:none!important}
+  .a-head,.a-summary,.a-bill,#billBanner,.a-sec:not(#tables):not(#share),.a-assist,#tables .a-sec__head .btn,.a-sec__head p,.tcard__acts,.tcard a{display:none!important}
   .wrap{padding:0;max-width:none}
   .tcards{grid-template-columns:repeat(2,1fr);gap:24px}
   .tcard{box-shadow:none;border:1.5px solid #000;padding:28px;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1166,7 +1166,7 @@ body.shop.has-bar{padding-bottom:96px}
 .stock-alert{display:grid;gap:4px;border-left:5px solid #b45309;background:#fff7ed}
 .stock-h{margin:22px 0 10px;font-size:18px}
 .shop-note{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px;background:#fff7ed}
-@media print{.a-head,.a-tabs,.a-sec:not(#share){display:none!important}.share__txt .row{display:none}}
+@media print{.a-head,.a-tabs,.a-sec:not(#share):not(#tables){display:none!important}.share__txt .row{display:none}}
 /* Events: public page */
 .book-h{font-size:22px;margin:22px 0 12px}
 .pkgs{display:grid;gap:12px}
